@@ -146,9 +146,14 @@ func TestRunReposFileErrors(t *testing.T) {
 	if err := os.WriteFile(empty, []byte("# none\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	notRepos := filepath.Join(t.TempDir(), "repos")
+	if err := os.WriteFile(notRepos, []byte(t.TempDir()+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	for name, args := range map[string][]string{
 		"missing file": {"--repos-file", filepath.Join(t.TempDir(), "nope")},
 		"no repos":     {"--repos-file", empty},
+		"none open":    {"--repos-file", notRepos},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
@@ -156,6 +161,30 @@ func TestRunReposFileErrors(t *testing.T) {
 				t.Fatalf("exit %d, want 1 (stderr %q)", code, stderr.String())
 			}
 		})
+	}
+}
+
+// TestRunReposFileSkipsBadPathAtStartup: a listed path that is not a repo
+// is skipped with a warning, as on a reload; a bad CLI path still fails.
+func TestRunReposFileSkipsBadPathAtStartup(t *testing.T) {
+	r, _ := testRepo(t)
+	bad := t.TempDir()
+	list := filepath.Join(t.TempDir(), "repos")
+	if err := os.WriteFile(list, []byte(bad+"\n"+r.Path()+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"--no-open", "--port", "0", "--repos-file", list, bad}, &stdout, &stderr); code != 1 {
+		t.Fatalf("bad CLI path: exit %d, want 1 (stderr %q)", code, stderr.String())
+	}
+
+	rn := startRun(t, "--no-open", "--port", "0", "--repos-file", list)
+	if !strings.Contains(rn.errOut.String(), "orion: skipping not a git repository: "+bad) {
+		t.Fatalf("stderr %q does not report skipping %s", rn.errOut.String(), bad)
+	}
+	m := newMirror(t, dialWS(t, rn))
+	if _, ok := m.base[filepath.Base(r.Path())+"/README.md"]; !ok {
+		t.Fatalf("base %v lacks the good repo", m.base)
 	}
 }
 

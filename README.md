@@ -97,7 +97,7 @@ orion ~/acme-api ~/acme-web ~/acme-game
 
 Each repo becomes a top-level folder of the map, with all of its worktrees, so every view, zoom and the folder filter work per repo. The key lists the worktrees under one heading per repo, worktrees in different repos never share a colour, and each repo is compared with its own base branch (`--base` applies to all of them). A path inside a repo that is already listed, such as one of its linked worktrees, is skipped with a warning.
 
-To add or drop repos while Orion runs, list them in a file and pass `--repos-file`; any paths on the command line stay in the map as well. Edit the file, then send Orion `SIGHUP` (`kill -HUP <pid>`, or `systemctl reload` with `ExecReload=kill -HUP $MAINPID` in the unit). Repos it already maps keep running; new ones are opened, dropped ones are stopped, and open tabs redraw the map. A path that is not in a repo is skipped with a warning; if no repo would be left, Orion keeps the ones it has. With `--repos-file`, even a single repo is shown as a project, so others can join it.
+To add or drop repos while Orion runs, list them in a file and pass `--repos-file`; any paths on the command line stay in the map as well. Edit the file, then send Orion `SIGHUP` (`kill -HUP <pid>`, or `systemctl reload` with `ExecReload=kill -HUP $MAINPID` in the unit). Repos it already maps keep running; new ones are opened, dropped ones are stopped, and open tabs redraw the map. A listed path that is not in a repo is skipped with a warning, at startup as on a reload (a bad path on the command line is still an error); if a reload would leave no repo, Orion keeps the ones it has. With `--repos-file`, even a single repo is shown as a project, so others can join it.
 
 ### Large repos
 

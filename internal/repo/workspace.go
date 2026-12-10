@@ -21,28 +21,40 @@ const activityLimit = 200
 
 // OpenAll opens the repo containing each path, in order. A path in a repo
 // that is already open (e.g. a linked worktree of one) is skipped and
-// returned in dups.
-func OpenAll(ctx context.Context, paths []string, baseOverride string, r gitx.Runner) (engines []*Engine, dups []string, err error) {
+// returned in dups. A path that fails to open is an error, unless its index
+// is at least optionalFrom: then it is skipped and its error returned in
+// failed (pass len(paths) to make every path required).
+func OpenAll(ctx context.Context, paths []string, optionalFrom int, baseOverride string, r gitx.Runner) (engines []*Engine, dups []string, failed []error, err error) {
 	seen := map[string]bool{}
-	for _, p := range paths {
-		abs, err := filepath.Abs(p)
-		if err != nil {
-			return nil, nil, err
+	for i, p := range paths {
+		e, err := openOne(ctx, p, seen, baseOverride, r)
+		switch {
+		case err != nil && ctx.Err() != nil:
+			return nil, nil, nil, err
+		case err != nil && i < optionalFrom:
+			return nil, nil, nil, err
+		case err != nil:
+			failed = append(failed, err)
+		case e == nil:
+			dups = append(dups, p)
+		default:
+			seen[e.commonDir] = true
+			engines = append(engines, e)
 		}
-		if common, err := gitx.CommonDir(ctx, r, abs); err == nil {
-			if seen[canon(common)] {
-				dups = append(dups, p)
-				continue
-			}
-		}
-		e, err := Open(ctx, p, baseOverride, r)
-		if err != nil {
-			return nil, nil, err
-		}
-		seen[e.commonDir] = true
-		engines = append(engines, e)
 	}
-	return engines, dups, nil
+	return engines, dups, failed, nil
+}
+
+// openOne opens the repo containing p, or returns nil when it is in seen.
+func openOne(ctx context.Context, p string, seen map[string]bool, baseOverride string, r gitx.Runner) (*Engine, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return nil, err
+	}
+	if common, err := gitx.CommonDir(ctx, r, abs); err == nil && seen[canon(common)] {
+		return nil, nil
+	}
+	return Open(ctx, p, baseOverride, r)
 }
 
 // member is one repo of a Workspace: its engine, its key (the path prefix
@@ -458,6 +470,10 @@ func (w *Workspace) start(m *member) {
 // client then resyncs from a fresh Snapshot, as repo keys may have changed.
 // A path in a repo already listed is returned in dups. Reload fails, and
 // changes nothing, when no repo would be left or Run has returned.
+//
+// Reload must not be called concurrently with itself: two reloads could
+// both open the same new repo, or undo each other's changes. (orion calls
+// it from the one goroutine that handles SIGHUP.)
 func (w *Workspace) Reload(ctx context.Context, paths []string, baseOverride string, r gitx.Runner) (added, removed, dups []string, failed []error, err error) {
 	w.mu.Lock()
 	current := make(map[string]*member, len(w.members))

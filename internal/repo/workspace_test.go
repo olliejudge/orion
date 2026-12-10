@@ -62,7 +62,7 @@ func twoRepos(t *testing.T) (api, web string) {
 
 func openWorkspace(t *testing.T, paths ...string) *Workspace {
 	t.Helper()
-	engines, dups, err := OpenAll(context.Background(), paths, "", gitx.Runner{})
+	engines, dups, _, err := OpenAll(context.Background(), paths, len(paths), "", gitx.Runner{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,12 +122,26 @@ func TestWorkspaceSnapshot(t *testing.T) {
 func TestOpenAllSkipsSameRepo(t *testing.T) {
 	r := initRepo(t, map[string]string{"a": "1"})
 	wt := r.WorktreeAdd(filepath.Join(t.TempDir(), "wt"), "b")
-	engines, dups, err := OpenAll(context.Background(), []string{r.Path(), wt.Path()}, "", gitx.Runner{})
+	engines, dups, _, err := OpenAll(context.Background(), []string{r.Path(), wt.Path()}, 2, "", gitx.Runner{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(engines) != 1 || !slices.Equal(dups, []string{wt.Path()}) {
 		t.Fatalf("engines %d, dups %q; want 1 and the linked worktree", len(engines), dups)
+	}
+}
+
+// TestOpenAllSkipsFailedOptionalPaths: a path past optionalFrom that is not
+// a repo is skipped and reported; one before it is an error.
+func TestOpenAllSkipsFailedOptionalPaths(t *testing.T) {
+	r := initRepo(t, map[string]string{"a": "1"})
+	bad := t.TempDir()
+	engines, _, failed, err := OpenAll(context.Background(), []string{r.Path(), bad}, 1, "", gitx.Runner{})
+	if err != nil || len(engines) != 1 || len(failed) != 1 || !strings.Contains(failed[0].Error(), bad) {
+		t.Fatalf("OpenAll = %d engines, failed %v, %v; want 1 engine and %s failed", len(engines), failed, err, bad)
+	}
+	if _, _, _, err := OpenAll(context.Background(), []string{bad, r.Path()}, 1, "", gitx.Runner{}); err == nil {
+		t.Fatal("a required path that is not a repo did not fail")
 	}
 }
 

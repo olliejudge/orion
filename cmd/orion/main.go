@@ -136,17 +136,32 @@ func run(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(baseContext(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// Paths on the command line must open; a listed one that does not is
+	// skipped with a warning, at startup as on a reload.
+	required := len(paths)
+	if *reposFile != "" {
+		required = len(positional)
+	}
 	runner := gitx.Runner{Jobs: gitx.NewJobs(*gitJobs)}
-	engines, dups, err := repo.OpenAll(ctx, paths, *base, runner)
+	engines, dups, failed, err := repo.OpenAll(ctx, paths, required, *base, runner)
+	if err == nil && len(engines) == 0 {
+		err = fmt.Errorf("none of the repos in %s could be opened", *reposFile)
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return 0 // Ctrl-C during startup interrupted git: not a failure
+		}
+		for _, f := range failed {
+			fmt.Fprintln(stderr, "orion: skipping", firstLine(f))
 		}
 		fmt.Fprintln(stderr, "orion:", firstLine(err))
 		return 1
 	}
 	for _, d := range dups {
 		fmt.Fprintf(stderr, "orion: skipping %s: its repo is already listed\n", d)
+	}
+	for _, f := range failed {
+		fmt.Fprintln(stderr, "orion: skipping", firstLine(f))
 	}
 	// One repo is served as-is; several, or a list that may grow, are
 	// combined by a Workspace.
