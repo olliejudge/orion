@@ -58,9 +58,18 @@ func TestMainExitsZeroOnSIGINTWithBrowserTab(t *testing.T) {
 		}
 	})
 
-	waitUntil(t, func() bool { return urlRe.MatchString(out.String()) })
-	printed := urlRe.FindString(out.String())
-	waitUntil(t, func() bool { b, _ := os.ReadFile(opened); return strings.TrimSpace(string(b)) == printed })
+	// stdout is a pipe, so it gets the URL without its token; the browser
+	// gets the whole URL.
+	waitUntil(t, func() bool { return servedRe.MatchString(out.String()) })
+	var printed string
+	waitUntil(t, func() bool {
+		b, _ := os.ReadFile(opened)
+		printed = strings.TrimSpace(string(b))
+		return urlRe.MatchString(printed) && strings.HasPrefix(printed, servedRe.FindString(out.String()))
+	})
+	if urlRe.MatchString(out.String()) {
+		t.Fatalf("stdout %q carries the token", out.String())
+	}
 
 	u, err := url.Parse(printed)
 	if err != nil {

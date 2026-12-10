@@ -59,7 +59,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fs.PrintDefaults()
 	}
 	port := fs.Int("port", 7070, "port to listen on (the next free port is used if taken); with a socket from systemd (LISTEN_FDS), that socket, which must be on this port")
-	noOpen := fs.Bool("no-open", false, "do not open the browser")
+	noOpen := fs.Bool("no-open", false, "do not open the browser, and print the URL without its token")
 	base := fs.String("base", "", "branch to compare against (default: origin/HEAD, main, master, current)")
 	dev := fs.Bool("dev", false, "serve only /ws; the UI comes from the Vite dev server")
 	showVersion := fs.Bool("version", false, "print the version and exit")
@@ -126,8 +126,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	tok, tokenFile := loadToken(stderr)
 	srv, err := server.Start(ctx, eng, server.Options{
-		Port: *port, Dev: *dev, Assets: webassets.FS(), Token: loadToken(stderr),
+		Port: *port, Dev: *dev, Assets: webassets.FS(), Token: tok,
 		AllowHosts: allowHosts,
 	})
 	if err != nil {
@@ -150,9 +151,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "orion: port %d is in use; --dev does not fall back to another port, as Vite proxies /ws to this one\n", *port)
 		return 1
 	}
-	fmt.Fprintf(stdout, "orion %s serving %s\n  %s\n", version.Version, served, srv.URL)
+	// The token is a password: print it only to a person at a terminal who
+	// may need to open the URL by hand, never into a log or service journal.
+	showToken := !*noOpen && isTerminal(stdout)
+	fmt.Fprintf(stdout, "orion %s serving %s\n  %s\n", version.Version, served, printedURL(u, showToken))
 	if *dev {
-		fmt.Fprintf(stdout, "  dev UI (Vite): http://localhost:%d/?t=%s\n", server.VitePort, u.Query().Get("t"))
+		vite := &url.URL{Scheme: "http", Host: fmt.Sprintf("localhost:%d", server.VitePort), Path: "/", RawQuery: u.RawQuery}
+		fmt.Fprintf(stdout, "  dev UI (Vite): %s\n", printedURL(vite, showToken))
+	}
+	if !showToken {
+		fmt.Fprintf(stdout, "  %s\n", tokenHint(tokenFile))
 	}
 	if !*noOpen && !*dev {
 		if err := openBrowser(srv.URL); err != nil {
@@ -180,18 +188,49 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// loadToken returns the stored token, or "" (a random token for this run
-// only) with a warning if it cannot be read or created.
-func loadToken(stderr io.Writer) string {
+// loadToken returns the stored token and the file it is kept in, or "" and
+// "" (a random token for this run only) with a warning if it cannot be read
+// or created.
+func loadToken(stderr io.Writer) (tok, path string) {
 	path, err := tokenPath()
 	if err == nil {
-		var tok string
 		if tok, err = server.LoadToken(path); err == nil {
-			return tok
+			return tok, path
 		}
 	}
 	fmt.Fprintln(stderr, "orion: using a one-off URL, as the saved token is unavailable:", firstLine(err))
-	return ""
+	return "", ""
+}
+
+// isTerminal reports whether w is a terminal. Tests replace it.
+var isTerminal = func(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	fi, err := f.Stat()
+	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+}
+
+// printedURL is u as printed: with its ?t= token only when showToken is set.
+func printedURL(u *url.URL, showToken bool) string {
+	if showToken {
+		return u.String()
+	}
+	v := *u
+	q := v.Query()
+	q.Del("t")
+	v.RawQuery = q.Encode()
+	return v.String()
+}
+
+// tokenHint says where to find the token that printedURL left out.
+func tokenHint(tokenFile string) string {
+	const why = "not printed with --no-open or when stdout is not a terminal"
+	if tokenFile == "" {
+		return "(the one-off token for this run is " + why + ")"
+	}
+	return fmt.Sprintf("(append ?t=TOKEN, with the token from %s; it is %s)", tokenFile, why)
 }
 
 func firstLine(err error) string {
