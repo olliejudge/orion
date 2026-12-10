@@ -49,6 +49,10 @@ type ChangeEntry struct {
 	Stage   Stage  `json:"stage"`
 	Size    int64  `json:"size"`
 	Touched int64  `json:"touched,omitempty"`
+	// Files is set only by a summarized view (internal/view) on the one
+	// entry that stands for a worktree's changes inside a collapsed folder:
+	// how many changed files it folds together.
+	Files int `json:"files,omitempty"`
 }
 
 // File is one base-tree file.
@@ -56,6 +60,12 @@ type File struct {
 	Path    string `json:"path"`
 	Size    int64  `json:"size"`
 	Touched int64  `json:"touched,omitempty"` // unix ms committer time of the latest commit on base that touched Path; 0 = unknown.
+	// Files and Weight are set only by a summarized view (internal/view),
+	// on an entry that stands for a whole collapsed folder: Files is how
+	// many base files it holds (Size and Touched are then their total and
+	// latest), Weight the sum of their layout weights (see view.PackValue).
+	Files  int   `json:"files,omitempty"`
+	Weight int64 `json:"weight,omitempty"`
 }
 
 // Worktree is one git worktree as sent to clients.
