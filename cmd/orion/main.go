@@ -161,6 +161,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	tok, tokenFile := loadToken(stderr)
+	// The token is a password: print it only to a person at a terminal who
+	// may need to open the URL by hand, never into a log or service journal.
+	showToken := !*noOpen && isTerminal(stdout)
+	if tokenFile == "" && !showToken && (*noOpen || *dev) {
+		// A one-off token that is neither printed nor handed to a browser
+		// would leave nobody able to open the map.
+		fmt.Fprintln(stderr, "orion: no usable token file, and with --no-open or --dev (or stdout not a terminal) the one-off token would be shown nowhere; fix the token file or run at a terminal without --no-open")
+		return 1
+	}
 	srv, err := server.Start(ctx, eng, server.Options{
 		Port: *port, Dev: *dev, Assets: webassets.FS(), Token: tok,
 		AllowHosts: allowHosts,
@@ -185,9 +194,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "orion: port %d is in use; --dev does not fall back to another port, as Vite proxies /ws to this one\n", *port)
 		return 1
 	}
-	// The token is a password: print it only to a person at a terminal who
-	// may need to open the URL by hand, never into a log or service journal.
-	showToken := !*noOpen && isTerminal(stdout)
 	fmt.Fprintf(stdout, "orion %s serving %s\n  %s\n", version.Version, served, printedURL(u, showToken))
 	if *dev {
 		vite := &url.URL{Scheme: "http", Host: fmt.Sprintf("localhost:%d", server.VitePort), Path: "/", RawQuery: u.RawQuery}
@@ -320,7 +326,7 @@ func printedURL(u *url.URL, showToken bool) string {
 func tokenHint(tokenFile string) string {
 	const why = "not printed with --no-open or when stdout is not a terminal"
 	if tokenFile == "" {
-		return "(the one-off token for this run is " + why + ")"
+		return "(the one-off token for this run is " + why + "; it is in the URL opened in your browser)"
 	}
 	return fmt.Sprintf("(append ?t=TOKEN, with the token from %s; it is %s)", tokenFile, why)
 }
