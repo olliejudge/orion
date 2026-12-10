@@ -35,6 +35,10 @@ func LogTouched(ctx context.Context, r Runner, dir, rev string, want map[string]
 		return map[string]int64{}, nil
 	}
 
+	if err := r.Jobs.acquire(ctx); err != nil {
+		return nil, fmt.Errorf("git log (in %s): %w", dir, err)
+	}
+	defer r.Jobs.release()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := r.command(ctx, dir, "log", "--format="+touchedMarker+"%ct", "--name-only", "--no-renames", "-z", rev, "--")

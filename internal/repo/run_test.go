@@ -428,7 +428,7 @@ func useFakeWatcher(t *testing.T) *fakeWatcher {
 	t.Helper()
 	fw := &fakeWatcher{events: make(chan watch.Event, 16), errs: make(chan error, 16)}
 	orig := newWatcher
-	newWatcher = func() (watch.Watcher, error) { return fw, nil }
+	newWatcher = func(func(string) bool) (watch.Watcher, error) { return fw, nil }
 	t.Cleanup(func() { newWatcher = orig })
 	return fw
 }
@@ -540,7 +540,7 @@ func TestRunRewatchesRecreatedRoot(t *testing.T) {
 // limit), Run must not fail: it logs and polls every worktree instead.
 func TestRunPollsWhenWatcherCannotStart(t *testing.T) {
 	orig := newWatcher
-	newWatcher = func() (watch.Watcher, error) { return nil, errors.New("too many open files") }
+	newWatcher = func(func(string) bool) (watch.Watcher, error) { return nil, errors.New("too many open files") }
 	t.Cleanup(func() { newWatcher = orig })
 	r := initRepo(t, map[string]string{"README.md": "# demo\n"})
 	_, pl := startEngine(t, r.Path())  // its cleanup fails the test if Run returns an error
@@ -557,7 +557,7 @@ func TestRunPollsWhenWatcherCannotStart(t *testing.T) {
 // Without a watcher, worktrees added later are found by polling too.
 func TestRunPollingDiscoversNewWorktrees(t *testing.T) {
 	orig := newWatcher
-	newWatcher = func() (watch.Watcher, error) { return nil, errors.New("too many open files") }
+	newWatcher = func(func(string) bool) (watch.Watcher, error) { return nil, errors.New("too many open files") }
 	t.Cleanup(func() { newWatcher = orig })
 	r := initRepo(t, map[string]string{"README.md": "# demo\n"})
 	e, _ := startEngine(t, r.Path())

@@ -3,6 +3,7 @@ package repo
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -20,28 +21,40 @@ const activityLimit = 200
 
 // OpenAll opens the repo containing each path, in order. A path in a repo
 // that is already open (e.g. a linked worktree of one) is skipped and
-// returned in dups.
-func OpenAll(ctx context.Context, paths []string, baseOverride string, r gitx.Runner) (engines []*Engine, dups []string, err error) {
+// returned in dups. A path that fails to open is an error, unless its index
+// is at least optionalFrom: then it is skipped and its error returned in
+// failed (pass len(paths) to make every path required).
+func OpenAll(ctx context.Context, paths []string, optionalFrom int, baseOverride string, r gitx.Runner) (engines []*Engine, dups []string, failed []error, err error) {
 	seen := map[string]bool{}
-	for _, p := range paths {
-		abs, err := filepath.Abs(p)
-		if err != nil {
-			return nil, nil, err
+	for i, p := range paths {
+		e, err := openOne(ctx, p, seen, baseOverride, r)
+		switch {
+		case err != nil && ctx.Err() != nil:
+			return nil, nil, nil, err
+		case err != nil && i < optionalFrom:
+			return nil, nil, nil, err
+		case err != nil:
+			failed = append(failed, err)
+		case e == nil:
+			dups = append(dups, p)
+		default:
+			seen[e.commonDir] = true
+			engines = append(engines, e)
 		}
-		if common, err := gitx.CommonDir(ctx, r, abs); err == nil {
-			if seen[canon(common)] {
-				dups = append(dups, p)
-				continue
-			}
-		}
-		e, err := Open(ctx, p, baseOverride, r)
-		if err != nil {
-			return nil, nil, err
-		}
-		seen[e.commonDir] = true
-		engines = append(engines, e)
 	}
-	return engines, dups, nil
+	return engines, dups, failed, nil
+}
+
+// openOne opens the repo containing p, or returns nil when it is in seen.
+func openOne(ctx context.Context, p string, seen map[string]bool, baseOverride string, r gitx.Runner) (*Engine, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return nil, err
+	}
+	if common, err := gitx.CommonDir(ctx, r, abs); err == nil && seen[canon(common)] {
+		return nil, nil
+	}
+	return Open(ctx, p, baseOverride, r)
 }
 
 // member is one repo of a Workspace: its engine, its key (the path prefix
@@ -58,6 +71,8 @@ type member struct {
 	seq      uint64
 	ch       <-chan model.Patch
 	unsub    func()
+	cancel   context.CancelFunc // stops the member's engine and pump
+	done     chan struct{}      // closed once both have returned
 }
 
 // Workspace serves several repos as one: it merges its engines' snapshots
@@ -65,10 +80,14 @@ type member struct {
 // engine patch becomes one Workspace patch, restamped with the Workspace's
 // own seq.
 type Workspace struct {
-	name    string
-	members []*member
+	fixedName bool // the name was given, so a reload keeps it
 
 	mu      sync.Mutex // guards everything below and every member's state
+	name    string
+	members []*member
+	runCtx  context.Context // set while Run runs; members run under it
+	errs    chan error      // the first engine failure, for Run
+	stopped bool            // Run has returned or is returning
 	seq     uint64
 	colors  map[model.WorktreeID]int // global colour of each non-main worktree
 	used    [paletteSize]bool        // colours ever handed out
@@ -83,29 +102,44 @@ const paletteSize = 10
 // NewWorkspace combines engines (at least two, in display order) under the
 // project name; an empty name defaults to DefaultName of the repo keys.
 func NewWorkspace(name string, engines []*Engine) *Workspace {
-	roots := make([]string, len(engines))
-	for i, e := range engines {
-		roots[i] = e.mainRoot
+	w := &Workspace{name: name, fixedName: name != "", colors: map[model.WorktreeID]int{}, subs: map[int]chan model.Patch{}}
+	for _, e := range engines {
+		w.members = append(w.members, &member{eng: e})
 	}
-	keys := RepoKeys(roots)
-	if name == "" {
-		name = DefaultName(keys)
-	}
-	w := &Workspace{name: name, colors: map[model.WorktreeID]int{}, subs: map[int]chan model.Patch{}}
-	for i, e := range engines {
-		e.logName = keys[i]
-		m := &member{eng: e, key: keys[i]}
-		m.load()
-		w.members = append(w.members, m)
-	}
+	w.rekey()
 	return w
 }
 
+// rekey names every member by RepoKeys (and the project by DefaultName,
+// unless it was given) and reloads each member's state under its key. w.mu
+// must be held, or w not yet shared.
+func (w *Workspace) rekey() {
+	roots := make([]string, len(w.members))
+	for i, m := range w.members {
+		roots[i] = m.eng.mainRoot
+	}
+	keys := RepoKeys(roots)
+	if !w.fixedName {
+		w.name = DefaultName(keys)
+	}
+	for i, m := range w.members {
+		m.key = keys[i]
+		m.eng.logName.Store(&keys[i])
+		m.load()
+	}
+}
+
 // Name is the project name.
-func (w *Workspace) Name() string { return w.name }
+func (w *Workspace) Name() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.name
+}
 
 // Keys are the repo keys, in display order.
 func (w *Workspace) Keys() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	keys := make([]string, len(w.members))
 	for i, m := range w.members {
 		keys[i] = m.key
@@ -378,38 +412,158 @@ func (w *Workspace) Subscribe() (<-chan model.Patch, func()) {
 }
 
 // Run runs every engine and forwards their patches until ctx is done or an
-// engine fails.
+// engine fails. Repos added by Reload meanwhile run too.
 func (w *Workspace) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	errs := make(chan error, 2*len(w.members))
-	var wg sync.WaitGroup
+	w.mu.Lock()
+	w.runCtx, w.errs = ctx, make(chan error, 1)
 	for _, m := range w.members {
-		wg.Add(2)
-		go func() {
-			defer wg.Done()
-			if err := m.eng.Run(ctx); err != nil {
-				errs <- fmt.Errorf("%s: %w", m.key, err)
-			}
-		}()
-		go func() {
-			defer wg.Done()
-			w.pump(ctx, m)
-		}()
+		w.start(m)
 	}
+	w.mu.Unlock()
 	var err error
 	select {
 	case <-ctx.Done():
-	case err = <-errs:
+	case err = <-w.errs:
 	}
 	cancel()
-	wg.Wait()
 	w.mu.Lock()
-	for _, m := range w.members {
+	w.stopped = true
+	members := slices.Clone(w.members)
+	w.mu.Unlock()
+	for _, m := range members {
+		<-m.done
+	}
+	w.mu.Lock()
+	for _, m := range members {
 		m.unsub()
 	}
 	w.mu.Unlock()
 	return err
+}
+
+// start runs m's engine and pump under w.runCtx. w.mu must be held.
+func (w *Workspace) start(m *member) {
+	ctx, cancel := context.WithCancel(w.runCtx)
+	m.cancel, m.done = cancel, make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		if err := m.eng.Run(ctx); err != nil {
+			w.mu.Lock()
+			err = fmt.Errorf("%s: %w", m.key, err)
+			w.mu.Unlock()
+			select {
+			case w.errs <- err:
+			default: // Run already has one
+			}
+		}
+	})
+	wg.Go(func() { w.pump(ctx, m) })
+	go func() { wg.Wait(); close(m.done) }()
+}
+
+// Reload makes the Workspace serve the repos containing paths, in that
+// order, without a restart: repos already served keep their engine, new
+// ones are opened (a path that is not in a repo is skipped and returned in
+// failed, with its error), and repos no longer listed are stopped. Every
+// client then resyncs from a fresh Snapshot, as repo keys may have changed.
+// A path in a repo already listed is returned in dups. Reload fails, and
+// changes nothing, when no repo would be left or Run has returned.
+//
+// Reload must not be called concurrently with itself: two reloads could
+// both open the same new repo, or undo each other's changes. (orion calls
+// it from the one goroutine that handles SIGHUP.)
+func (w *Workspace) Reload(ctx context.Context, paths []string, baseOverride string, r gitx.Runner) (added, removed, dups []string, failed []error, err error) {
+	w.mu.Lock()
+	current := make(map[string]*member, len(w.members))
+	for _, m := range w.members {
+		current[m.eng.commonDir] = m
+	}
+	w.mu.Unlock()
+
+	// Open new repos without holding w.mu, so patches keep flowing.
+	var next []*member
+	seen := map[string]bool{}
+	for _, p := range paths {
+		abs, err := filepath.Abs(p)
+		if err != nil {
+			failed = append(failed, err)
+			continue
+		}
+		common, err := gitx.CommonDir(ctx, r, abs)
+		if err != nil {
+			failed = append(failed, fmt.Errorf("not a git repository: %s: %w", abs, err))
+			continue
+		}
+		common = canon(common)
+		switch {
+		case seen[common]:
+			dups = append(dups, p)
+			continue
+		case current[common] != nil:
+			next = append(next, current[common])
+		default:
+			e, err := Open(ctx, p, baseOverride, r)
+			if err != nil {
+				failed = append(failed, err)
+				continue
+			}
+			next = append(next, &member{eng: e})
+			added = append(added, e.mainRoot)
+		}
+		seen[common] = true
+	}
+	if ctx.Err() != nil {
+		return nil, nil, nil, nil, ctx.Err()
+	}
+	if len(next) == 0 {
+		return nil, nil, dups, failed, errors.New("no repos left to serve; keeping the current ones")
+	}
+
+	w.mu.Lock()
+	if w.stopped {
+		w.mu.Unlock()
+		return nil, nil, nil, nil, errors.New("orion is shutting down")
+	}
+	keep := map[*member]bool{}
+	for _, m := range next {
+		keep[m] = true
+	}
+	var gone []*member
+	for _, m := range w.members {
+		if !keep[m] {
+			gone = append(gone, m)
+			removed = append(removed, m.eng.mainRoot)
+			if m.cancel != nil {
+				m.cancel()
+			}
+		}
+	}
+	w.members = next
+	w.rekey()
+	if w.runCtx != nil {
+		for _, m := range next {
+			if m.done == nil {
+				w.start(m)
+			}
+		}
+	}
+	w.seq++
+	w.dropSubs()
+	w.mu.Unlock()
+
+	for _, m := range gone {
+		if m.done != nil {
+			<-m.done
+		}
+	}
+	w.mu.Lock()
+	for _, m := range gone {
+		m.unsub()
+	}
+	w.mu.Unlock()
+	return added, removed, dups, failed, nil
 }
 
 // pump forwards m's engine patches. When the engine drops the Workspace as
@@ -425,11 +579,14 @@ func (w *Workspace) pump(ctx context.Context, m *member) {
 			return
 		case p, ok := <-ch:
 			w.mu.Lock()
-			if !ok {
+			switch {
+			case ch != m.ch:
+				// Reload resubscribed m meanwhile; its snapshot covers p.
+			case !ok:
 				m.load()
 				w.seq++
 				w.dropSubs()
-			} else if p.Seq > m.seq {
+			case p.Seq > m.seq:
 				w.forward(m, p)
 			}
 			w.mu.Unlock()

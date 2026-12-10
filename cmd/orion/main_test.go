@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -104,6 +105,104 @@ func TestRunHelpMentionsSystemdSocket(t *testing.T) {
 	}
 }
 
+func TestRunRejectsNegativeGitJobs(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"--git-jobs", "-1", "--no-open", "--port", "0"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("exit %d, want 2 (stderr %q)", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "--git-jobs") {
+		t.Fatalf("stderr %q does not name --git-jobs", stderr.String())
+	}
+}
+
+func TestRunServesWithOneGitJob(t *testing.T) {
+	r, _ := testRepo(t)
+	rn := startRun(t, "--git-jobs", "1", "--no-open", "--port", "0", r.Path())
+	m := newMirror(t, dialWS(t, rn))
+	if len(m.worktrees) != 2 {
+		t.Fatalf("snapshot has %d worktrees, want 2", len(m.worktrees))
+	}
+}
+
+func TestReadReposFile(t *testing.T) {
+	dir := t.TempDir()
+	list := filepath.Join(dir, "repos")
+	body := "# projects\n/abs/api\n\n  web  \n# /abs/old\nnested/game\n"
+	if err := os.WriteFile(list, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readReposFile(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"/abs/api", filepath.Join(dir, "web"), filepath.Join(dir, "nested/game")}
+	if !slices.Equal(got, want) {
+		t.Fatalf("readReposFile = %q, want %q", got, want)
+	}
+}
+
+func TestRunReposFileErrors(t *testing.T) {
+	empty := filepath.Join(t.TempDir(), "repos")
+	if err := os.WriteFile(empty, []byte("# none\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	notRepos := filepath.Join(t.TempDir(), "repos")
+	if err := os.WriteFile(notRepos, []byte(t.TempDir()+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, args := range map[string][]string{
+		"missing file": {"--repos-file", filepath.Join(t.TempDir(), "nope")},
+		"no repos":     {"--repos-file", empty},
+		"none open":    {"--repos-file", notRepos},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			if code := run(append(args, "--no-open", "--port", "0"), &stdout, &stderr); code != 1 {
+				t.Fatalf("exit %d, want 1 (stderr %q)", code, stderr.String())
+			}
+		})
+	}
+}
+
+// TestRunReposFileSkipsBadPathAtStartup: a listed path that is not a repo
+// is skipped with a warning, as on a reload; a bad CLI path still fails.
+func TestRunReposFileSkipsBadPathAtStartup(t *testing.T) {
+	r, _ := testRepo(t)
+	bad := t.TempDir()
+	list := filepath.Join(t.TempDir(), "repos")
+	if err := os.WriteFile(list, []byte(bad+"\n"+r.Path()+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"--no-open", "--port", "0", "--repos-file", list, bad}, &stdout, &stderr); code != 1 {
+		t.Fatalf("bad CLI path: exit %d, want 1 (stderr %q)", code, stderr.String())
+	}
+
+	rn := startRun(t, "--no-open", "--port", "0", "--repos-file", list)
+	if !strings.Contains(rn.errOut.String(), "orion: skipping not a git repository: "+bad) {
+		t.Fatalf("stderr %q does not report skipping %s", rn.errOut.String(), bad)
+	}
+	m := newMirror(t, dialWS(t, rn))
+	if _, ok := m.base[filepath.Base(r.Path())+"/README.md"]; !ok {
+		t.Fatalf("base %v lacks the good repo", m.base)
+	}
+}
+
+// TestRunReposFileServesOneRepoAsAProject: with --repos-file, even one repo
+// is served as a project, so more can join it.
+func TestRunReposFileServesOneRepoAsAProject(t *testing.T) {
+	r, _ := testRepo(t)
+	list := filepath.Join(t.TempDir(), "repos")
+	if err := os.WriteFile(list, []byte(r.Path()+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rn := startRun(t, "--no-open", "--port", "0", "--repos-file", list)
+	m := newMirror(t, dialWS(t, rn))
+	if _, ok := m.base[filepath.Base(r.Path())+"/README.md"]; !ok {
+		t.Fatalf("base %v lacks the repo's folder", m.base)
+	}
+}
+
 func TestRunTwoPathsOneNotARepo(t *testing.T) {
 	r, _ := testRepo(t)
 	var stdout, stderr bytes.Buffer
@@ -187,6 +286,28 @@ func TestRunNotARepo(t *testing.T) {
 
 var urlRe = regexp.MustCompile(`http://127\.0\.0\.1:\d+/\?t=[0-9a-f]{64}`)
 
+// servedRe matches the URL orion prints, with or without its token.
+var servedRe = regexp.MustCompile(`http://127\.0\.0\.1:\d+/(\?t=[0-9a-f]{64})?`)
+
+// fullURL returns the first URL in out, with the saved token added when
+// orion left it out (or "" when it printed none).
+func fullURL(t *testing.T, out string) string {
+	t.Helper()
+	u := servedRe.FindString(out)
+	if u == "" || strings.Contains(u, "?t=") {
+		return u
+	}
+	path, err := tokenPath()
+	if err != nil {
+		return u
+	}
+	tok, err := os.ReadFile(path)
+	if err != nil {
+		return u
+	}
+	return u + "?t=" + strings.TrimSpace(string(tok))
+}
+
 // testRepo is a synthetic repo with one commit and a nested linked worktree.
 func testRepo(t *testing.T) (*testrepo.Repo, *testrepo.Repo) {
 	t.Helper()
@@ -201,7 +322,7 @@ func testRepo(t *testing.T) (*testrepo.Repo, *testrepo.Repo) {
 // running is an in-process `orion` started by startRun.
 type running struct {
 	out, errOut *syncBuffer
-	url         string // the first http://127.0.0.1:PORT/?t=TOKEN on stdout
+	url         string // the first http://127.0.0.1:PORT/ on stdout, with the saved ?t=TOKEN
 	exit        chan int
 	cancel      context.CancelFunc // plays Ctrl-C
 }
@@ -228,7 +349,7 @@ func startRun(t *testing.T, args ...string) *running {
 		baseContext = orig
 	})
 	deadline := time.Now().Add(10 * time.Second)
-	for rn.url = urlRe.FindString(rn.out.String()); rn.url == ""; rn.url = urlRe.FindString(rn.out.String()) {
+	for rn.url = fullURL(t, rn.out.String()); rn.url == ""; rn.url = fullURL(t, rn.out.String()) {
 		if time.Now().After(deadline) {
 			t.Fatalf("no URL printed; stdout %q stderr %q", rn.out.String(), rn.errOut.String())
 		}
@@ -338,7 +459,7 @@ func TestRunDevRefusesBusyPort(t *testing.T) {
 	if !strings.HasPrefix(msg, "orion: ") || strings.Count(msg, "\n") != 1 || !strings.Contains(msg, port) {
 		t.Fatalf("stderr = %q, want one \"orion: \" line naming port %s", msg, port)
 	}
-	if urlRe.MatchString(stdout.String()) {
+	if servedRe.MatchString(stdout.String()) {
 		t.Fatalf("stdout %q has a URL; nothing should be served", stdout.String())
 	}
 }
@@ -562,12 +683,79 @@ func TestRunDevPrintsViteURLAfterServerURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	served := "http://" + u.Host + "/"
+	want := fmt.Sprintf("dev UI (Vite): http://localhost:%d/\n", server.VitePort)
+	waitUntil(t, func() bool {
+		out := rn.out.String()
+		i, j := strings.Index(out, served), strings.Index(out, want)
+		return i >= 0 && j > i // Task 14 parses the first 127.0.0.1 URL; Vite's comes later
+	})
+}
+
+// TestRunDevPrintsTokenisedViteURLAtTerminal: at a terminal, without
+// --no-open, both URLs carry the token, as `make dev` needs.
+func TestRunDevPrintsTokenisedViteURLAtTerminal(t *testing.T) {
+	terminal(t)
+	r, _ := testRepo(t)
+	rn := startRun(t, "--dev", "--port", "0", r.Path())
+	u, err := url.Parse(rn.url)
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := fmt.Sprintf("http://localhost:%d/?t=%s", server.VitePort, u.Query().Get("t"))
 	waitUntil(t, func() bool {
 		out := rn.out.String()
 		i, j := strings.Index(out, rn.url), strings.Index(out, want)
-		return i >= 0 && j > i // Task 14 parses the first 127.0.0.1 URL; Vite's comes later
+		return i >= 0 && j > i
 	})
+}
+
+// terminal makes run treat stdout as a terminal for the rest of the test.
+func terminal(t *testing.T) {
+	t.Helper()
+	orig := isTerminal
+	isTerminal = func(io.Writer) bool { return true }
+	t.Cleanup(func() { isTerminal = orig })
+}
+
+// TestRunPrintsTokenOnlyToATerminal: the token is a password, so it reaches
+// stdout only when that is a terminal and the browser is to be opened; a
+// service's stdout ends up in its log.
+func TestRunPrintsTokenOnlyToATerminal(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		terminal  bool
+		args      []string
+		wantToken bool
+	}{
+		{"terminal", true, nil, true},
+		{"terminal --no-open", true, []string{"--no-open"}, false},
+		{"pipe", false, nil, false},
+		{"pipe --no-open", false, []string{"--no-open"}, false},
+		{"pipe --dev", false, []string{"--dev"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fakeBrowser(t)
+			if tc.terminal {
+				terminal(t)
+			}
+			r, _ := testRepo(t)
+			rn := startRun(t, append(tc.args, "--port", "0", r.Path())...)
+			rn.stop(t, 10*time.Second)
+			tok, err := url.Parse(rn.url)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := rn.out.String()
+			if got := strings.Contains(out, tok.Query().Get("t")); got != tc.wantToken {
+				t.Fatalf("stdout %q shows the token: %v, want %v", out, got, tc.wantToken)
+			}
+			path, _ := tokenPath()
+			if hint := strings.Contains(out, path); hint == tc.wantToken {
+				t.Fatalf("stdout %q names the token file: %v, want %v", out, hint, !tc.wantToken)
+			}
+		})
+	}
 }
 
 func TestRunExitsZeroOnSIGINT(t *testing.T) {
@@ -575,7 +763,7 @@ func TestRunExitsZeroOnSIGINT(t *testing.T) {
 	out, errOut := &syncBuffer{}, &syncBuffer{}
 	exit := make(chan int, 1)
 	go func() { exit <- run([]string{"--no-open", "--port", "0", r.Path()}, out, errOut) }()
-	waitUntil(t, func() bool { return urlRe.MatchString(out.String()) })
+	waitUntil(t, func() bool { return servedRe.MatchString(out.String()) })
 	if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
 		t.Fatal(err)
 	}

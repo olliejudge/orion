@@ -36,8 +36,10 @@ type fseventsWatcher struct {
 	forwarders sync.WaitGroup
 }
 
-// New returns an FSEvents-backed Watcher (one stream per root).
-func New() (Watcher, error) {
+// New returns an FSEvents-backed Watcher (one stream per root). FSEvents
+// watches each root as a whole, so it has no walk for SkipDirs to prune.
+func New(opts ...Option) (Watcher, error) {
+	_ = newOptions(opts).skip
 	return &fseventsWatcher{
 		streams: map[string]*stream{},
 		events:  make(chan Event, 4096),

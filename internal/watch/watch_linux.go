@@ -20,6 +20,7 @@ type inotifyWatcher struct {
 	events chan Event
 	errors chan error
 	done   chan struct{} // closed when loop exits
+	skip   func(dir string) bool
 
 	// sendMu guards closed: senders hold it for reading while sending, so
 	// Close (which takes it for writing after closing quit) never closes a
@@ -31,8 +32,9 @@ type inotifyWatcher struct {
 }
 
 // New returns an inotify-backed Watcher that adds every directory under each
-// root, and new directories as they appear.
-func New() (Watcher, error) {
+// root, and new directories as they appear, except those SkipDirs leaves out.
+func New(opts ...Option) (Watcher, error) {
+	o := newOptions(opts)
 	fw, err := fsnotify.NewWatcher()
 	if err != nil {
 		return nil, err
@@ -45,6 +47,7 @@ func New() (Watcher, error) {
 		errors: make(chan error, 16),
 		done:   make(chan struct{}),
 		quit:   make(chan struct{}),
+		skip:   o.skip,
 	}
 	go w.loop()
 	return w, nil
@@ -92,7 +95,8 @@ func (w *inotifyWatcher) Add(root string) error {
 	return nil
 }
 
-// addTree adds dir and its subdirectories. When announce is true (a directory
+// addTree adds dir and its subdirectories, but not those w.skip leaves out
+// (roots are never skipped). When announce is true (a directory
 // created after start), every entry found is also emitted as an event,
 // because files may have been written before the watch existed.
 func (w *inotifyWatcher) addTree(dir string, announce bool) error {
@@ -102,6 +106,9 @@ func (w *inotifyWatcher) addTree(dir string, announce bool) error {
 				return pathErr(p, err)
 			}
 			w.sendError(pathErr(p, err))
+			return fs.SkipDir
+		}
+		if d.IsDir() && w.skip != nil && !w.isRoot(p) && w.skip(p) {
 			return fs.SkipDir
 		}
 		if announce && p != dir {
@@ -229,6 +236,21 @@ func (w *inotifyWatcher) rootsFor(err error) []string {
 		}
 	}
 	return w.allRoots()
+}
+
+// Prune implements Pruner.
+func (w *inotifyWatcher) Prune(dir string) {
+	dir = filepath.Clean(dir)
+	if w.isRoot(dir) {
+		return
+	}
+	w.forget(dir, true)
+}
+
+func (w *inotifyWatcher) isRoot(p string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.roots[p]
 }
 
 func (w *inotifyWatcher) underRoot(p string) bool {

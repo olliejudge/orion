@@ -1,5 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,16 +7,23 @@ import { fileURLToPath } from "node:url";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-// orion prints its tokenised URL on stdout; this is the first line that matches.
-const URL_PATTERN = /http:\/\/127\.0\.0\.1:\d+\/\?t=\S+/;
+// orion prints its URL on stdout; this is the first line that matches. Its
+// stdout here is a pipe, so it leaves the token out (see tokenFile).
+const URL_PATTERN = /http:\/\/127\.0\.0\.1:\d+\//;
 
 export interface Orion {
-  /** The tokenised URL orion printed. */
+  /** The URL orion printed, with the token from its token file. */
   url: string;
   /** Main worktree of the synthetic demo repo orion is serving. */
   demoDir: string;
   /** Stops orion and deletes the demo repo (and its sibling `.wt` dir). */
   stop: () => Promise<void>;
+}
+
+/** Where orion saves its token under the given HOME (and XDG_CONFIG_HOME). */
+function tokenFile(home: string): string {
+  const config = process.platform === "darwin" ? path.join(home, "Library", "Application Support") : home;
+  return path.join(config, "orion", "token");
 }
 
 /** Asks the OS for a free TCP port on 127.0.0.1. */
@@ -122,8 +129,9 @@ export async function startOrion(opts: { names?: string[] } = {}): Promise<Orion
       stdio: ["ignore", "pipe", "inherit"],
       env: { ...process.env, HOME: fakeHome, XDG_CONFIG_HOME: fakeHome },
     });
-    const url = await waitForUrl(proc, 20_000);
-    return { url, demoDir, stop };
+    const served = await waitForUrl(proc, 20_000);
+    const token = readFileSync(tokenFile(fakeHome), "utf8").trim();
+    return { url: `${served}?t=${token}`, demoDir, stop };
   } catch (err) {
     await stop();
     throw err;

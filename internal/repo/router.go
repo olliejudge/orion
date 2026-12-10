@@ -160,3 +160,23 @@ func under(p, root string) (string, bool) {
 	}
 	return filepath.ToSlash(p[len(prefix):]), true
 }
+
+// target returns the worktree whose root is the longest one containing p.
+func (r *Router) target(p string) (RouteTarget, bool) {
+	for _, t := range r.byRoot {
+		if _, ok := under(p, t.Root); ok {
+			return t, true
+		}
+	}
+	return RouteTarget{}, false
+}
+
+// holdsRoot reports whether some worktree root is dir or lies below it.
+func (r *Router) holdsRoot(dir string) bool {
+	for _, t := range r.byRoot {
+		if _, ok := under(t.Root, dir); ok {
+			return true
+		}
+	}
+	return false
+}
