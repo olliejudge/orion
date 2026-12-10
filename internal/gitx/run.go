@@ -15,8 +15,48 @@ import (
 	"github.com/olliejudge/orion/internal/procgroup"
 )
 
-// Runner execs git. The zero value runs "git" from PATH.
-type Runner struct{ Git string }
+// Runner execs git. The zero value runs "git" from PATH, with no limit on
+// how many git processes run at once.
+type Runner struct {
+	Git string
+	// Jobs, when non-nil, caps the git processes running at once across
+	// every Runner that shares it.
+	Jobs *Jobs
+}
+
+// Jobs is a cap on concurrent git processes, shared by the Runners that
+// hold it, so many repos and worktrees recomputing at once queue for git
+// instead of all running it together.
+type Jobs struct{ slots chan struct{} }
+
+// NewJobs returns a cap of n concurrent git processes, or nil (no cap) when
+// n <= 0.
+func NewJobs(n int) *Jobs {
+	if n <= 0 {
+		return nil
+	}
+	return &Jobs{slots: make(chan struct{}, n)}
+}
+
+// acquire waits for a free slot, or until ctx is done. A nil Jobs never
+// waits.
+func (j *Jobs) acquire(ctx context.Context) error {
+	if j == nil {
+		return nil
+	}
+	select {
+	case j.slots <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (j *Jobs) release() {
+	if j != nil {
+		<-j.slots
+	}
+}
 
 func (r Runner) bin() string {
 	if r.Git == "" {
@@ -28,6 +68,10 @@ func (r Runner) bin() string {
 // Run executes git with args in dir and returns stdout. The error names the
 // command, the directory and git's stderr.
 func (r Runner) Run(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	if err := r.Jobs.acquire(ctx); err != nil {
+		return nil, fmt.Errorf("git %s (in %s): %w", strings.Join(args, " "), dir, err)
+	}
+	defer r.Jobs.release()
 	cmd := r.command(ctx, dir, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

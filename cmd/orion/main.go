@@ -55,7 +55,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("orion", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "usage: orion [path...] [--name NAME] [--port N] [--no-open] [--base BRANCH] [--allow-host HOST]... [--dev] [--version]")
+		fmt.Fprintln(stderr, "usage: orion [path...] [--name NAME] [--port N] [--no-open] [--base BRANCH] [--allow-host HOST]... [--git-jobs N] [--dev] [--version]")
 		fs.PrintDefaults()
 	}
 	port := fs.Int("port", 7070, "port to listen on (the next free port is used if taken); with a socket from systemd (LISTEN_FDS), that socket, which must be on this port")
@@ -63,6 +63,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	base := fs.String("base", "", "branch to compare against (default: origin/HEAD, main, master, current)")
 	dev := fs.Bool("dev", false, "serve only /ws; the UI comes from the Vite dev server")
 	showVersion := fs.Bool("version", false, "print the version and exit")
+	gitJobs := fs.Int("git-jobs", defaultGitJobs(), "the most git commands to run at once, across every repo and worktree (0: no limit)")
 	name := fs.String("name", "", "with several repos, the project name (default: the repo names' common prefix)")
 	var allowHosts []string
 	fs.Func("allow-host", "also accept this exact hostname, e.g. behind a reverse proxy (repeatable)", func(v string) error {
@@ -93,6 +94,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "orion %s\n", version.Version)
 		return 0
 	}
+	if *gitJobs < 0 {
+		fmt.Fprintf(stderr, "orion: invalid --git-jobs %d: must be 0 (no limit) or more\n", *gitJobs)
+		return 2
+	}
 	if *port < 0 || *port > server.MaxPort {
 		fmt.Fprintf(stderr, "orion: invalid --port %d: must be 1-%d\n", *port, server.MaxPort)
 		return 2
@@ -105,7 +110,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(baseContext(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	engines, dups, err := repo.OpenAll(ctx, paths, *base, gitx.Runner{})
+	engines, dups, err := repo.OpenAll(ctx, paths, *base, gitx.Runner{Jobs: gitx.NewJobs(*gitJobs)})
 	if err != nil {
 		if ctx.Err() != nil {
 			return 0 // Ctrl-C during startup interrupted git: not a failure
@@ -231,6 +236,12 @@ func tokenHint(tokenFile string) string {
 		return "(the one-off token for this run is " + why + ")"
 	}
 	return fmt.Sprintf("(append ?t=TOKEN, with the token from %s; it is %s)", tokenFile, why)
+}
+
+// defaultGitJobs is --git-jobs' default: half the CPUs, at least two, so a
+// burst of recomputes across many worktrees leaves the machine room.
+func defaultGitJobs() int {
+	return max(2, runtime.NumCPU()/2)
 }
 
 func firstLine(err error) string {

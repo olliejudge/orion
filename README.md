@@ -69,7 +69,7 @@ orion
 Orion prints a URL like `http://127.0.0.1:7070/?t=…`, opens it in your browser and keeps the map live until you press Ctrl-C. The URL stays the same from run to run, so you can bookmark it (or, once it has loaded, just `http://127.0.0.1:7070/`, as long as Orion gets the same port). An open tab reconnects by itself when Orion restarts, and reloads if Orion was upgraded.
 
 ```
-orion [path...] [--name NAME] [--port N] [--no-open] [--base BRANCH] [--allow-host HOST]... [--dev] [--version]
+orion [path...] [--name NAME] [--port N] [--no-open] [--base BRANCH] [--allow-host HOST]... [--git-jobs N] [--dev] [--version]
 ```
 
 | Flag | Meaning |
@@ -80,6 +80,7 @@ orion [path...] [--name NAME] [--port N] [--no-open] [--base BRANCH] [--allow-ho
 | `--no-open` | Don't open a browser, and print the URL without its token (see below). |
 | `--base BRANCH` | Branch to compare against. Default: `origin`'s default branch, then `main`, then `master`, then the main worktree's current branch. |
 | `--allow-host HOST` | Also accept requests for this exact hostname, e.g. when a reverse proxy such as `tailscale serve` forwards to Orion. Repeatable. No wildcards; the token is still required. |
+| `--git-jobs N` | The most git commands Orion runs at once, across every repo and worktree it maps. Default: half the CPUs, at least 2. `0` means no limit. |
 | `--dev` | Serve no embedded UI; expect Vite's dev server at `:5173` instead. A busy port is an error rather than falling back, because Vite proxies to that exact port. For contributors, see "Building from source" below. |
 | `--version` | Print the version and exit. |
 

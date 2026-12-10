@@ -105,6 +105,25 @@ func TestRunHelpMentionsSystemdSocket(t *testing.T) {
 	}
 }
 
+func TestRunRejectsNegativeGitJobs(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"--git-jobs", "-1", "--no-open", "--port", "0"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("exit %d, want 2 (stderr %q)", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "--git-jobs") {
+		t.Fatalf("stderr %q does not name --git-jobs", stderr.String())
+	}
+}
+
+func TestRunServesWithOneGitJob(t *testing.T) {
+	r, _ := testRepo(t)
+	rn := startRun(t, "--git-jobs", "1", "--no-open", "--port", "0", r.Path())
+	m := newMirror(t, dialWS(t, rn))
+	if len(m.worktrees) != 2 {
+		t.Fatalf("snapshot has %d worktrees, want 2", len(m.worktrees))
+	}
+}
+
 func TestRunTwoPathsOneNotARepo(t *testing.T) {
 	r, _ := testRepo(t)
 	var stdout, stderr bytes.Buffer
