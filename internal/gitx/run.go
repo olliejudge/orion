@@ -68,11 +68,19 @@ func (r Runner) bin() string {
 // Run executes git with args in dir and returns stdout. The error names the
 // command, the directory and git's stderr.
 func (r Runner) Run(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	return r.RunInput(ctx, dir, nil, args...)
+}
+
+// RunInput is Run with stdin as git's standard input.
+func (r Runner) RunInput(ctx context.Context, dir string, stdin []byte, args ...string) ([]byte, error) {
 	if err := r.Jobs.acquire(ctx); err != nil {
 		return nil, fmt.Errorf("git %s (in %s): %w", strings.Join(args, " "), dir, err)
 	}
 	defer r.Jobs.release()
 	cmd := r.command(ctx, dir, args...)
+	if stdin != nil {
+		cmd.Stdin = bytes.NewReader(stdin)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

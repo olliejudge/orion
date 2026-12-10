@@ -96,6 +96,12 @@ orion ~/acme-api ~/acme-web ~/acme-game
 
 Each repo becomes a top-level folder of the map, with all of its worktrees, so every view, zoom and the folder filter work per repo. The key lists the worktrees under one heading per repo, worktrees in different repos never share a colour, and each repo is compared with its own base branch (`--base` applies to all of them). A path inside a repo that is already listed, such as one of its linked worktrees, is skipped with a warning.
 
+### Large repos
+
+Orion never watches the folders git ignores, such as `node_modules` or build output: changes there cannot change what the map shows. On Linux, where every watched folder costs an inotify watch, this keeps big checkouts within the watch limit. A folder that a `.gitignore` change stops ignoring is watched from then on.
+
+Each worktree is recomputed on its own when it changes, and `--git-jobs` caps how many git commands run at once across all of them, so a map of many repos and worktrees does not swamp the machine when several change together.
+
 ### Under systemd socket activation
 
 Orion can serve on a listening socket that systemd passes it (`LISTEN_FDS`, see `sd_listen_fds(3)`), so systemd holds the port even while Orion restarts or upgrades, and no other process can take it. With a socket from systemd, Orion never binds or falls back to another port: it must get exactly one loopback TCP socket, and `--port` must match that socket's port. For example:

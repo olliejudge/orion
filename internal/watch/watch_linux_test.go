@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -135,5 +136,70 @@ func TestFullErrorBufferBecomesRescan(t *testing.T) {
 		}
 	case <-time.After(eventTimeout):
 		t.Fatal("dropped error produced no rescan")
+	}
+}
+
+// TestSkipDirsPrunesWalk: a directory SkipDirs leaves out is not watched,
+// nor is anything under it, whether it existed when the root was added or
+// was created later; a root is never asked about.
+func TestSkipDirsPrunesWalk(t *testing.T) {
+	root := tempRoot(t)
+	for _, d := range []string{"src/deep", "skipped/inner"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var asked sync.Map
+	skip := func(dir string) bool {
+		asked.Store(dir, true)
+		return filepath.Base(dir) == "skipped" || filepath.Base(dir) == "later-skipped"
+	}
+	w, err := New(SkipDirs(skip))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Close() })
+	if err := w.Add(root); err != nil {
+		t.Fatal(err)
+	}
+	iw := w.(*inotifyWatcher)
+	watched := func(p string) bool {
+		iw.mu.Lock()
+		defer iw.mu.Unlock()
+		return iw.dirs[p]
+	}
+	if _, ok := asked.Load(root); ok {
+		t.Fatal("skip was asked about the root")
+	}
+	for p, want := range map[string]bool{
+		root: true, filepath.Join(root, "src"): true, filepath.Join(root, "src/deep"): true,
+		filepath.Join(root, "skipped"): false, filepath.Join(root, "skipped/inner"): false,
+	} {
+		if got := watched(p); got != want {
+			t.Errorf("%s watched = %v, want %v", p, got, want)
+		}
+	}
+
+	// Created later: the skipped one is left out, the other is watched.
+	later, laterSkipped := filepath.Join(root, "later"), filepath.Join(root, "src", "later-skipped")
+	for _, d := range []string{later, laterSkipped} {
+		if err := os.Mkdir(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deadline := time.Now().Add(eventTimeout)
+	for {
+		_, done := asked.Load(laterSkipped)
+		if done && watched(later) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("after creating them: %s watched = %v, skip asked about %s = %v", later, watched(later), laterSkipped, done)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	settle(w) // the skipped directory's walk has returned
+	if watched(laterSkipped) {
+		t.Fatalf("%s watched, want it skipped", laterSkipped)
 	}
 }

@@ -14,6 +14,7 @@ const (
 	ReasonRefs                         // refs/** or packed-refs changed
 	ReasonWorktrees                    // the worktree set changed
 	ReasonRescan                       // watcher overflow: recompute everything
+	ReasonIgnores                      // a .gitignore changed: re-list ignored dirs and walk the root again
 )
 
 // Scheduler coalesces triggers per key. A key fires `debounce` after its last

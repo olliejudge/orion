@@ -20,8 +20,11 @@ const (
 	pollInterval = 2 * time.Second        // spec §8 watcher-failure fallback
 )
 
-// newWatcher is swapped by tests that need a fake watcher.
-var newWatcher = watch.New
+// newWatcher is swapped by tests that need a fake watcher. skip names the
+// directories to leave out (see watch.SkipDirs).
+var newWatcher = func(skip func(dir string) bool) (watch.Watcher, error) {
+	return watch.New(watch.SkipDirs(skip))
+}
 
 // pollSet records which worktrees the watcher failed for (spec §8: log once,
 // then poll their status every 2 s). all means the failure could not be
@@ -74,7 +77,8 @@ func (noWatcher) Close() error               { return nil }
 // failures never stop it: the affected worktrees are polled instead.
 func (e *Engine) Run(ctx context.Context) error {
 	polls := &pollSet{}
-	w, err := newWatcher()
+	ignores := newIgnoredDirs(ctx, e.r, e.router.Load)
+	w, err := newWatcher(ignores.skip)
 	if err != nil {
 		// e.g. linux's inotify instance limit (EMFILE)
 		polls.add("", fmt.Errorf("start watcher: %w", err))
@@ -87,6 +91,9 @@ func (e *Engine) Run(ctx context.Context) error {
 		// written while a root was unwatched; other worktrees whose root
 		// reappeared get a status recompute of their own.
 		rw.reconcile()
+		if r&ReasonIgnores != 0 {
+			e.rewalk(rw, model.WorktreeID(key))
+		}
 		e.fire(ctx, key, r)
 		for _, id := range rw.takeFresh() {
 			if string(id) != key {
@@ -130,7 +137,7 @@ func (e *Engine) Run(ctx context.Context) error {
 				polls.add("", errors.New("watcher event stream closed"))
 				continue
 			}
-			e.dispatch(sched, rw, ev)
+			e.dispatch(sched, rw, ignores, ev)
 		case err, ok := <-errs:
 			if !ok {
 				errs = nil
@@ -159,7 +166,7 @@ func (e *Engine) Run(ctx context.Context) error {
 	}
 }
 
-func (e *Engine) dispatch(s *Scheduler, rw *rootWatch, ev watch.Event) {
+func (e *Engine) dispatch(s *Scheduler, rw *rootWatch, ig *ignoredDirs, ev watch.Event) {
 	if ev.Rescan {
 		// The path may be a root or (FSEvents drops) an ancestor of one, and
 		// the dropped events may include a root's deletion.
@@ -168,7 +175,23 @@ func (e *Engine) dispatch(s *Scheduler, rw *rootWatch, ev watch.Event) {
 		return
 	}
 	rw.markStale(ev.Path)
-	rt := e.router.Load().Route(ev.Path)
+	router := e.router.Load()
+	switch one, all := isIgnoreFile(ev.Path, e.commonDir); {
+	case all:
+		ig.invalidate("")
+		for _, t := range router.byRoot {
+			// Walking the main root again covers the worktrees inside it.
+			if _, nested := under(t.Root, e.mainRoot); !nested || t.Root == e.mainRoot {
+				s.Trigger(string(t.ID), ReasonFiles|ReasonIgnores)
+			}
+		}
+	case one:
+		if t, ok := router.target(ev.Path); ok {
+			ig.invalidate(t.Root)
+			s.Trigger(string(t.ID), ReasonFiles|ReasonIgnores)
+		}
+	}
+	rt := router.Route(ev.Path)
 	switch rt.Class {
 	case FileEvent:
 		s.Trigger(string(rt.Worktree), ReasonFiles)
@@ -315,6 +338,29 @@ func (rw *rootWatch) takeFresh() []model.WorktreeID {
 	fresh := rw.fresh
 	rw.fresh = nil
 	return fresh
+}
+
+// rewalk walks worktree id's root again after its ignore rules changed, so
+// directories they no longer ignore get watched. A worktree inside the main
+// root is walked as part of it, as its root is not a watcher root of its own.
+func (e *Engine) rewalk(rw *rootWatch, id model.WorktreeID) {
+	var root string
+	for _, t := range e.router.Load().byRoot {
+		if t.ID == id {
+			root = t.Root
+		}
+	}
+	if root == "" {
+		return
+	}
+	if _, nested := under(root, e.mainRoot); nested {
+		root = e.mainRoot
+	}
+	rw.ops.Lock()
+	defer rw.ops.Unlock()
+	if err := rw.w.Add(root); err != nil {
+		rw.polls.add(id, fmt.Errorf("watch %s: %w", root, err))
+	}
 }
 
 func (e *Engine) triggerAll(s *Scheduler, r Reason) {
