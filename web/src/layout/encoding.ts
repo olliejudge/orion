@@ -176,15 +176,31 @@ function baseDirTimes(state: RepoState): Map<string, number> {
   return idx;
 }
 
-/** Rolled-up touches for a collapsed directory: one per worktree touching anything below it, with its latest time. */
+/**
+ * Rolled-up touches for a collapsed directory: one per worktree touching
+ * anything below it, with its latest time. A folder the server summarized
+ * (RepoState.stubs) carries its worktrees' changes as entries at its own
+ * path, and its latest base commit time as its own.
+ */
 function encodeAggregate(state: RepoState, dir: string): NodeVisual {
+  const below = new Map(dirIndex(state).get(dir) ?? []);
+  if (state.stubs.has(dir)) {
+    for (const [id, entries] of state.overlays) {
+      const e = entries.get(dir);
+      if (!e) continue;
+      const time = e.touched || Infinity;
+      const was = below.get(id);
+      below.set(id, was ? { stage: was.stage === "uncommitted" ? was.stage : e.stage, touched: Math.max(was.touched, time) } : { stage: e.stage, touched: time });
+    }
+  }
   const touches: Touch[] = [];
-  for (const [id, { stage, touched }] of dirIndex(state).get(dir) ?? []) {
+  for (const [id, { stage, touched }] of below) {
     const t: Touch = { worktree: id, colorIndex: colorIndexOf(state, id), stage, kind: "modified" };
     if (Number.isFinite(touched)) t.touched = touched;
     touches.push(t);
   }
-  return finish(dir, touches, baseDirTimes(state).get(dir));
+  const base = Math.max(baseDirTimes(state).get(dir) ?? 0, state.stubs.has(dir) ? (state.touched.get(dir) ?? 0) : 0);
+  return finish(dir, touches, base || undefined);
 }
 
 /** Visuals for every circle in a layout: files encoded, aggregates rolled up, plain dirs empty. */

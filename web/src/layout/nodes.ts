@@ -1,5 +1,6 @@
-import type { RepoState } from "../store";
+import type { RepoState, Stub } from "../store";
 import { isExcluded } from "./exclude";
+import { packValue } from "./pack";
 
 export interface TreeNode {
   path: string;
@@ -8,6 +9,23 @@ export interface TreeNode {
   size: number;
   children?: TreeNode[];
   touched?: true; // file with an overlay entry (or a rename `from`) in any worktree; never culled
+  /** A folder the server summarized (see RepoState.stubs): no children yet, drawn as an aggregate. */
+  stub?: Stub;
+}
+
+/** A leaf's layout weight: a file's packValue, or a collapsed folder's total; 0 for a folder with children. */
+export function nodeValue(n: TreeNode): number {
+  if (n.stub) return n.stub.weight;
+  return n.isDir ? 0 : packValue(n.size);
+}
+
+/** Files below a node, at any depth (a file is 1; a collapsed folder counts what it holds). */
+export function fileCount(n: TreeNode): number {
+  if (n.stub) return n.stub.files;
+  if (!n.isDir) return 1;
+  let c = 0;
+  for (const k of n.children ?? []) c += fileCount(k);
+  return c;
 }
 
 /**
@@ -53,6 +71,15 @@ export function buildTree(state: RepoState, excluded?: ReadonlySet<string>): Tre
     const slash = path.lastIndexOf("/");
     if (slash > 0) dirFor(path.slice(0, slash));
   }
+  // Collapsed folders are folders too, holding nothing until opened.
+  for (const [path, stub] of state.stubs) {
+    if (path !== "" && sizes.has(path)) {
+      const node = dirFor(path);
+      node.stub = stub;
+      node.size = sizes.get(path)!;
+      if (touched.has(path)) node.touched = true;
+    }
+  }
   for (const [path, size] of sizes) {
     if (path === "" || dirs.has(path)) continue;
     const slash = path.lastIndexOf("/");
@@ -62,7 +89,12 @@ export function buildTree(state: RepoState, excluded?: ReadonlySet<string>): Tre
     parent.children!.push(node);
   }
 
-  for (const d of dirs.values()) d.children!.sort(byName);
+  for (const d of dirs.values()) {
+    // A summary with real children beside it (never sent, but cheap to
+    // guard) is an ordinary folder.
+    if (d.stub && d.children!.length > 0) delete d.stub;
+    d.children!.sort(byName);
+  }
   return root;
 }
 

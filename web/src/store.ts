@@ -1,4 +1,4 @@
-import type { Activity, ChangeEntry, Patch, RepoInfo, ServerMessage, Snapshot, Worktree, WorktreeId } from "./protocol";
+import type { Activity, ChangeEntry, FileEntry, Patch, RepoInfo, ServerMessage, Snapshot, Worktree, WorktreeId } from "./protocol";
 
 export const ACTIVITY_LIMIT = 200;
 
@@ -7,6 +7,12 @@ export interface RepoState {
   seq: number;
   worktrees: Map<WorktreeId, Worktree>;
   tree: Map<string, number>;
+  /**
+   * Summary mode: the tree entries that stand for collapsed folders (a
+   * subset of `tree`'s keys, whose size is then the folder's total), with
+   * how many files each holds and their total layout weight.
+   */
+  stubs: Map<string, Stub>;
   /** Base files' last commit times (unix ms), for the paths whose time is known. */
   touched: Map<string, number>;
   overlays: Map<WorktreeId, Map<string, ChangeEntry>>;
@@ -15,6 +21,18 @@ export interface RepoState {
   version?: string;
   /** Every repo, when several are served (see `Snapshot.repos`). */
   repos?: RepoInfo[];
+}
+
+/** A collapsed folder the server summarized (see RepoState.stubs). */
+export interface Stub {
+  files: number;
+  weight: number;
+}
+
+const NO_STUBS: Map<string, Stub> = new Map();
+
+function stubOf(f: FileEntry): Stub | null {
+  return f.files ? { files: f.files, weight: Math.max(1, f.weight ?? f.files) } : null;
 }
 
 export interface Change {
@@ -79,12 +97,22 @@ function fromSnapshot(s: Snapshot): RepoState {
     seq: s.seq,
     worktrees: new Map((s.worktrees ?? []).map((w) => [w.id, w])),
     tree: new Map((s.tree ?? []).map((f) => [f.path, f.size])),
+    stubs: stubsOf(s.tree ?? []),
     touched: new Map((s.tree ?? []).flatMap((f): [string, number][] => (f.touched ? [[f.path, f.touched]] : []))),
     overlays,
     activity: (s.activity ?? []).slice(-ACTIVITY_LIMIT),
     ...(s.version ? { version: s.version } : {}),
     ...(s.repos ? { repos: s.repos.map((r) => ({ ...r })) } : {}),
   };
+}
+
+function stubsOf(tree: FileEntry[]): Map<string, Stub> {
+  let out: Map<string, Stub> | null = null;
+  for (const f of tree) {
+    const stub = stubOf(f);
+    if (stub) (out ??= new Map()).set(f.path, stub);
+  }
+  return out ?? NO_STUBS;
 }
 
 function applyPatch(prev: RepoState, p: Patch): { state: RepoState; merged: string[] } {
@@ -98,19 +126,28 @@ function applyPatch(prev: RepoState, p: Patch): { state: RepoState; merged: stri
   if (p.base) {
     const tree = new Map(prev.tree);
     const touched = new Map(prev.touched);
+    let stubs: Map<string, Stub> | null = null; // copied on the first change
+    const stubsW = (): Map<string, Stub> => (stubs ??= new Map(prev.stubs));
     for (const f of p.base.upsert ?? []) {
       tree.set(f.path, f.size);
       if (f.touched) touched.set(f.path, f.touched);
       else touched.delete(f.path);
-      baseTouched.add(f.path);
+      const stub = stubOf(f);
+      if (stub) stubsW().set(f.path, stub);
+      else if (prev.stubs.has(f.path)) stubsW().delete(f.path);
+      // Swapping a collapsed folder for its contents (or a folder's summary
+      // for a new one) changes no file in base, so it is no merge signal.
+      if (!stub && !prev.stubs.has(f.path)) baseTouched.add(f.path);
     }
     for (const path of p.base.remove ?? []) {
       tree.delete(path);
       touched.delete(path);
-      baseTouched.add(path);
+      if (prev.stubs.has(path)) stubsW().delete(path);
+      else baseTouched.add(path);
     }
     next.tree = tree;
     next.touched = touched;
+    if (stubs) next.stubs = stubs;
     if (!p.repos) next.repo = { ...prev.repo, baseSha: p.base.sha };
   }
   if (p.repos) next.repos = p.repos.map((r) => ({ ...r }));

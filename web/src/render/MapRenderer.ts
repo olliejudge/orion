@@ -286,6 +286,15 @@ export class MapRenderer implements MapView {
     this.#wake();
   }
 
+  /** The part of the layout the camera is heading to show, in layout px. */
+  visibleRect(): Rect {
+    const { width, height } = this.#size();
+    const t = this.#cam.target;
+    const a = screenToWorld(t, width, height, 0, 0);
+    const b = screenToWorld(t, width, height, width, height);
+    return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
+  }
+
   /** The viewport rect (CSS px) the layout was fitted into; zoom targets are centred in it. */
   setFreeArea(rect: Rect, zoomRect?: Rect): void {
     this.#zoomFree = zoomRect;

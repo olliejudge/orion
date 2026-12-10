@@ -58,6 +58,7 @@ function sample(age: number, change?: { stage: Stage; kind: Kind }, colorIndex =
     seq: 0,
     worktrees: new Map([[MAIN.id, MAIN]]),
     tree: new Map([[path, 1]]),
+    stubs: new Map(),
     touched: new Map([[path, touched]]),
     overlays: new Map(overlay ? [[MAIN.id, overlay]] : []),
     activity: [],

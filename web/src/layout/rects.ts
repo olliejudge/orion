@@ -6,8 +6,8 @@ import { hierarchy, partition, treemap, treemapSquarify, type HierarchyNode, typ
 import type { RepoState } from "../store";
 import { encodeAll } from "./encoding";
 import { freeArea, type Frame, type FreeArea, type Insets } from "./frame";
-import { buildTree, type TreeNode } from "./nodes";
-import { packValue, type Box, type Circle } from "./pack";
+import { buildTree, fileCount, nodeValue, type TreeNode } from "./nodes";
+import type { Box, Circle } from "./pack";
 
 export type RectKind = "treemap" | "partition";
 
@@ -50,13 +50,6 @@ function findFocus(root: TreeNode, focus: string): TreeNode {
     node = next;
   }
   return node;
-}
-
-function fileCount(n: TreeNode): number {
-  if (!n.isDir) return 1;
-  let c = 0;
-  for (const k of n.children ?? []) c += fileCount(k);
-  return c;
 }
 
 function entry(n: TreeNode, depth: number, b: Box): Circle {
@@ -158,7 +151,7 @@ export function computeRectFrame(
 
 function layoutTreemap(focus: TreeNode, free: FreeArea, baseDepth: number, keep: (n: TreeNode) => boolean, out: Map<string, Circle>): void {
   const h = hierarchy<TreeNode>(focus, (d) => d.children)
-    .sum((d) => (d.isDir ? 0 : packValue(d.size)))
+    .sum(nodeValue)
     .sort(byValueThenName);
   const laid = treemap<TreeNode>()
     .tile(treemapSquarify)
@@ -206,9 +199,9 @@ function layoutPartition(focus: TreeNode, free: FreeArea, baseDepth: number, kee
   const files = new Map<TreeNode, number>();
   const hasKept = new Set<TreeNode>();
   const measure = (n: TreeNode): void => {
-    if (!n.isDir) {
-      total.set(n, packValue(n.size));
-      files.set(n, 1);
+    if (!n.isDir || n.stub) {
+      total.set(n, nodeValue(n));
+      files.set(n, fileCount(n));
       if (keep(n)) hasKept.add(n);
       return;
     }
@@ -227,7 +220,7 @@ function layoutPartition(focus: TreeNode, free: FreeArea, baseDepth: number, kee
 
   const cut = (d: TreeNode): boolean => d.isDir && pathDepth(d.path) >= lastRow;
   const h = hierarchy<TreeNode>(focus, (d) => (cut(d) ? undefined : d.children))
-    .sum((d) => (!d.isDir || cut(d) ? total.get(d)! : 0))
+    .sum((d) => (!d.isDir || d.stub || cut(d) ? total.get(d)! : 0))
     .sort(byValueThenName);
   const laid = partition<TreeNode>().size([fw, fh]).round(false)(h);
 
@@ -250,7 +243,7 @@ function layoutPartition(focus: TreeNode, free: FreeArea, baseDepth: number, kee
       if (hasKept.has(n.data)) out.set(c.path, { ...c, aggregate: files.get(n.data)! });
       return;
     }
-    if (n.depth > 0 && !n.children && (n.data.children?.length ?? 0) > 0) {
+    if (n.depth > 0 && !n.children && ((n.data.children?.length ?? 0) > 0 || n.data.stub)) {
       c.aggregate = files.get(n.data)!;
       out.set(c.path, c);
       return;

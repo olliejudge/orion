@@ -245,6 +245,11 @@ export class RectRenderer implements MapView {
     this.#free = rect;
   }
 
+  // The layout is the folder in view, fitted to the map: all of it is shown.
+  visibleRect(): null {
+    return null;
+  }
+
   // The free camera never reports: App would re-cull (onZoom) or re-lay out
   // the next patch around a new zoomPath (onFocus) and jump the camera home.
   onZoom(_fn: (scale: number) => void): void {}

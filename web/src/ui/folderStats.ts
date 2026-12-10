@@ -29,21 +29,30 @@ function build(state: RepoState, excluded: ReadonlySet<string> | undefined): Map
   };
   const hidden = excluded && excluded.size > 0 ? excluded : undefined;
   const { sizes } = nodeSizes(state, hidden);
-  for (const path of sizes.keys()) eachFolder(path, (dir) => at(dir).files++);
+  // A collapsed folder (RepoState.stubs) counts the files it holds, for
+  // itself and every folder above it.
+  for (const path of sizes.keys()) {
+    const stub = state.stubs.get(path);
+    const n = stub?.files ?? 1;
+    if (stub) at(path).files += n;
+    eachFolder(path, (dir) => (at(dir).files += n));
+  }
   for (const [id, entries] of state.overlays) {
     for (const e of entries.values()) {
       if (hidden && isExcluded(e.path, hidden)) continue; // as the map drops it (nodeSizes)
       const seen = new Set<string>();
+      const n = e.files ?? 1; // an entry at a collapsed folder stands for this many changes
       const add = (dir: string): void => {
         if (seen.has(dir)) return;
         seen.add(dir);
         const c = at(dir).changed;
         const prev = c.get(id);
         if (prev) {
-          prev.count++;
+          prev.count += n;
           if (e.stage === "uncommitted") prev.stage = "uncommitted";
-        } else c.set(id, { count: 1, stage: e.stage });
+        } else c.set(id, { count: n, stage: e.stage });
       };
+      if (state.stubs.has(e.path)) add(e.path);
       eachFolder(e.path, add);
       // A file moved out of a folder changed that folder too (its ring says so).
       if (e.kind === "renamed" && e.from && !(hidden && isExcluded(e.from, hidden))) eachFolder(e.from, add);
