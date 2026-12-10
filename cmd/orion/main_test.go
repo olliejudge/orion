@@ -124,6 +124,56 @@ func TestRunServesWithOneGitJob(t *testing.T) {
 	}
 }
 
+func TestReadReposFile(t *testing.T) {
+	dir := t.TempDir()
+	list := filepath.Join(dir, "repos")
+	body := "# projects\n/abs/api\n\n  web  \n# /abs/old\nnested/game\n"
+	if err := os.WriteFile(list, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readReposFile(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"/abs/api", filepath.Join(dir, "web"), filepath.Join(dir, "nested/game")}
+	if !slices.Equal(got, want) {
+		t.Fatalf("readReposFile = %q, want %q", got, want)
+	}
+}
+
+func TestRunReposFileErrors(t *testing.T) {
+	empty := filepath.Join(t.TempDir(), "repos")
+	if err := os.WriteFile(empty, []byte("# none\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, args := range map[string][]string{
+		"missing file": {"--repos-file", filepath.Join(t.TempDir(), "nope")},
+		"no repos":     {"--repos-file", empty},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			if code := run(append(args, "--no-open", "--port", "0"), &stdout, &stderr); code != 1 {
+				t.Fatalf("exit %d, want 1 (stderr %q)", code, stderr.String())
+			}
+		})
+	}
+}
+
+// TestRunReposFileServesOneRepoAsAProject: with --repos-file, even one repo
+// is served as a project, so more can join it.
+func TestRunReposFileServesOneRepoAsAProject(t *testing.T) {
+	r, _ := testRepo(t)
+	list := filepath.Join(t.TempDir(), "repos")
+	if err := os.WriteFile(list, []byte(r.Path()+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rn := startRun(t, "--no-open", "--port", "0", "--repos-file", list)
+	m := newMirror(t, dialWS(t, rn))
+	if _, ok := m.base[filepath.Base(r.Path())+"/README.md"]; !ok {
+		t.Fatalf("base %v lacks the repo's folder", m.base)
+	}
+}
+
 func TestRunTwoPathsOneNotARepo(t *testing.T) {
 	r, _ := testRepo(t)
 	var stdout, stderr bytes.Buffer

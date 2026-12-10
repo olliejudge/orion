@@ -69,12 +69,13 @@ orion
 Orion prints a URL like `http://127.0.0.1:7070/?t=…`, opens it in your browser and keeps the map live until you press Ctrl-C. The URL stays the same from run to run, so you can bookmark it (or, once it has loaded, just `http://127.0.0.1:7070/`, as long as Orion gets the same port). An open tab reconnects by itself when Orion restarts, and reloads if Orion was upgraded.
 
 ```
-orion [path...] [--name NAME] [--port N] [--no-open] [--base BRANCH] [--allow-host HOST]... [--git-jobs N] [--dev] [--version]
+orion [path...] [--repos-file FILE] [--name NAME] [--port N] [--no-open] [--base BRANCH] [--allow-host HOST]... [--git-jobs N] [--dev] [--version]
 ```
 
 | Flag | Meaning |
 |---|---|
 | `path` | Any directory inside the repo, including inside a linked worktree. Default: the current directory. Give several to map several repos together (see below). |
+| `--repos-file FILE` | Also map the repos listed in this file, one path per line (blank lines and `#` comments are skipped; relative paths are relative to the file). Orion re-reads it on `SIGHUP`, so repos can join or leave the map without a restart (see below). |
 | `--name NAME` | With several repos, the project name shown in the key. Default: the repo folders' common prefix (`acme-api` and `acme-web` give `acme`), else their names joined with ` + `. |
 | `--port N` | Port to listen on. Default 7070; if it is taken, the next free port is used. With a socket from systemd, it must be that socket's port (see below). |
 | `--no-open` | Don't open a browser, and print the URL without its token (see below). |
@@ -95,6 +96,8 @@ orion ~/acme-api ~/acme-web ~/acme-game
 ```
 
 Each repo becomes a top-level folder of the map, with all of its worktrees, so every view, zoom and the folder filter work per repo. The key lists the worktrees under one heading per repo, worktrees in different repos never share a colour, and each repo is compared with its own base branch (`--base` applies to all of them). A path inside a repo that is already listed, such as one of its linked worktrees, is skipped with a warning.
+
+To add or drop repos while Orion runs, list them in a file and pass `--repos-file`; any paths on the command line stay in the map as well. Edit the file, then send Orion `SIGHUP` (`kill -HUP <pid>`, or `systemctl reload` with `ExecReload=kill -HUP $MAINPID` in the unit). Repos it already maps keep running; new ones are opened, dropped ones are stopped, and open tabs redraw the map. A path that is not in a repo is skipped with a warning; if no repo would be left, Orion keeps the ones it has. With `--repos-file`, even a single repo is shown as a project, so others can join it.
 
 ### Large repos
 

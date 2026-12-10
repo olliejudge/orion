@@ -26,7 +26,17 @@ var epoch = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 // New creates an empty repository on branch main.
 func New(t testing.TB) *Repo {
 	t.Helper()
-	root, err := filepath.EvalSymlinks(t.TempDir())
+	return NewAt(t, t.TempDir())
+}
+
+// NewAt is New in dir, which is created if missing; tests that need a repo
+// of a given name use it.
+func NewAt(t testing.TB, dir string) *Repo {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("testrepo: %v", err)
+	}
+	root, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		t.Fatalf("testrepo: resolve temp dir: %v", err)
 	}

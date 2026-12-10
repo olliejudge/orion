@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -55,7 +56,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("orion", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "usage: orion [path...] [--name NAME] [--port N] [--no-open] [--base BRANCH] [--allow-host HOST]... [--git-jobs N] [--dev] [--version]")
+		fmt.Fprintln(stderr, "usage: orion [path...] [--name NAME] [--port N] [--no-open] [--base BRANCH] [--repos-file FILE] [--allow-host HOST]... [--git-jobs N] [--dev] [--version]")
 		fs.PrintDefaults()
 	}
 	port := fs.Int("port", 7070, "port to listen on (the next free port is used if taken); with a socket from systemd (LISTEN_FDS), that socket, which must be on this port")
@@ -64,6 +65,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	dev := fs.Bool("dev", false, "serve only /ws; the UI comes from the Vite dev server")
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	gitJobs := fs.Int("git-jobs", defaultGitJobs(), "the most git commands to run at once, across every repo and worktree (0: no limit)")
+	reposFile := fs.String("repos-file", "", "also map the repos listed in this file, one path per line; re-read on SIGHUP to add or drop repos without a restart")
 	name := fs.String("name", "", "with several repos, the project name (default: the repo names' common prefix)")
 	var allowHosts []string
 	fs.Func("allow-host", "also accept this exact hostname, e.g. behind a reverse proxy (repeatable)", func(v string) error {
@@ -102,15 +104,40 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "orion: invalid --port %d: must be 1-%d\n", *port, server.MaxPort)
 		return 2
 	}
-	paths := positional
-	if len(paths) == 0 {
-		paths = []string{"."}
+	// Listen for SIGHUP before anything slow, so an early one is not fatal.
+	var hup chan os.Signal
+	if *reposFile != "" {
+		hup = make(chan os.Signal, 1)
+		signal.Notify(hup, syscall.SIGHUP)
+		defer signal.Stop(hup)
+	}
+	repoPaths := func() ([]string, error) {
+		if *reposFile == "" {
+			if len(positional) == 0 {
+				return []string{"."}, nil
+			}
+			return positional, nil
+		}
+		listed, err := readReposFile(*reposFile)
+		if err != nil {
+			return nil, err
+		}
+		return append(slices.Clone(positional), listed...), nil
+	}
+	paths, err := repoPaths()
+	if err == nil && len(paths) == 0 {
+		err = fmt.Errorf("%s lists no repos", *reposFile)
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "orion:", firstLine(err))
+		return 1
 	}
 
 	ctx, stop := signal.NotifyContext(baseContext(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	engines, dups, err := repo.OpenAll(ctx, paths, *base, gitx.Runner{Jobs: gitx.NewJobs(*gitJobs)})
+	runner := gitx.Runner{Jobs: gitx.NewJobs(*gitJobs)}
+	engines, dups, err := repo.OpenAll(ctx, paths, *base, runner)
 	if err != nil {
 		if ctx.Err() != nil {
 			return 0 // Ctrl-C during startup interrupted git: not a failure
@@ -121,11 +148,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	for _, d := range dups {
 		fmt.Fprintf(stderr, "orion: skipping %s: its repo is already listed\n", d)
 	}
-	// One repo is served as-is; several are combined by a Workspace.
+	// One repo is served as-is; several, or a list that may grow, are
+	// combined by a Workspace.
 	var eng source = engines[0]
+	var ws *repo.Workspace
 	served := engines[0].Snapshot().Repo.Name
-	if len(engines) > 1 {
-		ws := repo.NewWorkspace(*name, engines)
+	if len(engines) > 1 || *reposFile != "" {
+		ws = repo.NewWorkspace(*name, engines)
 		eng = ws
 		served = fmt.Sprintf("%s (%s)", ws.Name(), strings.Join(ws.Keys(), ", "))
 	}
@@ -175,6 +204,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	runErr := make(chan error, 1)
 	go func() { runErr <- eng.Run(ctx) }()
+	if hup != nil {
+		go func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-hup:
+					reload(ctx, ws, repoPaths, *base, runner, stderr)
+				}
+			}
+		}()
+	}
 	var engErr error
 	select {
 	case <-ctx.Done(): // Ctrl-C / SIGTERM
@@ -191,6 +232,52 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	return 0
+}
+
+// reload re-reads the repo list and brings ws in line with it, reporting
+// what changed on stderr. On any error the map keeps its current repos.
+func reload(ctx context.Context, ws *repo.Workspace, repoPaths func() ([]string, error), base string, r gitx.Runner, stderr io.Writer) {
+	paths, err := repoPaths()
+	if err != nil {
+		fmt.Fprintln(stderr, "orion: reload:", firstLine(err))
+		return
+	}
+	added, removed, dups, failed, err := ws.Reload(ctx, paths, base, r)
+	for _, d := range dups {
+		fmt.Fprintf(stderr, "orion: reload: skipping %s: its repo is already listed\n", d)
+	}
+	for _, f := range failed {
+		fmt.Fprintln(stderr, "orion: reload: skipping", firstLine(f))
+	}
+	if err != nil {
+		if ctx.Err() == nil {
+			fmt.Fprintln(stderr, "orion: reload:", firstLine(err))
+		}
+		return
+	}
+	fmt.Fprintf(stderr, "orion: reloaded repos: %s (added %d, removed %d)\n", strings.Join(ws.Keys(), ", "), len(added), len(removed))
+}
+
+// readReposFile returns the repo paths listed in path: one per line, with
+// blank lines and lines starting with # left out. A relative path is taken
+// relative to the file's directory.
+func readReposFile(path string) ([]string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for line := range strings.Lines(string(b)) {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if !filepath.IsAbs(line) {
+			line = filepath.Join(filepath.Dir(path), line)
+		}
+		paths = append(paths, line)
+	}
+	return paths, nil
 }
 
 // loadToken returns the stored token and the file it is kept in, or "" and
