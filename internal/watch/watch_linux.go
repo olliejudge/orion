@@ -238,6 +238,15 @@ func (w *inotifyWatcher) rootsFor(err error) []string {
 	return w.allRoots()
 }
 
+// Prune implements Pruner.
+func (w *inotifyWatcher) Prune(dir string) {
+	dir = filepath.Clean(dir)
+	if w.isRoot(dir) {
+		return
+	}
+	w.forget(dir, true)
+}
+
 func (w *inotifyWatcher) isRoot(p string) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()

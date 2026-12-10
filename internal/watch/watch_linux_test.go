@@ -203,3 +203,27 @@ func TestSkipDirsPrunesWalk(t *testing.T) {
 		t.Fatalf("%s watched, want it skipped", laterSkipped)
 	}
 }
+
+// TestPruneReleasesSubtree: Prune drops the watches on a directory and
+// everything under it, and leaves a root alone.
+func TestPruneReleasesSubtree(t *testing.T) {
+	root := tempRoot(t)
+	for _, d := range []string{"keep", "nm/a/b"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := newWatcher(t, root).(*inotifyWatcher)
+	w.Prune(filepath.Join(root, "nm"))
+	w.Prune(root)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for p, want := range map[string]bool{
+		root: true, filepath.Join(root, "keep"): true,
+		filepath.Join(root, "nm"): false, filepath.Join(root, "nm/a"): false, filepath.Join(root, "nm/a/b"): false,
+	} {
+		if w.dirs[p] != want {
+			t.Errorf("%s watched = %v, want %v", p, w.dirs[p], want)
+		}
+	}
+}

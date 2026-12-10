@@ -47,3 +47,11 @@ func newOptions(opts []Option) options {
 	}
 	return o
 }
+
+// Pruner is implemented by watchers that walk the tree (inotify). Prune
+// releases the watches on dir and everything under it, for a directory
+// found to be one SkipDirs would have left out after it was walked. A root,
+// or a directory not watched, is left alone.
+type Pruner interface {
+	Prune(dir string)
+}

@@ -13,75 +13,165 @@ import (
 	"github.com/olliejudge/orion/internal/gitx"
 )
 
-// ignoreRefresh is the least time between two listings of one worktree's
-// ignored directories, so a burst of new directories costs one git run.
-const ignoreRefresh = time.Second
+// ignoreGap is the least time between two background listings of one
+// worktree's ignored directories, so a burst of new directories (a
+// checkout, an npm install) costs a few git runs, not one per directory.
+const ignoreGap = 250 * time.Millisecond
+
+// mtimeSlack widens "newer than the list": file times come from the
+// kernel's coarse clock, so a directory made just after a list was taken
+// can carry an earlier time than the list's.
+const mtimeSlack = time.Second
 
 // ignoredDirs tells the file watcher which directories git ignores in each
 // worktree (node_modules, build output and the like), so it never walks or
 // watches them: their churn cannot change git status, and on linux each
 // directory watched costs an inotify watch and a walk.
+//
+// skip is called on the watcher's event loop, so it only reads a cache and
+// never runs git. Lists are taken up front by prime, before a root is
+// walked, and in the background when skip meets a directory newer than its
+// worktree's list; a background list then has prune release the watches on
+// any ignored directory that was walked meanwhile.
 type ignoredDirs struct {
 	ctx    context.Context
 	r      gitx.Runner
 	router func() *Router
+	prune  func(dir string) // set before the first walk; may be nil
 
-	mu     sync.Mutex // held across listings, so one root is listed once
-	byRoot map[string]*ignoreSet
+	mu      sync.Mutex // guards the fields below; never held across git
+	byRoot  map[string]*ignoreSet
+	running map[string]bool // root → a background list is running
+	again   map[string]bool // root → asked for again while running
+	wg      sync.WaitGroup  // background lists
 }
 
 // ignoreSet is one worktree's ignored directories as of at.
 type ignoreSet struct {
 	dirs  map[string]bool // absolute paths
 	at    time.Time
-	stale bool // a .gitignore changed: list again before use
+	stale bool // a .gitignore changed: list again
 }
 
 func newIgnoredDirs(ctx context.Context, r gitx.Runner, router func() *Router) *ignoredDirs {
-	return &ignoredDirs{ctx: ctx, r: r, router: router, byRoot: map[string]*ignoreSet{}}
+	return &ignoredDirs{
+		ctx: ctx, r: r, router: router,
+		byRoot: map[string]*ignoreSet{}, running: map[string]bool{}, again: map[string]bool{},
+	}
 }
 
 // skip reports whether the watcher should leave dir out. Only a directory
-// git lists as ignored itself is skipped (the watcher prunes everything
+// git lists as ignored itself is skipped (the watcher leaves out everything
 // under it), and never one that is or holds a worktree root, as linked
 // worktrees often live in an ignored folder of the main one. A directory
-// changed since its worktree's list was taken (e.g. a node_modules just
-// created) has the list taken again, at most once per ignoreRefresh.
+// the list may not know yet (it is newer than the list, or there is no
+// list) is not skipped now, but has the list taken again in the background.
 func (ig *ignoredDirs) skip(dir string) bool {
-	rt := ig.router()
-	if rt == nil {
-		return false
-	}
-	if _, ok := under(dir, rt.commonDir); ok || rt.holdsRoot(dir) {
-		return false
-	}
-	t, ok := rt.target(dir)
+	root, ok := ig.rootFor(dir)
 	if !ok {
 		return false
 	}
 	ig.mu.Lock()
-	defer ig.mu.Unlock()
-	set := ig.byRoot[t.Root]
-	if set == nil || set.stale {
-		set = ig.list(t.Root)
-	}
-	if set.dirs[dir] {
+	set := ig.byRoot[root]
+	if set != nil && set.dirs[dir] {
+		ig.mu.Unlock()
 		return true
 	}
-	if time.Since(set.at) < ignoreRefresh {
-		return false
+	refresh := set == nil || set.stale
+	ig.mu.Unlock()
+	if !refresh {
+		fi, err := os.Lstat(dir)
+		refresh = err == nil && fi.ModTime().After(set.at.Add(-mtimeSlack))
 	}
-	if fi, err := os.Lstat(dir); err != nil || !fi.ModTime().After(set.at) {
-		return false
+	if refresh {
+		ig.refresh(root)
 	}
-	return ig.list(t.Root).dirs[dir]
+	return false
 }
 
-// list takes root's list of ignored directories. ig.mu must be held. When
-// git fails the list is empty, so nothing is skipped.
+// rootFor returns the root of the worktree whose ignore rules apply to dir,
+// or false when dir must never be skipped.
+func (ig *ignoredDirs) rootFor(dir string) (string, bool) {
+	rt := ig.router()
+	if rt == nil {
+		return "", false
+	}
+	if _, ok := under(dir, rt.commonDir); ok || rt.holdsRoot(dir) {
+		return "", false
+	}
+	t, ok := rt.target(dir)
+	return t.Root, ok
+}
+
+// prime takes root's list now, on the caller's goroutine; call it before
+// walking root, so the walk already leaves its ignored directories out.
+func (ig *ignoredDirs) prime(root string) {
+	set := ig.list(root)
+	ig.mu.Lock()
+	ig.byRoot[root] = set
+	ig.mu.Unlock()
+}
+
+// refresh takes root's list again in the background, then prunes. Calls
+// while one runs are folded into one more run, at least ignoreGap later.
+func (ig *ignoredDirs) refresh(root string) {
+	ig.mu.Lock()
+	defer ig.mu.Unlock()
+	if ig.ctx.Err() != nil {
+		return
+	}
+	if ig.running[root] {
+		ig.again[root] = true
+		return
+	}
+	ig.running[root] = true
+	ig.wg.Go(func() {
+		for {
+			set := ig.list(root)
+			ig.mu.Lock()
+			ig.byRoot[root] = set
+			rerun := ig.again[root] && ig.ctx.Err() == nil
+			delete(ig.again, root)
+			if !rerun {
+				delete(ig.running, root)
+			}
+			ig.mu.Unlock()
+			ig.pruneSet(set)
+			if !rerun {
+				return
+			}
+			select {
+			case <-time.After(time.Until(set.at.Add(ignoreGap))):
+			case <-ig.ctx.Done():
+				ig.mu.Lock()
+				delete(ig.running, root)
+				ig.mu.Unlock()
+				return
+			}
+		}
+	})
+}
+
+// pruneSet has the watcher release every directory in set that a walk
+// reached before the list knew it (releasing one never watched is a no-op).
+func (ig *ignoredDirs) pruneSet(set *ignoreSet) {
+	if ig.prune == nil {
+		return
+	}
+	for dir := range set.dirs {
+		if _, ok := ig.rootFor(dir); ok {
+			ig.prune(dir)
+		}
+	}
+}
+
+// wait returns once no background list is running. Cancel ctx first.
+func (ig *ignoredDirs) wait() { ig.wg.Wait() }
+
+// list takes root's list of ignored directories. When git fails the list
+// is empty, so nothing is skipped.
 func (ig *ignoredDirs) list(root string) *ignoreSet {
 	set := &ignoreSet{dirs: map[string]bool{}, at: time.Now()}
-	ig.byRoot[root] = set
 	out, err := ig.r.Run(ig.ctx, root, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
 	if err != nil {
 		return set
@@ -111,8 +201,8 @@ func (ig *ignoredDirs) list(root string) *ignoreSet {
 	return set
 }
 
-// invalidate makes the next skip under root list its ignored directories
-// again, or under every root when root is "".
+// invalidate marks root's list stale, or every list when root is "": the
+// next skip there takes it again in the background.
 func (ig *ignoredDirs) invalidate(root string) {
 	ig.mu.Lock()
 	defer ig.mu.Unlock()
