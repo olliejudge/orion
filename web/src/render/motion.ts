@@ -63,3 +63,47 @@ export function watchReducedMotion(fn: (reduced: boolean) => void): () => void {
   mql.addEventListener("change", onChange);
   return () => mql.removeEventListener("change", onChange);
 }
+
+/** How long live glows keep breathing after the data last changed, ms: two breaths, then they hold. */
+export const BREATHE_FOR_MS = 2 * BREATH_MS;
+
+/**
+ * When live glows breathe. A glow only breathes for BREATHE_FOR_MS after a
+ * change to the map's data (see `poke`), ending on a full breath, then holds
+ * that look so the canvas can stop drawing: a quiet map costs no frames.
+ */
+export class BreathClock {
+  // A breath peaks at every half-odd multiple of BREATH_MS; start held at the first.
+  #until = BREATH_MS / 2;
+
+  /** The data changed at `now`: breathe for a while, ending at a peak. */
+  poke(now: number): void {
+    const end = now + BREATHE_FOR_MS;
+    this.#until = Math.ceil((end - BREATH_MS / 2) / BREATH_MS) * BREATH_MS + BREATH_MS / 2;
+  }
+
+  /** Whether glows are breathing at `now`. */
+  active(now: number): boolean {
+    return now < this.#until;
+  }
+
+  /** The time to evaluate a breath at: `now` while breathing, else the held peak. */
+  at(now: number): number {
+    return Math.min(now, this.#until);
+  }
+}
+
+/** Whether a renderer update carries a change to the map's data (not just a relayout, zoom or resize). */
+export function changesData(change: { kind: string; patch?: { overlays?: unknown; base?: unknown; worktrees?: unknown } }): boolean {
+  if (change.kind === "snapshot") return true;
+  const p = change.patch;
+  return p !== undefined && (p.overlays !== undefined || p.base !== undefined || p.worktrees !== undefined);
+}
+
+/** Calls `fn` with whether the page is hidden, on every change; returns a stop function. */
+export function watchHidden(fn: (hidden: boolean) => void): () => void {
+  if (typeof document === "undefined") return () => {};
+  const onChange = (): void => fn(document.hidden);
+  document.addEventListener("visibilitychange", onChange);
+  return () => document.removeEventListener("visibilitychange", onChange);
+}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BREATH_MS, STATIC_FLASH_ALPHA, motionPolicy, watchReducedMotion } from "./motion";
+import { BREATHE_FOR_MS, BREATH_MS, BreathClock, STATIC_FLASH_ALPHA, changesData, motionPolicy, watchReducedMotion } from "./motion";
 
 describe("motionPolicy", () => {
   it("animates by default: springs move, the merge shimmer pulses and grows", () => {
@@ -70,5 +70,37 @@ describe("watchReducedMotion", () => {
     const seen: boolean[] = [];
     watchReducedMotion((r) => seen.push(r))();
     expect(seen).toEqual([false]);
+  });
+});
+
+describe("BreathClock", () => {
+  it("holds glows still until the data changes", () => {
+    const c = new BreathClock();
+    expect(c.active(10_000)).toBe(false);
+    // Held at a breath's peak: full glow.
+    expect(motionPolicy(false).breath(c.at(10_000))).toEqual({ alpha: 1, scale: 1.1 });
+  });
+
+  it("breathes for a bounded time after a change, then holds at a peak", () => {
+    const c = new BreathClock();
+    c.poke(10_000);
+    expect(c.active(10_000)).toBe(true);
+    expect(c.at(11_000)).toBe(11_000);
+    const end = 10_000 + BREATHE_FOR_MS + BREATH_MS; // the window, rounded up to the next peak
+    expect(c.active(end)).toBe(false);
+    const held = motionPolicy(false).breath(c.at(end));
+    expect(held.alpha).toBeCloseTo(1);
+    expect(held.scale).toBeCloseTo(1.1);
+    expect(c.at(end + 60_000)).toBe(c.at(end));
+  });
+});
+
+describe("changesData", () => {
+  it("is true for snapshots and patches that change what the map shows, not for relayouts or activity alone", () => {
+    expect(changesData({ kind: "snapshot" })).toBe(true);
+    expect(changesData({ kind: "patch", patch: { overlays: {} } })).toBe(true);
+    expect(changesData({ kind: "patch", patch: { base: {} } })).toBe(true);
+    expect(changesData({ kind: "patch" })).toBe(false);
+    expect(changesData({ kind: "patch", patch: {} })).toBe(false);
   });
 });

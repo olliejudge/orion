@@ -5,7 +5,8 @@ import type { WorktreeId } from "../protocol";
 import type { Change } from "../store";
 import { AGE_TICK_MS, BREATH_FPS } from "./MapRenderer";
 import type { FreeArea } from "../layout/frame";
-import { motionPolicy, watchReducedMotion, type Motion } from "./motion";
+import { quietPixi } from "./quiet";
+import { BreathClock, changesData, motionPolicy, watchHidden, watchReducedMotion, type Motion } from "./motion";
 import { boxH, boxW, capLabels, dashPolyline, fitText, focusOf, inset, perimeterSegments, pickBox, type LabelWant } from "./rectGeometry";
 import { RectScene, type RectNode } from "./rectScene";
 import type { CameraPath } from "./camera";
@@ -138,6 +139,9 @@ export class RectRenderer implements MapView {
   #breathing = false;
   #motion: Motion = motionPolicy(false);
   #stopMotionWatch = (): void => {};
+  #stopHiddenWatch = (): void => {};
+  // Live glows breathe only for a while after the data changes (see BreathClock).
+  #breath = new BreathClock();
 
   constructor(host: HTMLElement, kind: RectKind, opts: RectRendererOptions = {}) {
     this.#host = host;
@@ -190,6 +194,7 @@ export class RectRenderer implements MapView {
       },
     });
     app.renderer.on("resize", this.#onResize);
+    quietPixi(app);
     app.ticker.add((t) => this.#frame(t.deltaMS));
     // The ticker stops when idle, so ageing needs its own slow clock.
     this.#ageTimer = setInterval(() => {
@@ -201,6 +206,11 @@ export class RectRenderer implements MapView {
       this.#motion = motionPolicy(reduced);
       this.#invalidate();
     });
+    // A hidden tab draws nothing (and the age clock's wake-ups wait for it to show again).
+    this.#stopHiddenWatch = watchHidden((hidden) => {
+      if (hidden) this.#app?.ticker.stop();
+      else this.#wake();
+    });
     this.#invalidate();
   }
 
@@ -210,7 +220,9 @@ export class RectRenderer implements MapView {
     this.#focus = focusOf(layout);
     // A new folder in view is a new layout: the free camera goes home. Live patches keep it.
     if (was !== null && this.#focus !== was) this.#goHome();
-    this.#scene.update(layout, visuals, change, performance.now());
+    const now = performance.now();
+    if (changesData(change)) this.#breath.poke(now);
+    this.#scene.update(layout, visuals, change, now);
     this.#clock = Date.now();
     this.#invalidate();
   }
@@ -273,6 +285,7 @@ export class RectRenderer implements MapView {
     const app = this.#app;
     if (!app) return;
     this.#stopMotionWatch();
+    this.#stopHiddenWatch();
     if (this.#ageTimer !== null) clearInterval(this.#ageTimer);
     app.canvas.removeEventListener("pointermove", this.#onPointerMove);
     app.canvas.removeEventListener("pointerleave", this.#onPointerLeave);
@@ -423,6 +436,7 @@ export class RectRenderer implements MapView {
 
   #wake(): void {
     this.#idleFrames = 0;
+    if (typeof document !== "undefined" && document.hidden) return;
     if (this.#app && !this.#app.ticker.started) this.#app.ticker.start();
   }
 
@@ -565,7 +579,7 @@ export class RectRenderer implements MapView {
     const g = this.#fx;
     g.clear();
     this.#breathing = false;
-    const breath = this.#motion.breath(now);
+    const breath = this.#motion.breath(this.#breath.at(now));
     for (const n of this.#fxNodes) {
       if (n.leaving) continue;
       const b = this.#screen(this.#scene.box(n));
@@ -580,7 +594,7 @@ export class RectRenderer implements MapView {
         g.rect(wide.x0, wide.y0, boxW(wide), boxH(wide)).stroke({ color: halo.color, alpha: alpha * 0.5, width: out });
         const near = inset(b, -out / 4);
         g.rect(near.x0, near.y0, boxW(near), boxH(near)).stroke({ color: halo.color, alpha, width: out / 2 });
-        if (this.#motion.breathes) this.#breathing = true;
+        if (this.#motion.breathes && this.#breath.active(now)) this.#breathing = true;
       }
       const p = this.#scene.ping(n, now);
       const ping = p === null ? null : this.#motion.ping(p);

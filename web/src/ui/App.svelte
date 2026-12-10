@@ -423,7 +423,10 @@
   onMount(() => {
     let disposed = false;
     const off = store.subscribe(onChange);
-    const tick = setInterval(() => (now = Date.now()), 5000);
+    // Relative times ("2 min ago") follow the clock, but not while the tab is hidden.
+    const tick = setInterval(() => {
+      if (!document.hidden) now = Date.now();
+    }, 5000);
     const onResize = (): void => queue.request(NO_CHANGE);
     let stop = (): void => {};
     locationSync = new HashSync(decodeLocation(location.hash) ?? "");
