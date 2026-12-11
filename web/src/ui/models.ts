@@ -69,7 +69,8 @@ export function legendModel(state: RepoState, now: number, excluded?: ReadonlySe
   const idle: LegendItem[] = [];
   for (const w of state.worktrees.values()) {
     let changed = 0;
-    for (const path of state.overlays.get(w.id)?.keys() ?? []) if (!excluded || !isExcluded(path, excluded)) changed++;
+    // An entry at a collapsed folder stands for `files` changes inside it.
+    for (const [path, e] of state.overlays.get(w.id) ?? []) if (!excluded || !isExcluded(path, excluded)) changed += e.files ?? 1;
     const item: LegendItem = { id: w.id, label: w.label, color: worktreeColor(w.colorIndex), changed, isMain: w.isMain, path: w.path };
     if (w.repo !== undefined) item.repo = w.repo;
     if (changed > 0 || recent.has(w.id)) active.push(item);

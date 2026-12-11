@@ -13,6 +13,8 @@ export interface ChangeEntry {
   size: number;
   /** When this change was last touched, unix ms (uncommitted: the file's mtime; committed: the branch commit). Absent or 0: unknown. */
   touched?: number;
+  /** Summary mode: this entry stands for a worktree's changes inside a collapsed folder (at `path`); how many it folds together. */
+  files?: number;
 }
 
 export interface FileEntry {
@@ -20,6 +22,14 @@ export interface FileEntry {
   size: number;
   /** The base file's last commit time, unix ms. Absent or 0: unknown. */
   touched?: number;
+  /**
+   * Summary mode: set when this entry stands for a whole collapsed folder
+   * the client has not opened yet. `files` is how many base files it holds
+   * (`size` and `touched` are then their total and latest), `weight` the sum
+   * of their packValues.
+   */
+  files?: number;
+  weight?: number;
 }
 
 export interface Worktree {
@@ -81,7 +91,13 @@ export interface Patch {
 
 export type ServerMessage = Snapshot | Patch;
 
-/** The only client → server message (spec §5). */
+/** Client → server: asks for a fresh snapshot (spec §5). */
 export interface ResyncRequest {
   type: "resync";
+}
+
+/** Client → server, summary mode: replace these collapsed folders with their contents. */
+export interface OpenRequest {
+  type: "open";
+  paths: string[];
 }

@@ -1,4 +1,4 @@
-import type { ResyncRequest, ServerMessage, Snapshot } from "./protocol";
+import type { OpenRequest, ResyncRequest, ServerMessage, Snapshot } from "./protocol";
 import type { RepoStore } from "./store";
 
 export type ConnectionStatus = "connecting" | "open" | "reconnecting" | "stopped";
@@ -15,12 +15,30 @@ export const STOPPED_AFTER_FAILURES = 8;
 const BACKOFF_START_MS = 250;
 const BACKOFF_MAX_MS = 5000;
 
-/** ws(s)://<same host>/ws, carrying the page's ?t= token if present. */
+/** Folder paths per open request, keeping each message far below the server's read limit. */
+export const OPEN_BATCH = 200;
+
+/**
+ * ws(s)://<same host>/ws?summary=1, carrying the page's ?t= token if present.
+ * summary=1 asks for a summarized view: collapsed folders the map opens as
+ * it needs them (see Connection.open), so a big project loads fast.
+ */
 export function wsUrlFromLocation(loc: Pick<Location, "protocol" | "host" | "search">): string {
   const proto = loc.protocol === "https:" ? "wss:" : "ws:";
   const token = new URLSearchParams(loc.search).get("t");
-  const query = token ? `?t=${encodeURIComponent(token)}` : "";
-  return `${proto}//${loc.host}/ws${query}`;
+  const query = token ? `t=${encodeURIComponent(token)}&summary=1` : "summary=1";
+  return `${proto}//${loc.host}/ws?${query}`;
+}
+
+/** What connect returns: call it to close the socket and stop reconnecting. */
+export interface Connection {
+  (): void;
+  /**
+   * Asks the server to open these collapsed folders (summary mode). Returns
+   * false when no socket is open to ask; the next snapshot then still has
+   * them collapsed, so the caller asks again.
+   */
+  open(paths: string[]): boolean;
 }
 
 /**
@@ -60,7 +78,7 @@ export function connect(
     onReconnect?: () => void;
     onSnapshot?: (s: Snapshot) => void;
   },
-): () => void {
+): Connection {
   const url = opts?.url ?? wsUrlFromLocation(window.location);
   const onStatus = opts?.onStatus ?? (() => {});
   const onReconnect = opts?.onReconnect ?? (() => {});
@@ -116,9 +134,20 @@ export function connect(
   onStatus("connecting");
   open();
 
-  return () => {
+  const stop = (): void => {
     stopped = true;
     if (timer !== null) clearTimeout(timer);
     socket?.close();
   };
+  return Object.assign(stop, {
+    open(paths: string[]): boolean {
+      const ws = socket;
+      if (stopped || !ws || ws.readyState !== WebSocket.OPEN) return false;
+      for (let i = 0; i < paths.length; i += OPEN_BATCH) {
+        const req: OpenRequest = { type: "open", paths: paths.slice(i, i + OPEN_BATCH) };
+        ws.send(JSON.stringify(req));
+      }
+      return true;
+    },
+  });
 }

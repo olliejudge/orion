@@ -58,12 +58,12 @@ afterEach(() => {
 
 describe("wsUrlFromLocation", () => {
   it("maps http to ws and https to wss on the same host", () => {
-    expect(wsUrlFromLocation(new URL("http://127.0.0.1:7070/"))).toBe("ws://127.0.0.1:7070/ws");
-    expect(wsUrlFromLocation(new URL("https://localhost:9000/x"))).toBe("wss://localhost:9000/ws");
+    expect(wsUrlFromLocation(new URL("http://127.0.0.1:7070/"))).toBe("ws://127.0.0.1:7070/ws?summary=1");
+    expect(wsUrlFromLocation(new URL("https://localhost:9000/x"))).toBe("wss://localhost:9000/ws?summary=1");
   });
 
   it("forwards the ?t= token so a cookie-less first load still authenticates", () => {
-    expect(wsUrlFromLocation(new URL("http://127.0.0.1:7070/?t=abc%2F1"))).toBe("ws://127.0.0.1:7070/ws?t=abc%2F1");
+    expect(wsUrlFromLocation(new URL("http://127.0.0.1:7070/?t=abc%2F1"))).toBe("ws://127.0.0.1:7070/ws?t=abc%2F1&summary=1");
   });
 });
 

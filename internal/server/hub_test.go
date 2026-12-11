@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -253,5 +254,52 @@ func TestWSAllowHostsAcceptsItsOrigins(t *testing.T) {
 		if _, status, _ := h.dial(t, origin, h.token); status != http.StatusForbidden {
 			t.Errorf("Origin %q: status %d, want 403", origin, status)
 		}
+	}
+}
+
+func TestWSSummaryModeCollapsesAndOpens(t *testing.T) {
+	h := startServer(t, Options{})
+	h.src.mu.Lock()
+	h.src.snap.Tree = []model.File{{Path: "README.md", Size: 1}}
+	for i := range 400 { // far more than view.Budget holds
+		h.src.snap.Tree = append(h.src.snap.Tree, model.File{Path: fmt.Sprintf("big/f%03d.go", i), Size: 10})
+	}
+	h.src.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	hdr := http.Header{"Origin": {h.base}, "Cookie": {h.cookie + "=" + h.token}}
+	c, _, err := websocket.Dial(ctx, "ws://"+h.host+"/ws?summary=1", &websocket.DialOptions{HTTPHeader: hdr}) //nolint:bodyclose // coder/websocket owns resp.Body
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.CloseNow() })
+
+	var s model.Snapshot
+	if err := wsjson.Read(ctx, c, &s); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Tree) != 2 || s.Tree[0].Path != "README.md" || s.Tree[1].Path != "big" || s.Tree[1].Files != 400 {
+		t.Fatalf("summary tree = %+v, want README.md and big (400 files)", s.Tree)
+	}
+	if err := wsjson.Write(ctx, c, map[string]any{"type": "open", "paths": []string{"big"}}); err != nil {
+		t.Fatal(err)
+	}
+	var p model.Patch
+	if err := wsjson.Read(ctx, c, &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.Type != "patch" || p.Seq != s.Seq+1 || p.Base == nil || len(p.Base.Upsert) != 400 || len(p.Base.Remove) != 1 {
+		t.Fatalf("open answered %s seq %d with base %v, want patch seq %d swapping big for its 400 files", p.Type, p.Seq, p.Base != nil, s.Seq+1)
+	}
+
+	// Source patches follow, on the client's own sequence.
+	waitSubs(t, h.src, 1)
+	h.src.publish(model.Patch{Type: "patch", Seq: 6, Activity: []model.Activity{{TS: 1, Worktree: "w", Kind: "commit"}}})
+	if err := wsjson.Read(ctx, c, &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.Seq != s.Seq+2 || len(p.Activity) != 1 {
+		t.Fatalf("got patch seq %d with %d activity rows, want seq %d with 1", p.Seq, len(p.Activity), s.Seq+2)
 	}
 }

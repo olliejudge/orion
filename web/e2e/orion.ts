@@ -1,5 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -94,6 +94,69 @@ function stopProcess(proc: ChildProcess): Promise<void> {
 export async function startOrion(opts: { names?: string[] } = {}): Promise<Orion> {
   // Several names serve several demo repos (seeds 1, 2, …) as one project.
   const names = opts.names ?? ["nebula"];
+  return serve((work) => {
+    // The demo also creates a sibling `<name>.wt`, so removing `work` cleans up both.
+    const dirs = names.map((n) => path.join(work, n));
+    dirs.forEach((dir, i) => {
+      execFileSync("go", ["run", "./scripts/demo", "--once", "--dir", dir, "--seed", String(i + 1)], {
+        cwd: repoRoot,
+        stdio: ["ignore", "ignore", "inherit"],
+        timeout: 120_000,
+      });
+    });
+    return dirs;
+  });
+}
+
+/**
+ * Builds a big synthetic project, `repos` repos holding `files` files in all
+ * (four folder levels deep), with `worktrees` worktrees spread over them,
+ * each with an uncommitted new file and every third with an edit, and starts
+ * `bin/orion` on all of it. Linked worktrees are sparse (they check out only
+ * the README), so a hundred of them cost little disk or time.
+ */
+export async function startBigOrion(opts: { repos: number; files: number; worktrees: number }): Promise<Orion> {
+  return serve((work) => {
+    const git = (cwd: string, ...args: string[]): void => {
+      execFileSync("git", ["-c", "user.name=Orion E2E", "-c", "user.email=e2e@example.invalid", "-c", "commit.gpgsign=false", ...args], {
+        cwd,
+        stdio: ["ignore", "ignore", "inherit"],
+        timeout: 120_000,
+      });
+    };
+    const dirs: string[] = [];
+    for (let r = 0; r < opts.repos; r++) {
+      const dir = path.join(work, `service-${String(r).padStart(2, "0")}`);
+      dirs.push(dir);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, "README.md"), `# service ${r}\n`);
+      for (let i = r; i < opts.files - 1; i += opts.repos) {
+        const sub = path.join(dir, `pkg${i % 7}`, `mod${i % 11}`, `part${i % 5}`);
+        mkdirSync(sub, { recursive: true });
+        writeFileSync(path.join(sub, `file_${i}.ts`), `export const v${i} = ${i};\n`.repeat(1 + (i % 40)));
+      }
+      git(dir, "init", "-q", "-b", "main");
+      git(dir, "add", "-A");
+      git(dir, "commit", "-q", "-m", "init");
+    }
+    for (let w = 0; w < opts.worktrees - opts.repos; w++) {
+      const repo = dirs[w % opts.repos]!;
+      const wt = path.join(work, "wt", `agent-${w}`);
+      git(repo, "worktree", "add", "-q", "--no-checkout", "-b", `agent/task-${w}`, wt);
+      git(wt, "sparse-checkout", "set", "--no-cone", "/README.md");
+      git(wt, "read-tree", "-mu", "HEAD");
+      writeFileSync(path.join(wt, `notes-${w}.md`), `task ${w}\n`);
+      if (w % 3 === 0) writeFileSync(path.join(wt, "README.md"), `# edited by ${w}\n`);
+    }
+    return dirs;
+  });
+}
+
+/**
+ * Runs `build` in a fresh temp dir (it returns the repo dirs to serve) and
+ * starts `bin/orion` on them. Whatever fails, nothing is left running or on disk.
+ */
+async function serve(build: (work: string) => string[]): Promise<Orion> {
   const bin = path.join(repoRoot, "bin", "orion");
   if (!existsSync(bin)) {
     throw new Error(`${bin} does not exist. Run \`make build\` in ${repoRoot} first.`);
@@ -105,15 +168,7 @@ export async function startOrion(opts: { names?: string[] } = {}): Promise<Orion
     rmSync(work, { recursive: true, force: true });
   };
   try {
-    // The demo also creates a sibling `<name>.wt`, so removing `work` cleans up both.
-    const dirs = names.map((n) => path.join(work, n));
-    dirs.forEach((dir, i) => {
-      execFileSync("go", ["run", "./scripts/demo", "--once", "--dir", dir, "--seed", String(i + 1)], {
-        cwd: repoRoot,
-        stdio: ["ignore", "ignore", "inherit"],
-        timeout: 120_000,
-      });
-    });
+    const dirs = build(work);
     const demoDir = dirs[0]!;
     const port = await freePort();
     // Orion persists its auth token under the OS config dir (see

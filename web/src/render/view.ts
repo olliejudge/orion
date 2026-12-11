@@ -42,6 +42,8 @@ export interface MapView {
   zoomTo(path: string): void;
   /** `zoomRect`: where zoomed-in folders are fitted, clear of the side panels (bubbles and stars; others ignore it). */
   setFreeArea(rect: FreeArea, zoomRect?: FreeArea): void;
+  /** The part of the layout (layout px) the camera shows or is heading to; null: all of it. */
+  visibleRect(): FreeArea | null;
   onHover(fn: (path: string | null, screen: { x: number; y: number }) => void): void;
   onClick(fn: (path: string | null) => void): void;
   onZoom(fn: (scale: number) => void): void;

@@ -55,7 +55,10 @@ function packKey(state: RepoState, excluded?: ReadonlySet<string>): PackKey {
   // Paths never contain NUL, so this is unambiguous. Map order is not sorted:
   // the same set in another order only costs a re-pack, never a wrong hit.
   const parts = [state.repo.name];
-  for (const [path, size] of sizes) parts.push(path, String(packValue(size)));
+  for (const [path, size] of sizes) {
+    const stub = state.stubs.get(path);
+    parts.push(path, stub ? `s${stub.weight}` : String(packValue(size)));
+  }
   const key = { sig: parts.join("\0"), touched, exSig };
   keyCache.set(state, key);
   return key;

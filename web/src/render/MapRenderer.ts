@@ -17,7 +17,8 @@ import {
   type Camera,
   type Rect,
 } from "./geometry";
-import { motionPolicy, watchReducedMotion, type Motion } from "./motion";
+import { quietPixi } from "./quiet";
+import { BreathClock, changesData, motionPolicy, watchHidden, watchReducedMotion, type Motion } from "./motion";
 import { focusFolder, follow, type CameraPath } from "./camera";
 import { MapNavigator } from "./navigate";
 import { Scene, type SceneNode } from "./scene";
@@ -187,6 +188,9 @@ export class MapRenderer implements MapView {
   #lastHover: string | null = null;
   #motion: Motion = motionPolicy(false);
   #stopMotionWatch = (): void => {};
+  #stopHiddenWatch = (): void => {};
+  // Live glows breathe only for a while after the data changes (see BreathClock).
+  #breath = new BreathClock();
 
   /**
    * `look` "bubbles" draws files as flat discs filling their circles and
@@ -236,6 +240,7 @@ export class MapRenderer implements MapView {
       click: (ev) => this.#onClick(ev),
       doubleClick: () => this.#onDblClick(),
     });
+    quietPixi(app);
     app.ticker.add((t) => this.#frame(t.deltaMS));
     // The ticker stops when idle, so ageing needs its own slow clock.
     this.#ageTimer = setInterval(() => {
@@ -247,6 +252,11 @@ export class MapRenderer implements MapView {
       this.#motion = motionPolicy(reduced);
       this.#wake();
     });
+    // A hidden tab draws nothing (and the age clock's wake-ups wait for it to show again).
+    this.#stopHiddenWatch = watchHidden((hidden) => {
+      if (hidden) this.#app?.ticker.stop();
+      else this.#wake();
+    });
   }
 
   update(layout: Map<string, Circle>, visuals: Map<string, NodeVisual>, change: Change): void {
@@ -254,7 +264,9 @@ export class MapRenderer implements MapView {
     this.#labels = labelNames(layout);
     // Scene.update reports whether anything moves; wake regardless, because
     // visuals (colours, rings) can change without any motion.
-    this.#scene.update(layout, visuals, change, performance.now());
+    const now = performance.now();
+    if (changesData(change)) this.#breath.poke(now);
+    this.#scene.update(layout, visuals, change, now);
     this.#clock = Date.now(); // new visuals age from now; cached looks keep theirs until the next tick
     if (!layout.has(this.#zoomPath)) this.#zoomPath = "";
     this.#aimCamera(false);
@@ -284,6 +296,15 @@ export class MapRenderer implements MapView {
     this.#zoomPath = this.#layout.has(path) ? path : "";
     this.#aimCamera(true);
     this.#wake();
+  }
+
+  /** The part of the layout the camera is heading to show, in layout px. */
+  visibleRect(): Rect {
+    const { width, height } = this.#size();
+    const t = this.#cam.target;
+    const a = screenToWorld(t, width, height, 0, 0);
+    const b = screenToWorld(t, width, height, width, height);
+    return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
   }
 
   /** The viewport rect (CSS px) the layout was fitted into; zoom targets are centred in it. */
@@ -323,6 +344,7 @@ export class MapRenderer implements MapView {
     const app = this.#app;
     if (!app) return;
     this.#stopMotionWatch();
+    this.#stopHiddenWatch();
     if (this.#ageTimer !== null) clearInterval(this.#ageTimer);
     app.canvas.removeEventListener("pointermove", this.#onPointerMove);
     app.canvas.removeEventListener("pointerleave", this.#onPointerLeave);
@@ -501,6 +523,7 @@ export class MapRenderer implements MapView {
 
   #wake(): void {
     this.#idleFrames = 0;
+    if (typeof document !== "undefined" && document.hidden) return;
     if (this.#app && !this.#app.ticker.started) this.#app.ticker.start();
   }
 
@@ -522,7 +545,7 @@ export class MapRenderer implements MapView {
       rect: { x0: 0, y0: 0, x1: width, y1: height },
       big: Math.max(width, height),
       now,
-      breath: this.#motion.breath(now),
+      breath: this.#motion.breath(this.#breath.at(now)),
       camBusy,
       spots: this.#spots,
       counts: this.#counts,
@@ -682,7 +705,7 @@ export class MapRenderer implements MapView {
         v.halo.width = v.halo.height = ((Rs + HALO_PX) / HALO_RING_FRAC) * 2 * f.breath.scale;
         v.halo.tint = glow.color;
         v.halo.alpha = glow.alpha * f.breath.alpha;
-        if (this.#motion.breathes && !n.leaving) this.#breathing = true;
+        if (this.#motion.breathes && !n.leaving && this.#breath.active(f.now)) this.#breathing = true;
       }
     }
 

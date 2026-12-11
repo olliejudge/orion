@@ -172,6 +172,16 @@ type Activity = { ts: number; worktree: WorktreeId;
 
 Client → server: `{ "type": "resync" }`. The client sends this if it sees a gap in `seq`; the server replies with a fresh snapshot. Every new connection receives a snapshot first.
 
+**Summary mode** (`/ws?summary=1`, what the UI asks for). A big project (tens of thousands of files over many repos) is too much to send, parse and lay out up front, so the server keeps a per-connection projection of its state (`internal/view`):
+
+- A folder the client has not opened is one `File` entry at the folder's path, with `files` (how many base files it holds), `size` and `touched` (their total and latest) and `weight` (the sum of their `packValue`s, so it packs at about the area its files will take).
+- Each worktree's changes inside such a folder fold into one `ChangeEntry` at the folder's path: kind `modified`, `uncommitted` if any change is, `touched` the latest (0 if any is unknown), and `files` the number of changes.
+- The first snapshot opens the largest folders while the view holds about 300 entries (tree plus overlay), and carries the newest 100 activity rows; it is well under 100 KB for 10k files and 100 worktrees.
+- `{ "type": "open", "paths": [...] }` opens folders (and every folder above them). The client sends it for collapsed folders that grow large enough on screen, and for the folders on the way to a navigation's target. Opened folders stay open for the connection.
+- Every message is the diff between the projection the client holds and the new one, on the connection's own `seq`: a source patch that only touches collapsed folders becomes a small update of their summaries (or nothing at all), and an open swaps a folder's entry for its contents.
+
+Messages are compressed (permessage-deflate) where the browser supports it.
+
 Activity is derived by `model` when diffing:
 
 - A new or changed uncommitted entry → added / modified / deleted / renamed.

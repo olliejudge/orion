@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { servedBuildChanged } from "../build";
-  import { connect, repoIdentity, type ConnectionStatus } from "../connection";
+  import { connect, repoIdentity, type Connection, type ConnectionStatus } from "../connection";
   import { directoryEntries, isExcluded, loadExcluded, nearestVisibleAncestor, saveExcluded } from "../layout/exclude";
   import { computeFrame, freeArea } from "../layout/frame";
   import { Linger } from "../layout/linger";
   import { buildTree } from "../layout/nodes";
   import type { Circle } from "../layout/pack";
+  import { behindStub, foldersToOpen } from "../layout/opener";
   import { nearestShown } from "../layout/shown";
   import type { Snapshot, WorktreeId } from "../protocol";
   import { labelNames } from "../render/geometry";
@@ -46,6 +47,7 @@
   import ViewSwitch from "./ViewSwitch.svelte";
 
   const DIRFILTER_GAP = 8; // gap between the map key and the filter panel stacked above it
+  const FIRST_MAP_MARK = "orion:first-map"; // performance mark: the first map handed to the renderer
 
   const NO_CHANGE: Change = { kind: "patch", merged: [] };
 
@@ -100,6 +102,16 @@
   let mapHover: HoverTarget | null = null; // the map's path under the pointer (drives the tooltip)
   let locationSync: HashSync | null = null; // keeps the URL hash following zoomPath (see location.ts)
   let restoredHash = false; // the hash is read back at most once, on the first layout (see relayout)
+  let conn: Connection | null = null;
+  let markedMap = false;
+  // Collapsed folders asked for on this connection (see openWanted); a new snapshot starts over.
+  // Plain bookkeeping that nothing renders, so a SvelteSet's reactivity would be wasted.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const requested = new Set<string>();
+  // A navigation whose target is still inside a collapsed folder: each
+  // relayout zooms on toward it as folders open, until the user moves
+  // elsewhere (zoomPath leaves `at`) or nothing collapsed is in the way.
+  let chase: { goal: string; at: string; resolve: (l: Map<string, Circle>) => string } | null = null;
   // Relayouts (patches, resizes, theme and linger changes) run at most once per frame.
   const queue = new FrameCoalescer((c) => {
     try {
@@ -182,10 +194,16 @@
     pillX = (f.free.x0 + f.free.x1) / 2;
     renderer.setFreeArea(f.free, freeArea(w, h, rectInsets(theme, w, h, legendBox, bottomLeftBox)));
     renderer.update(f.layout, f.visuals, change);
+    if (!markedMap && f.layout.size > 1) {
+      markedMap = true;
+      performance.mark(FIRST_MAP_MARK); // read by the e2e load test (e2e/scale.spec.ts)
+    }
     if (!restoredHash) {
       restoredHash = true;
       restoreFromHash();
     }
+    followChase(s);
+    openWanted();
     highlight(hovered); // what stands in for the hovered path may have changed
     tip = hoverTip(s, layout, mapHover, zoomPath, excluded); // the file under a still pointer may have changed
   }
@@ -204,6 +222,41 @@
     zoom(target);
     if (target === decoded) locationSync?.sync(target);
     else locationSync?.replaceNow(target);
+    startChase(decoded, target, (l) => nearestShown(decoded, l) ?? "");
+  }
+
+  /** Keeps heading for `goal` (see `chase`) if a collapsed folder stands in its way. */
+  function startChase(goal: string, at: string, resolve: (l: Map<string, Circle>) => string): void {
+    const s = store.state;
+    chase = s && goal !== "" && behindStub(s, goal, layout) ? { goal, at, resolve } : null;
+  }
+
+  function followChase(s: RepoState): void {
+    if (!chase) return;
+    if (zoomPath !== chase.at) {
+      chase = null; // the user went elsewhere meanwhile
+      return;
+    }
+    const target = chase.resolve(layout);
+    if (target !== chase.at) {
+      chase.at = target;
+      zoom(target);
+      locationSync?.replaceNow(target);
+    }
+    if (!behindStub(s, chase.goal, layout)) chase = null;
+  }
+
+  /**
+   * Summary mode: asks the server to open the collapsed folders that are now
+   * big enough on screen to show their contents, or that hold the folder in
+   * view or a navigation's goal (see foldersToOpen).
+   */
+  function openWanted(): void {
+    const s = store.state;
+    if (!s || !conn || !renderer || s.stubs.size === 0) return;
+    const focus = chase ? [chase.goal, zoomPath] : [zoomPath];
+    const want = foldersToOpen(s, layout, isPacked(view) ? scale : 1, renderer.visibleRect(), focus, requested);
+    if (want.length > 0 && conn.open(want)) for (const p of want) requested.add(p);
   }
 
   /**
@@ -348,6 +401,7 @@
         r.onFocus((path) => {
           zoomPath = path;
           locationSync?.replace(path);
+          openWanted();
         });
         r.onHover((path, at) => {
           mapHover = path === null ? null : { path, at };
@@ -355,8 +409,6 @@
         });
         queue.request({ kind: "snapshot", merged: [] });
         if (zoomPath !== "") r.zoomTo(zoomPath);
-        onRendererReady?.();
-        onRendererReady = null;
       },
       (err: unknown) => {
         if (gen !== rendererGen) return;
@@ -364,17 +416,17 @@
         // start one): say so instead of leaving a blank page. The panels still work.
         console.error("Orion: could not start the map renderer", err);
         noWebGL = true;
-        onRendererReady?.();
-        onRendererReady = null;
       },
     );
   }
-  let onRendererReady: (() => void) | null = null;
 
   onMount(() => {
     let disposed = false;
     const off = store.subscribe(onChange);
-    const tick = setInterval(() => (now = Date.now()), 5000);
+    // Relative times ("2 min ago") follow the clock, but not while the tab is hidden.
+    const tick = setInterval(() => {
+      if (!document.hidden) now = Date.now();
+    }, 5000);
     const onResize = (): void => queue.request(NO_CHANGE);
     let stop = (): void => {};
     locationSync = new HashSync(decodeLocation(location.hash) ?? "");
@@ -394,13 +446,20 @@
       zoom(target);
       if (decoded !== null && target !== decoded) locationSync?.replaceNow(target);
       else locationSync?.sync(target);
+      if (decoded !== null) startChase(decoded, target, (l) => nearestShown(decoded, l) ?? "");
+      openWanted();
     };
     window.addEventListener("popstate", onLocationChange);
     window.addEventListener("hashchange", onLocationChange);
     // A reload right after a scroll-zoom shouldn't lose the last debounced move.
     const onUnload = (): void => locationSync?.flush();
     window.addEventListener("pagehide", onUnload);
-    const offNavigate = setNavigateHandler((path) => goTo(navigateTarget(path, revealAndLayout(path))));
+    const offNavigate = setNavigateHandler((path) => {
+      const target = navigateTarget(path, revealAndLayout(path));
+      goTo(target);
+      startChase(path, target, (l) => navigateTarget(path, l));
+      openWanted();
+    });
     // The repo this page has shown since it loaded, so a reconnect that
     // lands on a different repo (orion restarted serving a different repo
     // on this port) can be told apart from one that lands back on the same
@@ -408,7 +467,7 @@
     let shownRepo: string | null = null;
     const start = (): void => {
       if (!disposed)
-        stop = connect(store, {
+        stop = conn = connect(store, {
           onStatus: (s) => (status = s),
           // Orion may have restarted on a newer build; if the served bundle
           // changed, reload so we pick up the new UI instead of running stale JS.
@@ -423,6 +482,7 @@
           // state. Reload before the snapshot is applied, so the page
           // starts clean instead of flashing the other repo's map.
           onSnapshot: (s: Snapshot) => {
+            requested.clear(); // a new view: whatever is still collapsed in it is asked for again
             const id = repoIdentity(s);
             if (shownRepo === null) shownRepo = id;
             else if (id !== shownRepo) location.reload();
@@ -430,9 +490,9 @@
         });
     };
 
-    onRendererReady = () => {
-      if (!disposed) start();
-    };
+    // Connect while the renderer starts: the store fills meanwhile (relayout
+    // waits for the renderer), so the first map is drawn as soon as both are ready.
+    start();
     startRenderer();
     window.addEventListener("resize", onResize);
 

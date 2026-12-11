@@ -1,5 +1,5 @@
 import { hierarchy, pack, type HierarchyCircularNode } from "d3-hierarchy";
-import type { TreeNode } from "./nodes";
+import { nodeValue, type TreeNode } from "./nodes";
 
 export interface Circle {
   path: string;
@@ -25,6 +25,14 @@ export interface Box {
   x1: number;
   y1: number;
 }
+
+/**
+ * A collapsed folder (TreeNode.stub) is packed as one circle, but once
+ * opened its files pack with gaps between them (and padding around each
+ * subfolder), so its circle grows. Inflating its weight by about that much
+ * keeps its neighbours roughly in place when it opens.
+ */
+export const STUB_PACK_INFLATE = 1.6;
 
 export const MIN_FILE_R = 1.5;
 export const MIN_DIR_R = 6;
@@ -66,7 +74,7 @@ export interface PackedTree {
 export function packTree(root: TreeNode, width: number, height: number): PackedTree {
   if (!root.children || root.children.length === 0) return { width, height, node: null, rootPath: root.path };
   const h = hierarchy<TreeNode>(root, (d) => d.children)
-    .sum((d) => (d.isDir ? 0 : packValue(d.size)))
+    .sum((d) => (d.stub ? nodeValue(d) * STUB_PACK_INFLATE : nodeValue(d)))
     .sort((a, b) => (a.data.name < b.data.name ? -1 : a.data.name > b.data.name ? 1 : 0));
   return { width, height, node: pack<TreeNode>().size([width, height]).padding(PADDING)(h), rootPath: root.path };
 }
@@ -113,7 +121,7 @@ export function cullLayout(packed: PackedTree, opts?: CullOptions, dx = 0, dy = 
     const kids = n.children ?? [];
     const allCulled = kids.every((k) => !k.data.isDir && k.r < minFileR);
     if (n.depth > 0 && (n.r < minDirR || allCulled)) {
-      c.aggregate = n.leaves().filter((l) => !l.data.isDir).length;
+      c.aggregate = n.leaves().reduce((sum, l) => sum + (l.data.stub ? l.data.stub.files : l.data.isDir ? 0 : 1), 0);
       out.set(c.path, c);
       return;
     }
