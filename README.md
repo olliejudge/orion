@@ -41,6 +41,8 @@ Around the map:
 
 With `prefers-reduced-motion` set, bubbles and the camera jump instead of animating, and a merge gets a brief static highlight instead of the shimmer.
 
+On a machine without a usable GPU, where the browser runs WebGL in software (SwiftShader, llvmpipe), every frame blocks the page for tens of milliseconds. There the map draws the same way, without antialiasing and with labels appearing at once, so each change costs one frame. To override the check, run `localStorage.setItem("orion.rendering", "gpu")` (always animate) or `"software"` in the browser console, then reload.
+
 ## Install
 
 macOS and Linux, with `git` 2.30 or newer:

@@ -117,6 +117,15 @@ describe("RectScene", () => {
     expect(s.box(s.get("a.ts")!)).toEqual(B(50, 50, 80, 90));
   });
 
+  it("snapped, a ping keeps no frames going: it draws nothing", () => {
+    const s = new RectScene();
+    const WALL = 1e12;
+    const v = visual("new.ts", { state: "edited", touches: [{ worktree: "w1", colorIndex: 1, stage: "uncommitted", kind: "modified", touched: WALL - 1000 }] });
+    s.update(...frame([rect("new.ts", B(0, 0, 10, 10))], [v]), patch, 0, WALL);
+    expect(s.get("new.ts")!.pingAt).toBe(0);
+    expect(s.step(16, 16, true)).toBe(false);
+  });
+
   it("pings fresher work, and a node first seen freshly touched, for PING_MS", () => {
     const s = new RectScene();
     const WALL = 1e12;

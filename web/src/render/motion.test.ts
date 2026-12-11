@@ -14,6 +14,18 @@ describe("motionPolicy", () => {
     const m = motionPolicy(true);
     expect(m.snap).toBe(true);
     for (const p of [0, 0.3, 0.99]) expect(m.shimmer(p)).toEqual({ alpha: STATIC_FLASH_ALPHA, scale: 1 });
+    expect(m.fades).toBe(true);
+  });
+
+  it("with software WebGL: one frame per change, so nothing animates and labels appear at once", () => {
+    const m = motionPolicy(false, true);
+    expect(m.snap).toBe(true);
+    expect(m.breathes).toBe(false);
+    expect(m.breath(600)).toEqual({ alpha: 1, scale: 1 });
+    expect(m.ping(0.2)).toBeNull();
+    expect(m.shimmer(0.3)).toEqual({ alpha: STATIC_FLASH_ALPHA, scale: 1 });
+    expect(m.fades).toBe(false);
+    expect(motionPolicy(false).fades).toBe(true);
   });
 });
 

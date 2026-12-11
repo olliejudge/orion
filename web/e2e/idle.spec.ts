@@ -59,6 +59,14 @@ async function measure(page: Page, ms: number): Promise<{ frames: number; cpu: n
 test("a quiet map draws no frames and uses almost no CPU, and a change still animates", async ({ page }) => {
   test.setTimeout(90_000);
   await countFrames(page);
+  // GPU-less CI renders WebGL in software, where the map would not animate at all (see gpu.ts): ask for the full motion.
+  await page.addInitScript(() => {
+    try {
+      window.localStorage.setItem("orion.rendering", "gpu");
+    } catch {
+      // about:blank has no storage
+    }
+  });
   await page.goto(orionUrl());
   await expect(page.getByTestId("legend").getByTestId("worktree-pill").first()).toBeVisible();
   await page.mouse.move(0, 0); // nothing hovered
