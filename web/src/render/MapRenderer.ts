@@ -18,6 +18,7 @@ import {
   type Rect,
 } from "./geometry";
 import { quietPixi } from "./quiet";
+import { softwareWebGL } from "./gpu";
 import { BreathClock, changesData, motionPolicy, watchHidden, watchReducedMotion, type Motion } from "./motion";
 import { focusFolder, follow, type CameraPath } from "./camera";
 import { MapNavigator } from "./navigate";
@@ -183,6 +184,7 @@ export class MapRenderer implements MapView {
   #reportedK = 1; // last scale sent to onZoom (culling)
   #firstPick: string | null = null; // the path under a double click's first click
   #idleFrames = 0;
+  #idleGrace = 2; // idle frames drawn before the ticker stops (none with software WebGL, where each costs 70 ms or more)
   readonly #stars: boolean; // the star-map look (see the constructor)
   #breathing = false; // a breathing glow was drawn this frame
   #lastHover: string | null = null;
@@ -206,10 +208,14 @@ export class MapRenderer implements MapView {
 
   async init(): Promise<void> {
     const app = new Application();
+    // Without a GPU every frame is rasterised and read back on the CPU: skip
+    // multisampling (a third of that cost) and draw one frame per change.
+    const software = softwareWebGL();
+    if (software) this.#idleGrace = 0;
     await app.init({
       resizeTo: this.#host,
       backgroundAlpha: 0,
-      antialias: true,
+      antialias: !software,
       autoDensity: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       preference: "webgl",
@@ -249,7 +255,7 @@ export class MapRenderer implements MapView {
       this.#wake();
     }, AGE_TICK_MS);
     this.#stopMotionWatch = watchReducedMotion((reduced) => {
-      this.#motion = motionPolicy(reduced);
+      this.#motion = motionPolicy(reduced, software);
       this.#wake();
     });
     // A hidden tab draws nothing (and the age clock's wake-ups wait for it to show again).
@@ -568,7 +574,7 @@ export class MapRenderer implements MapView {
     const busy = camBusy || sceneBusy || this.#labelsFading;
     app.ticker.maxFPS = !busy && this.#breathing ? BREATH_FPS : 0;
     if (busy || this.#breathing) this.#idleFrames = 0;
-    else if (++this.#idleFrames > 2) app.ticker.stop();
+    else if (++this.#idleFrames > this.#idleGrace) app.ticker.stop();
   }
 
   #view(n: SceneNode, bank: TextureBank): View {
@@ -980,7 +986,7 @@ export class MapRenderer implements MapView {
       return 0;
     }
     v.labelShownAt ??= f.now;
-    const fade = Math.min(1, (f.now - v.labelShownAt) / LABEL_FADE_MS);
+    const fade = this.#motion.fades ? Math.min(1, (f.now - v.labelShownAt) / LABEL_FADE_MS) : 1;
     if (fade < 1) this.#labelsFading = true;
     v.label.visible = true;
     v.label.position.set(sx, sy);

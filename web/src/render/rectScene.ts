@@ -143,7 +143,8 @@ export class RectScene {
         continue;
       }
       if (moving) movingAny = true;
-      if (moving || n.shimmerAt !== null || n.pingAt !== null) busy = true;
+      // Snapped (reduced motion, software WebGL), a ping draws nothing: it needs no frames.
+      if (moving || n.shimmerAt !== null || (n.pingAt !== null && !snap)) busy = true;
     }
     this.moving = movingAny;
     return busy;

@@ -163,7 +163,8 @@ export class Scene {
         this.nodes.delete(path);
         continue;
       }
-      if (moving || n.shimmerAt !== null || n.pingAt !== null) busy = true;
+      // Snapped (reduced motion, software WebGL), a ping draws nothing: it needs no frames.
+      if (moving || n.shimmerAt !== null || (n.pingAt !== null && !snap)) busy = true;
     }
     return busy;
   }

@@ -12,6 +12,15 @@ const WORKTREES = 100;
 const CPU_SLOWDOWN = 4;
 const FIRST_MAP_MS = 2_500;
 const FIRST_MESSAGE_BYTES = 100_000;
+/** How long the first load may take to settle, from the first map, on software WebGL. */
+const SETTLE_MS = 5_000;
+/**
+ * Frames the first load may draw on software WebGL, where each one blocks
+ * the main thread for 70 ms or more: the first map, the folders it opens,
+ * and a little slack. Full motion would draw a second or more of springs
+ * and about 5 s of breathing glows at up to 30 fps.
+ */
+const MAX_LOAD_FRAMES = 12;
 
 let orion: Orion;
 
@@ -47,6 +56,49 @@ test(`a ${FILES}-file, ${WORKTREES}-worktree project opens fast on a ${CPU_SLOWD
   await expect(page.getByTestId("legend").getByTestId("worktree-pill")).toHaveCount(WORKTREES - REPOS, { timeout: 30_000 });
   await expect(page.getByTestId("legend")).toContainText(`+${REPOS} idle`);
   await expect(page.getByTestId("map").locator("canvas")).toBeVisible();
+});
+
+test.describe("on software WebGL (no GPU)", () => {
+  // Full motion, as most people have it: software WebGL must hold it back by itself.
+  test.use({ reducedMotion: "no-preference" });
+
+  test(`the first load draws a few frames, then the map is still, on a ${CPU_SLOWDOWN}x slower CPU`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.addInitScript(() => {
+      try {
+        // CI may have a GPU: draw as software WebGL does (see gpu.ts).
+        window.localStorage.setItem("orion.rendering", "software");
+      } catch {
+        // about:blank has no storage
+      }
+      const w = window as unknown as { __frames: number; __blocked: number };
+      w.__frames = 0;
+      w.__blocked = 0;
+      const raf = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb) =>
+        raf((t) => {
+          w.__frames++;
+          cb(t);
+        });
+      new PerformanceObserver((l) => {
+        for (const e of l.getEntries()) w.__blocked += Math.max(0, e.duration - 50);
+      }).observe({ type: "longtask", buffered: true });
+    });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU_SLOWDOWN });
+    await page.goto(orion.url);
+    await expect.poll(() => page.evaluate(() => performance.getEntriesByName("orion:first-map").length), { timeout: 60_000 }).toBe(1);
+    await page.waitForTimeout(SETTLE_MS);
+    const { frames, blocked } = await page.evaluate(() => {
+      const w = window as unknown as { __frames: number; __blocked: number };
+      return { frames: w.__frames, blocked: Math.round(w.__blocked) };
+    });
+    console.log(`software WebGL first load: ${frames} frames, ${blocked} ms of blocking long tasks`);
+    expect(frames).toBeLessThanOrEqual(MAX_LOAD_FRAMES);
+    // Still: a quiet second draws nothing.
+    await page.waitForTimeout(1_000);
+    expect(await page.evaluate(() => (window as unknown as { __frames: number }).__frames)).toBe(frames);
+  });
 });
 
 test("opening a collapsed folder brings in its files", async ({ page }) => {

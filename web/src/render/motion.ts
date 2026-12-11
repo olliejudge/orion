@@ -5,6 +5,11 @@
  * Live work's glow breathes, and a fresh touch sends out a ping; with reduced
  * motion the glow holds still and there is no ping. CSS animations are
  * already switched off by theme.css under the same media query.
+ *
+ * WebGL that runs in software (see gpu.ts) gets the reduced policy too, and
+ * labels appear without fading in: there each frame costs 70 ms or more of
+ * blocked main thread, so the map draws one frame per change instead of a
+ * second or more of animation.
  */
 
 export const STATIC_FLASH_ALPHA = 0.3;
@@ -28,12 +33,17 @@ export interface Motion {
   breath(t: number): { alpha: number; scale: number };
   /** A fresh touch's ping at progress p (0..1), as a ring around the bubble; null draws none. */
   ping(p: number): { alpha: number; scale: number } | null;
+  /** Labels fade in once placed (false: they appear at once). */
+  fades: boolean;
 }
 
 const STILL = { alpha: 1, scale: 1 };
 
-export function motionPolicy(reduced: boolean): Motion {
-  if (reduced) return { snap: true, shimmer: () => ({ alpha: STATIC_FLASH_ALPHA, scale: 1 }), breathes: false, breath: () => STILL, ping: () => null };
+/** The motion policy for the reduced-motion preference and for software WebGL (`software`). */
+export function motionPolicy(reduced: boolean, software = false): Motion {
+  if (reduced || software) {
+    return { snap: true, shimmer: () => ({ alpha: STATIC_FLASH_ALPHA, scale: 1 }), breathes: false, breath: () => STILL, ping: () => null, fades: !software };
+  }
   return {
     snap: false,
     shimmer: (p) => ({ alpha: SHIMMER_PEAK * Math.sin(Math.PI * p), scale: 1 + SHIMMER_GROWTH * p }),
@@ -46,6 +56,7 @@ export function motionPolicy(reduced: boolean): Motion {
       const e = 1 - (1 - p) ** 3; // fast out, slow settle
       return { alpha: PING_PEAK * (1 - p) ** 1.5, scale: 1 + PING_REACH * e };
     },
+    fades: true,
   };
 }
 

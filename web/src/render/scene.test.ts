@@ -147,6 +147,15 @@ describe("Scene", () => {
     expect(s.get("old.ts")!.pingAt).toBeNull();
   });
 
+  it("snapped, a ping keeps no frames going: it draws nothing", () => {
+    const s = new Scene();
+    const WALL = 1e12;
+    const v = visual("new.ts", { state: "added", touches: [{ worktree: "w1", colorIndex: 1, stage: "uncommitted", kind: "added", touched: WALL - 1000 }] });
+    s.update(...frame([circle("new.ts", 0, 0, 8)], [v]), patch, 0, WALL);
+    expect(s.get("new.ts")!.pingAt).toBe(0);
+    expect(s.step(16, 16, undefined, true)).toBe(false);
+  });
+
   it("does not ping unchanged files", () => {
     const s = new Scene();
     s.update(...frame([circle("a.ts", 0, 0, 8)], [visual("a.ts", { touched: Date.now() })]), patch, 0);

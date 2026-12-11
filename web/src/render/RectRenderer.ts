@@ -6,6 +6,7 @@ import type { Change } from "../store";
 import { AGE_TICK_MS, BREATH_FPS } from "./MapRenderer";
 import type { FreeArea } from "../layout/frame";
 import { quietPixi } from "./quiet";
+import { softwareWebGL } from "./gpu";
 import { BreathClock, changesData, motionPolicy, watchHidden, watchReducedMotion, type Motion } from "./motion";
 import { boxH, boxW, capLabels, dashPolyline, fitText, focusOf, inset, perimeterSegments, pickBox, type LabelWant } from "./rectGeometry";
 import { RectScene, type RectNode } from "./rectScene";
@@ -136,6 +137,7 @@ export class RectRenderer implements MapView {
   #firstPick: string | null = null;
   #lastHover: string | null = null;
   #idleFrames = 0;
+  #idleGrace = 2; // idle frames drawn before the ticker stops (none with software WebGL, where each costs 70 ms or more)
   #breathing = false;
   #motion: Motion = motionPolicy(false);
   #stopMotionWatch = (): void => {};
@@ -154,10 +156,14 @@ export class RectRenderer implements MapView {
 
   async init(): Promise<void> {
     const app = new Application();
+    // Without a GPU every frame is rasterised and read back on the CPU: skip
+    // multisampling (a third of that cost) and draw one frame per change.
+    const software = softwareWebGL();
+    if (software) this.#idleGrace = 0;
     await app.init({
       resizeTo: this.#host,
       backgroundAlpha: 0,
-      antialias: true,
+      antialias: !software,
       autoDensity: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       preference: "webgl",
@@ -203,7 +209,7 @@ export class RectRenderer implements MapView {
       this.#invalidate();
     }, AGE_TICK_MS);
     this.#stopMotionWatch = watchReducedMotion((reduced) => {
-      this.#motion = motionPolicy(reduced);
+      this.#motion = motionPolicy(reduced, software);
       this.#invalidate();
     });
     // A hidden tab draws nothing (and the age clock's wake-ups wait for it to show again).
@@ -460,7 +466,7 @@ export class RectRenderer implements MapView {
     // Stop the ticker once idle; while only live glows breathe, keep going at a capped frame rate.
     app.ticker.maxFPS = !busy && this.#breathing ? BREATH_FPS : 0;
     if (busy || this.#breathing) this.#idleFrames = 0;
-    else if (++this.#idleFrames > 2) app.ticker.stop();
+    else if (++this.#idleFrames > this.#idleGrace) app.ticker.stop();
   }
 
   #look(vis: NodeVisual, agg: boolean): FileLook | AggregateLook {
