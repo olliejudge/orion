@@ -220,7 +220,7 @@ describe("frame budgets with a full crowd of these figures", () => {
       // The new layer, filled to capacity, stands in for the nocturne figures (empty in this scene).
       const layer = buildFigures(capacity, { detail: tier === "low" ? "low" : "full", trails: s.rich });
       const crowd = Array.from({ length: capacity }, (_, i) => figure({ id: `c${i}`, isBot: i % 8 === 0, x: (i % 12) * 3, z: Math.floor(i / 12) * 3, mode: i % 3 ? "stand" : "walk" }, { id: `c${i}`, role: i % 8 === 0 ? "bot" : "worker", state: "working" }));
-      for (const name of ["overview", "river", "neighbourhood"] as ShotName[]) {
+      for (const name of ["overview", "river", "neighbourhood", "crowd"] as ShotName[]) {
         const shot = shotFor(name, layout, 0);
         const cam = new PerspectiveCamera(shot.fov ?? 34, 16 / 9, 0.5, 4000);
         cam.position.copy(shot.position);

@@ -131,7 +131,7 @@ export class CityView {
   async still(settle = 1.5): Promise<void> {
     if (!this.#city || !this.#rig || !this.#layout) return;
     await this.#ensurePost();
-    this.#rig.jump(shotFor(this.#opts.shot ?? "overview", this.#layout, this.#busiest()));
+    this.#rig.jump(shotFor(this.#opts.shot ?? "overview", this.#layout, this.#busiest(), [...(this.#crowd?.figures.values() ?? [])]));
     // A few moments, so the still shows the city reacting.
     const order = this.#layout.hoods.map((_, i) => i).sort((a, b) => this.#working(b) - this.#working(a));
     const at = (i: number): string | undefined => this.#layout?.hoods[order[i] ?? 0]?.plot.project.id;
