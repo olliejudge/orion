@@ -48,6 +48,8 @@ export const P = {
   /** Status marks: waiting on a person, and stuck. */
   waiting: "#ffb04a",
   stuck: "#ff3b3b",
+  /** A wait on something other than the owner (CI, a review, a bot): a quiet mist blue. */
+  quietWait: "#8fa6cc",
 } as const;
 
 export const pickOf = <T>(list: readonly T[], u: number): T => list[Math.min(list.length - 1, Math.floor(u * list.length))] as T;

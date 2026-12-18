@@ -230,7 +230,8 @@ export function buildFigures(capacity: number): FigureLayer {
     hand.copy(LANTERN).multiplyScalar(FIGURE_HEIGHT * k);
     const bob = f.mode === "walk" ? Math.abs(Math.sin(Math.floor((f.stride * 5) / 0.7854) * 0.7854)) * 0.04 : 0;
     hand.applyAxisAngle(new Vector3(0, 1, 0), f.heading);
-    return hand.set(f.x + hand.x, hand.y + bob, f.z + hand.z);
+    // A figure waving for the owner holds its lantern up (sim/crowd.ts eases f.lift).
+    return hand.set(f.x + hand.x, hand.y + bob + f.lift * 0.5, f.z + hand.z);
   };
   const work: { x: number; z: number; color: Color }[] = [];
   const spotCands: { f: Figure; d: number }[] = [];
@@ -271,7 +272,10 @@ export function buildFigures(capacity: number): FigureLayer {
         body.walk.setXY(idx, f.stride * 5, walking ? 1 : 0);
         const waiting = state === "waiting";
         const stuck = f.agent.stuck === true;
-        const blink = waiting || stuck ? 0.45 + 0.55 * Math.max(0, Math.sin(t * (stuck ? 4 : 2.2) + f.stride)) : 1;
+        // Only a wait on the owner gets the amber mark; other waits (CI, a
+        // review, another bot) carry a small, dim one that barely pulses.
+        const owner = f.display.key === "owner";
+        const blink = owner || stuck ? 0.45 + 0.55 * Math.max(0, Math.sin(t * (stuck ? 4 : 2.2) + f.stride)) : waiting ? 0.8 + 0.2 * Math.sin(t * 0.9 + f.stride) : 1;
         const glow = f.glow * blink * f.presence;
         const p = lanternPos(f);
         const c = finished ? ghostC : colorOf(f.agent.bot);
@@ -298,11 +302,13 @@ export function buildFigures(capacity: number): FigureLayer {
             marks.push(mark);
             root.add(mark);
           }
+          const loud = stuck || owner;
           mark.material.map = stuck ? xTex : qTex;
-          mark.material.color.set(stuck ? P.stuck : P.waiting).multiplyScalar(1.6);
+          mark.material.color.set(stuck ? P.stuck : owner ? P.waiting : P.quietWait).multiplyScalar(loud ? 1.6 : 0.8);
+          mark.scale.setScalar(loud ? 1.3 : 0.8);
           mark.visible = true;
-          mark.position.set(f.x, FIGURE_HEIGHT * 1.75 * k + Math.sin(t * 2 + f.stride) * 0.12, f.z);
-          mark.material.opacity = blink;
+          mark.position.set(f.x, FIGURE_HEIGHT * 1.75 * k + f.lift * 0.5 + (loud ? Math.sin(t * 2 + f.stride) * 0.12 : 0), f.z);
+          mark.material.opacity = loud ? blink : 0.55 * blink;
           nm++;
         }
       }
@@ -312,8 +318,8 @@ export function buildFigures(capacity: number): FigureLayer {
       let ns = 0;
       for (const { f } of spotCands) {
         if (ns >= MAX_SPOTS) break;
-        const waiting = f.agent.state === "waiting" || f.agent.stuck === true;
-        const k = waiting ? 0.2 + 0.5 * Math.max(0, Math.sin(t * 2.2 + f.stride)) : 0.8;
+        const calling = f.display.key === "owner" || f.agent.stuck === true;
+        const k = calling ? 0.2 + 0.5 * Math.max(0, Math.sin(t * 2.2 + f.stride)) : f.agent.state === "waiting" ? 0.35 : 0.8;
         spots.set(ns++, f.x, f.z, colorOf(f.agent.bot), k * f.presence);
       }
       spots.commit(ns);
