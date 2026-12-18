@@ -204,7 +204,7 @@ export class CityView {
     const s = TIERS[this.#tier];
     this.#city = this.#look.build(this.#layout, { tier: this.#tier, shadows: s.shadows, rich: s.rich, capacity });
     this.#scene.add(this.#city.root);
-    this.#snow.attach(this.#city.root, this.#layout, this.#tier);
+    this.#snow.attach(this.#city.root, this.#layout, this.#tier, this.#city.lampFeet);
     this.#capacity = capacity;
     if (this.#snap) this.#activity();
   }
