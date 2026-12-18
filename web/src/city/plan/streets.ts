@@ -186,9 +186,12 @@ function cullHouses(hoods: Neighbourhood[], roads: Record<Bank, Point[]>, links:
         if (Math.abs(a.x - h.plot.x) < h.plot.radius + 30) segs.push({ a, b, w: roadHalf });
       }
     }
+    const reach = h.plot.radius + 24;
+    const close = segs.filter((sg) => segDistTo(h.plot, sg.a, sg.b) < reach);
     h.houses = h.houses.filter((hs) => {
       const hb = houseBox(hs);
-      for (const sg of segs) if (segBoxDist(sg.a, sg.b, hb) < sg.w + 0.1) return false;
+      const r = Math.hypot(hb.hx, hb.hz);
+      for (const sg of close) if (segDistTo(hb, sg.a, sg.b) < r + sg.w + 0.1 && segBoxDist(sg.a, sg.b, hb) < sg.w + 0.1) return false;
       for (const o of near) if (o.footprint && boxBoxDist(o.footprint, hb) < 0.4) return false;
       return true;
     });
@@ -231,7 +234,8 @@ function attachDoors(g: StreetGraph, hoods: Neighbourhood[]): string[] {
         const len = Math.hypot(o.e.pb.x - o.e.pa.x, o.e.pb.z - o.e.pa.z) || 1;
         const t = Math.max(0, Math.min(1, ((hs.door.x - o.e.pa.x) * (o.e.pb.x - o.e.pa.x) + (hs.door.z - o.e.pa.z) * (o.e.pb.z - o.e.pa.z)) / (len * len)));
         const meet = t * len < 0.5 ? o.e.pa : (1 - t) * len < 0.5 ? o.e.pb : { x: o.e.pa.x + (o.e.pb.x - o.e.pa.x) * t, z: o.e.pa.z + (o.e.pb.z - o.e.pa.z) * t };
-        if (boxes.every((b, k) => k === i || segBoxDist(hs.door, meet, b) > 0.05)) return { ...o, t, len };
+        const reach = Math.hypot(meet.x - hs.door.x, meet.z - hs.door.z) + 1;
+        if (boxes.every((b, k) => k === i || Math.hypot(b.x - hs.door.x, b.z - hs.door.z) > reach + Math.hypot(b.hx, b.hz) || segBoxDist(hs.door, meet, b) > 0.05)) return { ...o, t, len };
       }
       return null;
     });

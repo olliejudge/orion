@@ -142,7 +142,7 @@ export class CityView {
     for (let i = 0; i < settle / dt; i++) {
       this.#t = 20 + i * dt;
       this.#crowd?.step(dt);
-      this.#city.update(this.#t, dt, this.#rig.camera, this.#crowd?.figures.values() ?? [], this.#el.clientHeight);
+      this.#city.update(this.#t, dt, this.#rig.camera, this.#crowd?.shown() ?? [], this.#el.clientHeight);
     }
     this.#rig.camera.updateMatrixWorld();
     this.#render(dt);
@@ -153,7 +153,7 @@ export class CityView {
   hover(clientX: number, clientY: number, radius = 18): Hover | null {
     let best: Hover | null = null;
     let bestD = radius;
-    for (const f of this.#crowd?.figures.values() ?? []) {
+    for (const f of this.#crowd?.shown() ?? []) {
       if (f.courier) continue;
       const p = this.screenOf(f.id);
       if (!p) continue;
@@ -194,7 +194,7 @@ export class CityView {
     let best: Pick | null = null;
     let bestD = 22;
     const v = new Vector3();
-    for (const f of this.#crowd?.figures.values() ?? []) {
+    for (const f of this.#crowd?.shown() ?? []) {
       if (f.courier) continue;
       v.copy(this.#city.lanternOf(f)).project(cam);
       if (v.z > 1) continue;
@@ -295,7 +295,7 @@ export class CityView {
     this.#t += dt;
     this.#crowd?.step(dt);
     this.#rig.update(dt, this.#t, !this.#opts.reducedMotion);
-    this.#city.update(this.#t, dt, this.#rig.camera, this.#crowd?.figures.values() ?? [], this.#el.clientHeight * this.#renderer.getPixelRatio());
+    this.#city.update(this.#t, dt, this.#rig.camera, this.#crowd?.shown() ?? [], this.#el.clientHeight * this.#renderer.getPixelRatio());
     const t0 = performance.now();
     this.#render(dt);
     if (this.#first) {
