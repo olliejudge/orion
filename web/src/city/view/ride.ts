@@ -146,12 +146,13 @@ export function rideStops(layout: CityLayout): Stop[] {
   river(-L + 24, STREET_X - 40, north.filter((h) => h.x - 14 < STREET_X - 26));
   // 2. The quay square at the foot of the vanishing street, then up it, climbing.
   push({ pos: v(STREET_X - 8, 4.2, z0 - 10), look: v(STREET_X, 5, z0 - 90), scene: { kind: "quay" } });
-  push({ pos: v(STREET_X - 2, 7, z0 - 40), look: v(STREET_X, 12, z0 - 140) });
-  push({ pos: v(STREET_X, 15, z0 - 60), look: v(STREET_X, 26, z0 - 140) });
-  push({ pos: v(STREET_X + 2, 24, z0 - 74), look: v(STREET_X, 40, z0 - TOWER_BACK) });
-  // 3. Under the Crooked Hour, looking up at its face, then turning round it. The car stays
-  //    below the backdrops' tops here, so they only ever show as a skyline against the sky.
-  push({ pos: v(STREET_X + 9, 30, z0 - 80), look: v(STREET_X, 48, z0 - TOWER_BACK), scene: { kind: "tower" } });
+  // 3. Partway up the street, far enough back that the Crooked Hour's lit face and the light it
+  //    throws down the street are in view, then on up to it and round it. The car stays below the
+  //    backdrops' tops here, so they only ever show as a skyline against the sky.
+  push({ pos: v(STREET_X - 1, 13, z0 - 40), look: v(STREET_X, 42, z0 - TOWER_BACK + 6), scene: { kind: "tower" } });
+  push({ pos: v(STREET_X, 19, z0 - 60), look: v(STREET_X, 38, z0 - 140) });
+  push({ pos: v(STREET_X + 2, 25, z0 - 73), look: v(STREET_X, 44, z0 - TOWER_BACK) });
+  push({ pos: v(STREET_X + 10, 30, z0 - 80), look: v(STREET_X, 48, z0 - TOWER_BACK) });
   push({ pos: v(STREET_X + 32, 32, z0 - 78), look: v(STREET_X + 3, 44, z0 - TOWER_BACK) });
   // 4. Out over the roofs, visiting the north bank just east of the street from above, then down onto the water.
   // The ones close behind the street are seen from above; the car is back on the water for the rest.
