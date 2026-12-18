@@ -7,7 +7,7 @@ import { CircleGeometry, Color, ConeGeometry, CylinderGeometry, ExtrudeGeometry,
 import type { Archetype } from "../../plan/landmarks";
 import { RIVER } from "../../plan/layout";
 import { house } from "./houses";
-import { BOX, curlGeo, FH, frustum, gable, hatGeo, Kit, mul, type Profile, RX, RY, RZ, S, seg, shearXY, SMOOTH, squared, sweep, T, turned } from "./kit";
+import { BOX, curlGeo, FH, frustum, gable, hatGeo, Kit, mul, noise, type Profile, RX, RY, RZ, S, seg, shearXY, SMOOTH, squared, sweep, T, turned } from "./kit";
 import { P, pickOf, tone } from "./style";
 
 export interface LandmarkInfo {
@@ -195,14 +195,14 @@ const BUILDERS: Record<Archetype, Builder> = {
   // each kinked its own way; the furnace door glows.
   foundry(kit, m) {
     kit.box(mul(m, T(0, 3, 0)), 15, 6, 8, c(0.9));
-    kit.slab(mul(m, T(0, 6.05, 0)), 15.5, 0.36, 8.5, c(1.9));
+    kit.slab(mul(m, T(0, 6.05, 0)), 15.4, 0.36, 8.16, c(1.9));
     // The sawtooth: four north-lights across the shed, slate on the long
     // slope and glazing in an iron frame on the steep one, the furnace's
     // light coming up through the glass.
     const tw = 3.75;
     const th = 2.7;
     const lean = 0.6;
-    const len = 8.3;
+    const len = 8.1;
     const tooth = new Shape();
     tooth.moveTo(0, 0);
     tooth.lineTo(tw, 0);
@@ -217,7 +217,7 @@ const BUILDERS: Record<Archetype, Builder> = {
     for (let i = 0; i < 4; i++) {
       const x0 = -7.5 + i * tw;
       kit.add(tg, mul(m, T(x0, 6.2, 0)), c(1.5), 0);
-      kit.box(mul(m, T(x0 + tw - lean, 6.2 + th, 0)), 0.26, 0.16, len + 0.2, c(1.9), 0);
+      kit.box(mul(m, T(x0 + tw - lean, 6.2 + th, 0)), 0.26, 0.16, len + 0.06, c(1.9), 0);
       // The glazed face: local x along the ridge, y up the glass, z out of it.
       const gm = mul(m, T(x0 + tw, 6.2, 0), RZ(tilt), RY(Math.PI / 2));
       for (let j = 0; j < cols; j++)
@@ -368,7 +368,7 @@ const BUILDERS: Record<Archetype, Builder> = {
   // A thin leaning shop with a witch's-hat turret on its corner and a clock
   // hung out over the street on a bracket, too big for its arm.
   clockmaker(kit, m) {
-    house(kit, 0, 0, 0, 5, 5, 5, { shop: true, lean: [0.06, 0], layer: LL, noBack: true });
+    house(kit, 0, 0, 0, 5, 5, 5, { shop: true, lean: [0.06, 0], layer: LL, noBack: true, exact: true });
     const tm = mul(m, T(2.6, 0, 2.2), shearXY(0.05, 0));
     kit.add(cyl(1.35, 1.35, 10.5, kit.segs(8)), tm, c(1.05), 0, SMOOTH);
     for (let i = 0; i < 3; i++) kit.win(tm, 0.6, 1.36, 0, 3 + i * 2.8, 0.5, 1.2, kit.r() < 0.8);
@@ -505,7 +505,7 @@ const BUILDERS: Record<Archetype, Builder> = {
     return { top: 27, beacon: new Vector3(0, 4, 5.4) };
   },
   townhouse(kit) {
-    house(kit, 0, 0, 0, 3.4, 4.2, 7, { shop: true, layer: LL, noBack: true });
+    house(kit, 0, 0, 0, 3.4, 4.2, 7, { shop: true, layer: LL, noBack: true, kind: "leaner", exact: true });
     return { top: 16, beacon: new Vector3(0, 6, 3) };
   },
 };
@@ -514,12 +514,6 @@ const QUAD = new PlaneGeometry(1, 1);
 const INK = new Color(P.iron);
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII"] as const;
 const GLYPH: Record<string, number> = { I: 0.3, V: 0.64, X: 0.64 };
-
-/** A fixed pseudo-random number in 0..1 for n, so detail varies without drawing from the city's dice. */
-const noise = (n: number): number => {
-  const v = Math.sin(n * 12.9898 + 4.1) * 43758.5453;
-  return v - Math.floor(v);
-};
 
 /** A drawn stroke from (x0, y0) to (x1, y1), w wide, on the plane of m. */
 function stroke(kit: Kit, m: Matrix4, x0: number, y0: number, x1: number, y1: number, w: number): void {
