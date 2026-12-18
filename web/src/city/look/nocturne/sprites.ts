@@ -27,12 +27,14 @@ import {
   ShaderMaterial,
   SRGBColorSpace,
   type Texture,
+  Vector2,
+  type Vector3,
 } from "three";
 import { RIVER, riverZ } from "../../plan/layout";
 import { ATMO, RAW_OUT } from "./atmo";
 import type { CardRec, GlowRec, PoolRec, ShaftRec } from "./kit";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { P } from "./style";
+import { K, P } from "./style";
 
 /** A soft round falloff, drawn once (a flat fallback where there is no canvas). */
 export function radialTexture(stops: [number, number][], size = 64): Texture {
@@ -91,9 +93,13 @@ const GLOW_VERTEX = /* glsl */ `
     float d = -mv.z;
     gl_PointSize = min(size * pxScale / max(d, 0.5) * (1.0 + 0.9 * smoothstep(${(60 * 0.5).toFixed(1)}, ${(420 * 0.5).toFixed(1)}, d)), 150.0);
     float ph = position.x * 0.37 + position.z * 0.71;
-    float n = 0.5 + 0.5 * sin(time * 11.0 + ph * 17.0) * sin(time * 3.7 + ph * 5.0);
-    float gutter = step(0.985, fract(sin(floor(time * 1.7 + ph * 31.0) * 12.9898) * 43758.5453));
-    vFade = (1.0 - flicker * (0.25 * n + 0.6 * gutter)) * (1.0 - 0.8 * fogAmount(cameraPosition, wp.xyz)) * (1.0 - 0.4 * smoothstep(60.0, 300.0, d));
+    // Gas: a slight, uneven waver (each lamp its own), and now and then a
+    // soft dip as the mantle gutters. Never a blink.
+    float n = sin(time * 2.3 + ph * 17.0) * sin(time * 0.71 + ph * 5.0) + 0.4 * sin(time * 6.1 + ph * 9.0) * sin(time * 0.13 + ph);
+    float gutter = smoothstep(0.97, 1.0, sin(time * 0.093 + ph * 31.0)) * (0.6 + 0.4 * sin(time * 13.0 + ph));
+    vFade = (1.0 - flicker * (0.05 + 0.05 * n + 0.22 * gutter)) * (1.0 - 0.8 * fogAmount(cameraPosition, wp.xyz)) * (1.0 - 0.4 * smoothstep(60.0, 300.0, d));
+    // In the mist a lamp wears a wider halo: the point grows with the fog around it.
+    gl_PointSize *= 1.0 + 0.35 * flicker * fogAmount(cameraPosition, wp.xyz + vec3(0.0, -40.0, 0.0));
     gl_Position = projectionMatrix * mv;
   }`;
 
@@ -273,7 +279,9 @@ export function buildStreaks(list: readonly GlowRec[]): Mesh | null {
         if (abs(vW.z - ${RIVER.amplitude.toFixed(2)} * sin(vW.x / ${RIVER.wavelength.toFixed(2)})) > ${(RIVER.halfWidth - 0.2).toFixed(2)}) discard;
         float across = 1.0 - abs(vUv.x - 0.5) * 2.0;
         float along = smoothstep(0.0, 0.08, vUv.y) * (1.0 - smoothstep(0.35, 1.0, vUv.y));
-        float dash = smoothstep(0.42, 0.6, fbm(vec2(vW.x * 0.6, vW.z * 2.6 + time * 0.25)));
+        float wob = 0.12 * sin(vUv.y * 40.0 - time * 1.6) * vUv.y;
+        across = 1.0 - min(1.0, abs(vUv.x - 0.5 + wob) * 2.0);
+        float dash = smoothstep(0.42, 0.6, fbm(vec2(vW.x * 0.6 + sin(time * 0.4 + vW.z) * 0.3, vW.z * 2.6 + time * 0.25)));
         float a = across * across * along * (0.25 + 0.95 * dash) * strength;
         float fade = 1.0 - fogAmount(cameraPosition, vW);
         gl_FragColor = vec4(rawOut(vC * a * 0.55 * fade), 1.0);
@@ -285,7 +293,7 @@ export function buildStreaks(list: readonly GlowRec[]): Mesh | null {
   return m;
 }
 
-/** Fog banks and chimney smoke: camera-facing cards, one draw call. */
+/** Fog banks: camera-facing cards, one draw call. */
 export function buildCards(list: readonly CardRec[], seed: () => number): Mesh | null {
   if (list.length === 0) return null;
   const base = new PlaneGeometry(1, 1);
@@ -307,25 +315,20 @@ export function buildCards(list: readonly CardRec[], seed: () => number): Mesh |
     transparent: true,
     depthWrite: false,
     blending: NormalBlending,
-    uniforms: { map: { value: blobTexture(seed) }, time: { value: 0 }, tint: { value: haze } },
+    uniforms: { map: { value: blobTexture(seed) }, time: { value: 0 }, tint: { value: haze }, wind: { value: new Vector2(1, 0) } },
     vertexShader: /* glsl */ `
       attribute vec4 at; attribute vec4 shape;
-      uniform float time;
+      uniform float time; uniform vec2 wind;
       varying vec2 vUv; varying float vA; varying vec3 vW;
       ${ATMO}
       void main() {
         vec3 c = at.xyz;
         float a = shape.z;
         vec2 size = shape.xy;
-        if (shape.w > 0.5) {
-          // Smoke: rises from the stack, swells, leans downwind and fades, looping.
-          float t = fract(at.w + time * 0.035);
-          c += vec3(t * t * 13.0, t * 6.5, t * 2.0);
-          size *= 0.3 + t * 1.4;
-          a *= smoothstep(0.0, 0.12, t) * (1.0 - t);
-        } else {
-          c.x += sin(time * 0.02 + at.w * 6.28) * 8.0;
-        }
+        // Fog banks sway with the wind, slowly, and thicken and thin as they go.
+        c.xz += wind * sin(time * 0.017 + at.w * 6.28) * 9.0;
+        c.x += sin(time * 0.011 + at.w * 3.1) * 3.0;
+        a *= 0.75 + 0.25 * sin(time * 0.043 + at.w * 9.0);
         vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
         vec3 up = vec3(0.0, 1.0, 0.0);
         vW = c + right * position.x * size.x + up * position.y * size.y;
@@ -433,4 +436,110 @@ export class Spots {
     this.mesh.instanceMatrix.needsUpdate = true;
     this.#color.needsUpdate = true;
   }
+}
+
+export interface SmokeOpts {
+  /** Lamp feet: smoke near one is lit warm from below. */
+  lamps: readonly { x: number; z: number }[];
+  /** Share of ordinary chimneys that smoke (the rest are cold). */
+  share: number;
+}
+
+/**
+ * Chimney smoke: a few stacks, not every roof. Sources listed twice (mill
+ * stacks, the furnace) smoke heavily; ordinary chimneys only some of the
+ * time, each at its own density, colour and speed. Every plume rises,
+ * swells, leans with the one wind (wind.ts) and thins to nothing; it is lit
+ * warm from below near a lamp and cool by the moon above. One draw call.
+ */
+export function buildSmoke(sources: readonly Vector3[], seed: () => number, o: SmokeOpts): Mesh | null {
+  const byKey = new Map<string, { p: Vector3; n: number }>();
+  for (const p of sources) {
+    const k = `${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}`;
+    const e = byKey.get(k);
+    if (e) e.n++;
+    else byKey.set(k, { p, n: 1 });
+  }
+  const at: number[] = [];
+  const par: number[] = [];
+  for (const { p, n } of byKey.values()) {
+    const heavy = n > 1;
+    if (!heavy && seed() > o.share) continue;
+    let near = Infinity;
+    for (const l of o.lamps) near = Math.min(near, Math.hypot(l.x - p.x, l.z - p.z));
+    const warm = Math.max(0, 1 - near / 10) * (heavy ? 0.6 : 1);
+    const speed = heavy ? 0.02 + seed() * 0.01 : 0.026 + seed() * 0.026;
+    const density = heavy ? 1.2 + seed() * 0.5 : 0.35 + seed() * 0.75;
+    // Coal smoke is darker, wood smoke paler.
+    const shade = heavy ? 0.7 + seed() * 0.2 : 0.75 + seed() * 0.5;
+    const size = (heavy ? 1.5 : 0.8 + seed() * 0.5) * 6 * K * 2;
+    const cards = heavy ? 7 : 4 + Math.floor(seed() * 2);
+    const ph = seed();
+    for (let i = 0; i < cards; i++) {
+      at.push(p.x, p.y, p.z, ph + i / cards + seed() * 0.08);
+      par.push(speed, density, shade, warm, size, heavy ? 1.6 : 1);
+    }
+  }
+  const count = at.length / 4;
+  if (count === 0) return null;
+  const base = new PlaneGeometry(1, 1);
+  const g = new InstancedBufferGeometry();
+  g.index = base.index;
+  g.setAttribute("position", base.getAttribute("position"));
+  g.setAttribute("uv", base.getAttribute("uv"));
+  g.setAttribute("at", new InstancedBufferAttribute(new Float32Array(at), 4));
+  const parA = new Float32Array(par);
+  g.setAttribute("par", new InstancedBufferAttribute(parA.filter((_, i) => i % 6 < 4), 4));
+  g.setAttribute("size", new InstancedBufferAttribute(parA.filter((_, i) => i % 6 >= 4), 2));
+  g.instanceCount = count;
+  const mat = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: NormalBlending,
+    uniforms: {
+      map: { value: blobTexture(seed) },
+      time: { value: 0 },
+      wind: { value: new Vector2(1, 0) },
+      // Smoke is grey, only a little blued by the night: not the mist's colour.
+      haze: { value: new Color("#7f8aa0").multiplyScalar(0.5) },
+      gas: { value: new Color(P.gaslight) },
+      moon: { value: new Color(P.moonlight) },
+    },
+    vertexShader: /* glsl */ `
+      attribute vec4 at; attribute vec4 par; attribute vec2 size;
+      uniform float time; uniform vec2 wind;
+      varying vec2 vUv; varying float vA; varying vec3 vW; varying float vT; varying vec2 vTone;
+      void main() {
+        float t = fract(at.w + time * par.x);
+        vec3 c = at.xyz;
+        float rise = 5.5 * size.y + 2.5 * par.y;
+        c.y += t * rise;
+        // Leans downwind more the higher it gets, with a slow curl of its own.
+        c.xz += wind * t * t * (11.0 + 5.0 * size.y) + vec2(sin(time * 0.3 + at.w * 9.0), cos(time * 0.23 + at.w * 7.0)) * t * 0.8;
+        vec2 s = vec2(size.x, size.x * 0.56) * (0.25 + t * 1.5);
+        vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+        vW = c + right * position.x * s.x + vec3(0.0, 1.0, 0.0) * position.y * s.y;
+        vUv = uv; vT = t; vTone = par.zw;
+        vA = 0.65 * par.y * smoothstep(0.0, 0.1, t) * pow(1.0 - t, 1.6);
+        gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D map; uniform vec3 haze; uniform vec3 gas; uniform vec3 moon;
+      varying vec2 vUv; varying float vA; varying vec3 vW; varying float vT; varying vec2 vTone;
+      ${ATMO}
+      ${RAW_OUT}
+      void main() {
+        float a = texture2D(map, vUv).a * vA;
+        vec3 col = haze * 3.0 * vTone.x;
+        // Cool on top where the moon catches it; warm underneath near a lamp, while it is low.
+        col += moon * 0.3 * smoothstep(0.3, 0.9, vUv.y);
+        col = mix(col, gas * 0.55, vTone.y * (1.0 - smoothstep(0.0, 0.45, vT)) * (1.0 - smoothstep(0.2, 0.7, vUv.y)));
+        col = mix(col, atmoColor(normalize(vW - cameraPosition)), 0.6 * fogAmount(cameraPosition, vW));
+        gl_FragColor = vec4(rawOut(col), rawAlpha(a * 2.2));
+      }`,
+  });
+  const m = new Mesh(g, mat);
+  m.frustumCulled = false;
+  m.renderOrder = 5;
+  return m;
 }

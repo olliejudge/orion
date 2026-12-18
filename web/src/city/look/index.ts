@@ -16,6 +16,8 @@ export interface LookOptions {
   rich: boolean;
   /** Figures to make room for. */
   capacity: number;
+  /** The viewer asked for reduced motion: no flicker, cycles or drifting effects. */
+  reducedMotion?: boolean;
 }
 
 export interface Moment {
