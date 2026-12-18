@@ -14,9 +14,22 @@ import { Color, DynamicDrawUsage, Euler, Frustum, InstancedBufferAttribute, Inst
 import type { Figure } from "../../sim/crowd";
 import { Glows, Pools, Spots } from "../nocturne/sprites";
 import { botColor, MAX_SPOTS, P } from "../nocturne/style";
+
+const FLAME = new Color(P.gaslight).lerp(new Color("#ffe6bd"), 0.3);
+const GLASS = new Color();
+const HSL = { h: 0, s: 0, l: 0 };
+
+/**
+ * A lantern's colour: warm gaslight, with only a faint, low-saturation tint
+ * of its bot's hue, like coloured glass in an old lantern. Never neon.
+ */
+export function lanternColor(bot: string): Color {
+  botColor(bot).getHSL(HSL);
+  return FLAME.clone().lerp(GLASS.setHSL(HSL.h, 0.4, 0.72), 0.16);
+}
 import { dressOf, type Dress } from "./dress";
 import { buildKit, J, OPTIONS, type Detail, type FigureKit, type Kind } from "./kit";
-import { GLYPH, Marks } from "./marks";
+import { Marks } from "./marks";
 import { figureMaterials } from "./material";
 import { actionOf, blendPose, packPose, poseFor, REST, type Action, type Pose } from "./pose";
 
@@ -163,7 +176,7 @@ export function buildFigures(capacity: number, options: FigureOptions = {}): Fig
   const v = new Vector3();
   const s = new Vector3();
   const coat = new Color(P.coat);
-  const red = new Color(P.stuck);
+  const red = new Color(P.stuck).multiplyScalar(0.55);
   const amber = new Color(P.waiting);
   const ghostC = new Color(P.ghost);
   const tint = new Color();
@@ -171,7 +184,7 @@ export function buildFigures(capacity: number, options: FigureOptions = {}): Fig
   const colors = new Map<string, Color>();
   const colorOf = (bot: string): Color => {
     let c = colors.get(bot);
-    if (!c) colors.set(bot, (c = botColor(bot)));
+    if (!c) colors.set(bot, (c = lanternColor(bot)));
     return c;
   };
   const tracks = new Map<string, Track>();
@@ -265,35 +278,38 @@ export function buildFigures(capacity: number, options: FigureOptions = {}): Fig
         packPose(p, packed);
         for (let j = 0; j < 3; j++) body.pose[j]?.setXYZW(i, packed[j * 4] ?? 0, packed[j * 4 + 1] ?? 0, packed[j * 4 + 2] ?? 0, packed[j * 4 + 3] ?? 0);
 
-        // The lantern: the bot's colour; blinking while it waits on the owner or is stuck.
-        const blink = owner || stuck ? 0.45 + 0.55 * Math.max(0, Math.sin(t * (stuck ? 4 : 2.2) + f.stride)) : 1;
-        const glow = f.glow * blink * f.presence;
-        const c = finished ? ghostC : colorOf(f.agent.bot);
+        // The lantern: warm gaslight with a faint tint of the bot's glass. Its
+        // light carries the state: lifted and pulsing slowly in amber while it
+        // waits on the owner, dimmed for any other wait, a still dim red when
+        // stuck, a cool pale glow once finished.
+        const lead = d.kind === "lead";
+        const pulse = owner ? 0.6 + 0.4 * Math.sin(t * 1.4 + f.stride) : 1;
+        const level = stuck ? 0.3 : key === "waiting" ? 0.55 + 0.08 * Math.sin(t * 0.8 + f.stride) : finished ? 0.45 : owner ? 1.15 * pulse : 1;
+        const glow = f.glow * level * f.presence;
+        const c = stuck ? red : owner ? amber : finished ? ghostC : colorOf(f.agent.bot);
         lc.copy(c).multiplyScalar(0.25 + 2.4 * glow);
-        body.lamp.setXYZW(i, lc.r, lc.g, lc.b, d.kind === "lead" ? 0.9 : 0.6);
+        body.lamp.setXYZW(i, lc.r, lc.g, lc.b, lead ? 0.9 : 0.6);
 
         const at = lanternWorld(f, d, p, lp);
-        const lead = d.kind === "lead";
-        glows.set(ng++, at.x, at.y, at.z, lc.copy(c).multiplyScalar(2.8 * glow), (lead ? 2.2 : 1.1) * (0.4 + 0.6 * glow), 0.15);
-        glows.set(ng++, at.x, at.y, at.z, lc.copy(c).multiplyScalar((lead ? 1.1 : 0.8) * glow), (lead ? 6.5 : 2.8) * (0.4 + 0.6 * glow), 0);
-        // Waiting on the owner: an amber halo round the lifted lantern, growing with the lift.
-        if (owner && f.lift > 0.02) glows.set(ng++, at.x, at.y, at.z, lc.copy(amber).multiplyScalar(1.4 * f.lift * blink), (lead ? 9 : 7) * f.lift, 0);
+        glows.set(ng++, at.x, at.y, at.z, lc.copy(c).multiplyScalar(2.4 * glow), (lead ? 1.8 : 1.0) * (0.4 + 0.6 * glow), 0.15);
+        glows.set(ng++, at.x, at.y, at.z, lc.copy(c).multiplyScalar((lead ? 0.7 : 0.5) * glow), (lead ? 4.5 : 2.2) * (0.4 + 0.6 * glow), 0);
+        // Waiting on the owner: a soft amber halo round the lifted lantern, growing with the lift.
+        if (owner && f.lift > 0.02) glows.set(ng++, at.x, at.y, at.z, lc.copy(amber).multiplyScalar(0.9 * f.lift * pulse), (lead ? 6 : 4.5) * f.lift, 0);
         if (trails && f.mode === "walk")
           for (let j = 1; j <= TRAIL; j++) {
             const back = j * 0.9;
-            glows.set(ng++, at.x - Math.sin(f.heading) * back, 0.5, at.z - Math.cos(f.heading) * back, lc.copy(c).multiplyScalar((0.7 * glow) / j), 1.6, 0);
+            glows.set(ng++, at.x - Math.sin(f.heading) * back, 0.5, at.z - Math.cos(f.heading) * back, lc.copy(c).multiplyScalar((0.35 * glow) / j), 1.2, 0);
           }
-        pools.set(n, at.x, 0.05, at.z, (lead ? 3.2 : 2.2) * (0.4 + 0.6 * glow), lc.copy(c).multiplyScalar((lead ? 0.26 : 0.18) * 2.4 * glow));
+        // A small warm spill at the feet, never a coloured pool.
+        pools.set(n, at.x, 0.05, at.z, (lead ? 1.8 : 1.2) * (0.4 + 0.6 * glow), lc.copy(c).multiplyScalar(0.22 * glow));
         if (key === "working") work.push({ x: f.x, z: f.z, color: c });
-        if (lead && (key === "working" || owner || stuck) && f.presence > 0.5 && (!camera || frustum.containsPoint(v.set(f.x, 6, f.z))))
+        if (lead && (key === "working" || owner) && f.presence > 0.5 && (!camera || frustum.containsPoint(v.set(f.x, 6, f.z))))
           spotCands.push({ f, d: camera ? camPos.distanceToSquared(v.set(f.x, 0, f.z)) : 0 });
 
-        // Status marks: amber for the owner, red for stuck, quiet dots for any other wait.
-        if (f.presence > 0.5 && (owner || stuck || key === "waiting")) {
-          const top = FIGURE_HEIGHT * d.scale * (lead ? 1.75 : 1.4) + Math.sin(t * 2 + f.stride) * 0.1;
-          const glyph = owner ? GLYPH.owner : stuck ? GLYPH.stuck : GLYPH.waiting;
-          const mc = owner ? lc.copy(amber).multiplyScalar(1.6 * blink) : stuck ? lc.copy(red).multiplyScalar(1.6 * blink) : lc.copy(ghostC).multiplyScalar(0.45);
-          marks.set(nm++, f.x, Math.max(top, owner ? at.y + 0.8 : 0), f.z, glyph, mc, owner || stuck ? 1.3 : 0.9);
+        // One small, quiet mark, and only for a figure waiting on the owner.
+        if (owner && f.presence > 0.5) {
+          const top = FIGURE_HEIGHT * d.scale * (lead ? 1.7 : 1.35);
+          marks.set(nm++, f.x, Math.max(top, at.y + 0.7), f.z, lc.copy(amber).multiplyScalar(0.7 + 0.3 * pulse), 0.8);
         }
         n++;
       }
@@ -306,8 +322,7 @@ export function buildFigures(capacity: number, options: FigureOptions = {}): Fig
       let ns = 0;
       for (const { f } of spotCands) {
         if (ns >= MAX_SPOTS) break;
-        const calling = f.display.key === "owner" || f.display.key === "stuck";
-        const k = calling ? 0.2 + 0.5 * Math.max(0, Math.sin(t * 2.2 + f.stride)) : 0.8;
+        const k = f.display.key === "owner" ? 0.35 + 0.2 * Math.sin(t * 1.4 + f.stride) : 0.6;
         spots.set(ns++, f.x, f.z, colorOf(f.agent.bot), k * f.presence);
       }
       spots.commit(ns);

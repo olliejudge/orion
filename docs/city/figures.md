@@ -31,6 +31,17 @@ the images are other people's work.
   the snow. At the neck is a scarf, a high collar or a satchel.
 - **A courier** (`f.courier`) is small and carries a satchel and a letter.
 
+Lanterns are warm gaslight. Each bot's glass adds only a faint,
+low-saturation tint of its hue (`lanternColor` in `layer.ts`), like
+coloured glass in an old lantern. The light at a figure's feet is a small
+warm spill, never a coloured pool. Light carries meaning only through state:
+
+- amber when waiting on Ollie;
+- dim red when stuck;
+- cool and pale when finished.
+
+The only thing that floats is the small amber mark for "waiting on Ollie".
+
 All of this is silhouette: flat Lambert, a few tones per figure, no faces. The
 dress choice is in `dress.ts`, and `FigureOptions.dress` can override it, as
 the gallery does.
@@ -45,10 +56,10 @@ the gallery does.
 | walk      | moving                                  | stride; lantern swings                            |
 | idle      | standing                                | breathing sway, small quirks per id               |
 | work      | `display` is an activity verb           | reading, editing, running, testing, reviewing, talking, thinking: one short pose each |
-| owner     | waiting on Ollie (`display` = `owner`)  | lantern lifted high, or a wave, driven by `f.lift`; amber halo and an amber `?` |
-| wait      | any other wait key                      | still, head down; a dim dotted mark               |
-| stuck     | `display` stuck or `agent.stuck`        | slumped, no walk cycle; coat tinted red, red `!`  |
-| finished  | done                                    | at ease; coat fades toward the ghost light        |
+| owner     | waiting on Ollie (`display` = `owner`)  | lantern lifted high (or a wave), driven by `f.lift`; the lantern turns amber and pulses slowly; one small amber mark overhead |
+| wait      | any other wait key                      | still, head down; lantern dimmed                  |
+| stuck     | `display` stuck or `agent.stuck`        | slumped and still, no walk cycle; a dim red lantern |
+| finished  | done                                    | at ease; a cool, pale, dimmer lantern             |
 | report    | a worker walking home                   | walk, carrying a letter                           |
 | courier   | courier walking / standing              | brisk walk / handing the letter over              |
 
@@ -61,7 +72,7 @@ over 0.35 s when the action changes. There is no skinned rig.
 
 - One instanced mesh per (kind, hat), so 9 bodies. Only bodies with figures
   in view are drawn; a frame usually has 2 to 9 draw calls for every figure.
-  There is one more for the marks (a `Points` glyph atlas). Glows, pools and
+  There is one more for the owner marks (a `Points` sprite). Glows, pools and
   spots reuse the nocturne sprites.
 - Full detail is at most 460 triangles per figure; low detail is at most 380.
   Unworn options collapse to a point. Figures under 40 px tall on screen use
