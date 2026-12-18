@@ -1,8 +1,9 @@
 // Whether it is snowing: on by default from 1 December to 6 January, off
-// otherwise. `?snow=1` / `?snow=0` decide for one visit; the corner toggle
-// decides and is remembered. A remembered choice belongs to the season it
-// was made in, so turning snow off one Christmas does not keep it off the
-// next, and turning it on in July lasts until the winter default takes over.
+// otherwise. `?snow=1` / `?snow=0` decide for one visit, and a fixed `?shot=`
+// is snow-free unless it says `?snow=1`. The corner toggle decides and is
+// remembered. A remembered choice belongs to the season it was made in, so
+// turning snow off one Christmas does not keep it off the next, and turning
+// it on in July lasts until the winter default takes over.
 
 const KEY = "orion.city.snow";
 
@@ -32,9 +33,12 @@ function stored(season: string, storage: Storage | undefined): boolean | null {
 
 /** The snow setting at page load. */
 export function initialSnow(search: string, now = new Date(), storage: Storage | undefined = globalThis.localStorage): boolean {
-  const q = new URLSearchParams(search).get("snow");
+  const params = new URLSearchParams(search);
+  const q = params.get("snow");
   if (q === "1" || q === "on") return true;
   if (q === "0" || q === "off") return false;
+  // Fixed screenshots stay comparable all year: snow only when asked for.
+  if (params.has("shot")) return false;
   return stored(seasonOf(now), storage) ?? inSeason(now);
 }
 

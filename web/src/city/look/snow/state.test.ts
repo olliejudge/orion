@@ -46,6 +46,8 @@ describe("snow season", () => {
     expect(initialSnow("", day(2026, 8, 18), st)).toBe(false);
     expect(initialSnow("?snow=0", day(2026, 12, 18), st)).toBe(false);
     expect(initialSnow("?snow=1", day(2026, 8, 18), st)).toBe(true);
+    expect(initialSnow("?shot=overview", day(2026, 12, 18), st)).toBe(false);
+    expect(initialSnow("?shot=overview&snow=1", day(2026, 8, 18), st)).toBe(true);
     new SnowSetting(true, () => day(2026, 12, 18), st).set(false);
     expect(initialSnow("", day(2027, 1, 2), st)).toBe(false);
     expect(initialSnow("?snow=1", day(2027, 1, 2), st)).toBe(true);
