@@ -7,10 +7,11 @@ import { PerspectiveCamera, Plane, Raycaster, Spherical, Vector2, Vector3 } from
 import { MOON_DIR } from "../look/nocturne/atmo";
 import { riverZ } from "../plan/layout";
 import type { CityLayout } from "../plan/streets";
-import { Ride } from "./ride";
+import { Ride, smoother, type RideFrame } from "./ride";
 import {
   CAMERA_KEYS,
   CAMERA_LIMITS,
+  clamp,
   polarFor,
   damp,
   cameraOf,
@@ -159,6 +160,9 @@ export function shotFor(name: ShotName, layout: CityLayout, busiest: number, peo
 /** Under reduced motion the ride is a still tour: each scene held this long, then a cut to the next. */
 export const STILL_SCENE_S = 14;
 
+/** The shortest glide from the visitor's camera onto the ride, seconds. */
+const HANDBACK_S = 5;
+
 /** The lens under the visitor's control, degrees; the ride widens it low down. */
 const USER_FOV = 34;
 /** How quickly the camera follows the visitor's input, and a fly-to, per second. */
@@ -205,6 +209,17 @@ export class CameraRig {
   #roll = 0;
   #rollGoal = 0;
   #fovGoal = USER_FOV;
+  /**
+   * The glide onto the ride: where the camera was (position, a unit look
+   * direction, lens and bank) and how far through the glide it is. The
+   * camera is a smootherstep blend from there to the moving car, so it
+   * starts and arrives with no jolt at any frame rate.
+   */
+  readonly #from = { pos: new Vector3(), dir: new Vector3(), fov: USER_FOV, roll: 0 };
+  #glide = 1;
+  #glideS = HANDBACK_S;
+  readonly #dir = new Vector3();
+  readonly #tmp = new Vector3();
 
   constructor(dom: HTMLElement, aspect: number, layout: CityLayout, opts: RigOptions = {}) {
     this.camera = new PerspectiveCamera(USER_FOV, aspect, 0.5, 4000);
@@ -246,6 +261,8 @@ export class CameraRig {
     this.#ride = new Ride(l, activity);
     this.#ride.nearest(this.camera.position);
     if (this.#reduced && this.#onRide) this.#onRide = false;
+    // A new track mid-ride: glide from where the camera is onto it, never a cut.
+    else if (this.#onRide) this.#startGlide();
   }
 
   #activity: readonly number[] = [];
@@ -327,6 +344,11 @@ export class CameraRig {
     return this.#clock.idleMs(performance.now());
   }
 
+  /** Whether the ride is gliding in, or braking into, crawling through or leaving a scene: no time for a hitch. */
+  get inRideScene(): boolean {
+    return this.#onRide && (this.#glide < 1 || this.#ride.inScene);
+  }
+
   /** Whether the attract ride has the camera. */
   get attracting(): boolean {
     return this.#clock.attracting;
@@ -351,6 +373,7 @@ export class CameraRig {
         ride.nearest(this.camera.position);
         this.#still = ride.nextScene();
         this.#stillLeft = 0;
+        this.#startGlide();
       }
       if (this.#reduced) {
         // The still tour: a held scene, then a cut to the next. Nothing glides.
@@ -370,11 +393,8 @@ export class CameraRig {
         return;
       }
       ride.step(dt);
-      const f = ride.frame();
-      this.#goal = contain(f.pose, lim, true);
-      this.#rollGoal = f.roll;
-      this.#fovGoal = f.fov;
-      this.#lambda = this.#clock.grip(now);
+      this.#follow(ride.sample(), dt);
+      return;
     } else {
       this.#onRide = false;
       this.#rollGoal = 0;
@@ -399,6 +419,68 @@ export class CameraRig {
   dispose(): void {
     for (const off of this.#off) off();
     this.#off.length = 0;
+  }
+
+  /** Starts the glide onto the ride from wherever the camera is now. */
+  #startGlide(): void {
+    this.camera.updateMatrixWorld();
+    this.#from.pos.copy(this.camera.position);
+    this.camera.getWorldDirection(this.#from.dir);
+    this.#from.fov = this.camera.fov;
+    this.#from.roll = this.#roll;
+    const f = this.#ride.sample();
+    // Further to go, a longer glide, so its peak acceleration (5.77·gap/T² for a smootherstep) stays near 3.
+    const gap = this.#from.pos.distanceTo(this.#tmp.set(f.pos.x, f.pos.y, f.pos.z));
+    this.#glideS = clamp(Math.sqrt(2 * gap), HANDBACK_S, 24);
+    this.#glide = 0;
+  }
+
+  /**
+   * Carries the camera on the ride car: exactly on the track once the glide
+   * onto it is done. Nothing here damps towards a moving goal (that lags by
+   * a frame-rate-dependent amount and wobbles when frames are uneven): the
+   * track itself is smooth, and the glide is a function of time.
+   */
+  #follow(f: RideFrame, dt: number): void {
+    const cam = this.camera;
+    this.#glide = Math.min(1, this.#glide + dt / this.#glideS);
+    const w = smoother(this.#glide);
+    const pos = this.#tmp.set(f.pos.x, f.pos.y, f.pos.z);
+    const dir = this.#dir.set(f.look.x - f.pos.x, f.look.y - f.pos.y, f.look.z - f.pos.z).normalize();
+    let fov = f.fov;
+    let roll = f.roll;
+    if (w < 1) {
+      pos.lerpVectors(this.#from.pos, pos, w);
+      // The look turns the short way round, at the blend's pace.
+      dir.lerpVectors(this.#from.dir, dir, w);
+      if (dir.lengthSq() < 1e-6) dir.set(f.look.x - f.pos.x, 0, f.look.z - f.pos.z);
+      dir.normalize();
+      fov = this.#from.fov + (fov - this.#from.fov) * w;
+      roll = this.#from.roll + (roll - this.#from.roll) * w;
+    }
+    cam.position.set(pos.x, Math.max(this.#lim.heightMin, pos.y), pos.z);
+    const d = f.pose.distance;
+    const c = this.#cur;
+    c.tx = pos.x + dir.x * d;
+    c.ty = pos.y + dir.y * d;
+    c.tz = pos.z + dir.z * d;
+    c.distance = d;
+    c.polar = Math.acos(clamp(-dir.y, -1, 1));
+    c.yaw = Math.atan2(-dir.x, -dir.z);
+    this.#goal.tx = c.tx;
+    this.#goal.ty = c.ty;
+    this.#goal.tz = c.tz;
+    this.#goal.distance = c.distance;
+    this.#goal.polar = c.polar;
+    this.#goal.yaw = c.yaw;
+    cam.lookAt(c.tx, c.ty, c.tz);
+    this.#roll = this.#rollGoal = roll;
+    if (roll) cam.rotateZ(roll);
+    if (Math.abs(cam.fov - fov) > 1e-3) {
+      cam.fov = this.#fovGoal = fov;
+      cam.updateProjectionMatrix();
+    }
+    this.#changed = true;
   }
 
   #place(): void {

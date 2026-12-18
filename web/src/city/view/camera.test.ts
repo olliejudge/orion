@@ -146,4 +146,44 @@ describe("CameraRig", () => {
     run(3);
     expect(rig.camera.position.y).toBeGreaterThanOrEqual(lim.heightMin - 1e-6);
   });
+
+  it("glides onto the ride with no jolt, at any frame rate, then rides exactly on the track", () => {
+    const trace = (dts: (i: number) => number): { vJump: number; accel: number; end: Vector3 } => {
+      rig.dispose();
+      now = 1_000;
+      rig = new CameraRig(canvas, 1.5, layout, { keys });
+      rig.home(0);
+      run(ATTRACT_AFTER_MS / 1000 - 0.5);
+      const t: number[] = [];
+      const p: Vector3[] = [];
+      let clock = 0;
+      for (let i = 0; clock < 30; i++) {
+        const dt = dts(i);
+        now += dt * 1000;
+        clock += dt;
+        rig.update(dt);
+        t.push(clock);
+        p.push(rig.camera.position.clone());
+      }
+      const v = p.slice(1).map((x, i) => x.clone().sub(p[i] as Vector3).divideScalar((t[i + 1] ?? 0) - (t[i] ?? 0)));
+      const tv = t.slice(1).map((x, i) => (x + (t[i] ?? 0)) / 2);
+      let vJump = 0;
+      let accel = 0;
+      for (let i = 1; i < v.length; i++) {
+        const dv = (v[i] as Vector3).clone().sub(v[i - 1] as Vector3);
+        vJump = Math.max(vJump, dv.length());
+        accel = Math.max(accel, dv.length() / ((tv[i] ?? 0) - (tv[i - 1] ?? 0)));
+      }
+      return { vJump, accel, end: rig.camera.position.clone() };
+    };
+    const steady = trace(() => 1 / 60);
+    // From rest to the moving car: never more than a gentle push, and no step in velocity.
+    expect(steady.vJump).toBeLessThan(0.1);
+    expect(steady.accel).toBeLessThan(5);
+    const f = rig.ride.sample();
+    expect(steady.end.distanceTo(new Vector3(f.pos.x, f.pos.y, f.pos.z))).toBeLessThan(1e-6);
+    const uneven = trace((i) => [1 / 60, 1 / 30, 1 / 144, 0.05][i % 4] ?? 1 / 60);
+    expect(uneven.accel).toBeLessThan(5);
+    expect(uneven.end.distanceTo(steady.end)).toBeLessThan(0.05);
+  });
 });

@@ -19,6 +19,14 @@ import { QualityGovernor, rememberTier, TIERS, type Tier } from "./tier";
 
 export const FIRST_FRAME_MARK = "orion:city-first-frame";
 
+/**
+ * The governor's pacing: probe one frame in `every`; rest once a tier has
+ * held for `settleMs`; after a switch, wait `quietMs` (its shaders compile)
+ * before measuring again; probe again if the median frame interval over
+ * the last 120 frames passes `slowMs`.
+ */
+const GOVERN = { every: 6, settleMs: 12_000, quietMs: 3_000, slowMs: 45 } as const;
+
 export interface CityViewOptions {
   tier: Tier;
   /** The tier was forced: don't adapt it. */
@@ -113,9 +121,29 @@ export class CityView {
       this.#projectKey = key;
       this.#rebuild(s);
     }
-    this.#crowd?.sync(s);
-    this.#activity();
-    this.#steerRide(s);
+    if (!this.#raf) {
+      // No frame loop (a still, or before start): apply it all now.
+      this.#crowd?.sync(s);
+      this.#activity();
+      this.#steerRide(s);
+      return;
+    }
+    // In the frame loop the feed's work is spread over the next frames, one
+    // part each, so a busy feed never lands a long frame in the ride.
+    this.#feedStage = 0;
+  }
+
+  /** Which part of the latest snapshot's work is next (-1: none pending). */
+  #feedStage = -1;
+
+  #feedStep(): void {
+    const s = this.#snap;
+    if (this.#feedStage < 0 || !s) return;
+    const stage = this.#feedStage;
+    this.#feedStage = stage >= 2 ? -1 : stage + 1;
+    if (stage === 0) this.#crowd?.sync(s);
+    else if (stage === 1) this.#activity();
+    else this.#steerRide(s);
   }
 
   /** The ride holds longer where agents work, and goes next to where one has just started waiting on the owner. */
@@ -295,7 +323,10 @@ export class CityView {
     const fresh = !this.#rig;
     if (!this.#rig) this.#rig = new CameraRig(this.#renderer.domElement, this.#aspect(), this.#layout, { keys: this.#el, reducedMotion: this.#opts.reducedMotion });
     else this.#rig.layout = this.#layout;
-    if (fresh) this.#rig.home(this.#busiest());
+    if (fresh) {
+      this.#rig.home(this.#busiest());
+      this.#precompile();
+    }
   }
 
   /** (Re)builds the look for the current layout and tier; the crowd and camera stay. */
@@ -311,6 +342,31 @@ export class CityView {
     this.#snow.attach(this.#city.root, this.#layout, this.#tier, this.#city.lampFeet);
     this.#capacity = capacity;
     if (this.#snap) this.#activity();
+    this.#precompile();
+  }
+
+  /**
+   * Compiles every material in the scene now, including those on things not
+   * yet shown (a moment's effect, a mark that appears later), so nothing
+   * compiles a shader mid-ride when it first comes into view. Uses the
+   * browser's parallel compile where it has one; lights are left as they
+   * are, since their count is part of every lit shader.
+   */
+  #precompile(): void {
+    const rig = this.#rig;
+    if (!rig || this.#opts.shot) return;
+    const hidden: Object3D[] = [];
+    this.#scene.traverse((o) => {
+      if (!o.visible && !(o as { isLight?: boolean }).isLight) {
+        hidden.push(o);
+        o.visible = true;
+      }
+    });
+    try {
+      void this.#renderer.compileAsync(this.#scene, rig.camera).catch(() => {});
+    } finally {
+      for (const o of hidden) o.visible = false;
+    }
   }
 
   #working(i: number): number {
@@ -352,6 +408,7 @@ export class CityView {
     this.#last = now;
     this.#lastRender = now;
     if (!this.#city || !this.#rig) return;
+    this.#feedStep();
     this.#t += dt;
     this.#crowd?.step(dt);
     this.#rig.update(dt);
@@ -362,17 +419,67 @@ export class CityView {
     if (this.#first) {
       this.#first = false;
       performance.mark(FIRST_FRAME_MARK);
+      this.#probe(now);
       // Post-processing loads after the first frame, so it never delays it.
       void this.#ensurePost();
       return;
     }
-    if (!this.#governor) return;
-    // The frame's real cost: wait for the GPU by reading one pixel back.
+    this.#govern(t0, wall, now);
+  }
+
+  /**
+   * Feeds the quality governor without stalling the ride. Reading a pixel
+   * back waits for the GPU to finish the frame, which on its own costs a
+   * dropped frame now and then, so it is done on one frame in a few, only
+   * while the tier is still being found (or frames have turned slow), and
+   * never during a ride scene or for a while after a switch (whose shader
+   * compiles would read as slowness). Once a tier has held for a while the
+   * governor rests.
+   */
+  #govern(t0: number, wall: number, now: number): void {
+    const gov = this.#governor;
+    const rig = this.#rig;
+    // Nowhere to go (software WebGL: low, and low is the ceiling): nothing to measure.
+    if (!gov || !rig || (this.#tier === "low" && (this.#opts.ceiling ?? "high") === "low")) return;
+    this.#wallSince += wall;
+    // Watch the frame rate for free; probe again if it stays slow.
+    this.#walls[this.#wallN++ % this.#walls.length] = wall;
+    if (!this.#probing && this.#wallN >= this.#walls.length) {
+      const sorted = [...this.#walls].sort((a, b) => a - b);
+      if ((sorted[sorted.length >> 1] ?? 0) > GOVERN.slowMs && this.#tier !== "low") this.#probe(now);
+      this.#wallN = 0;
+    }
+    if (!this.#probing || now < this.#quietUntil || rig.inRideScene) return;
+    if (now - this.#tierSince > GOVERN.settleMs) {
+      this.#probing = false;
+      return;
+    }
+    const every = TIERS[this.#tier].fpsCap > 0 ? 2 : GOVERN.every;
+    if (++this.#frameN % every) return;
     const gl = this.#renderer.getContext();
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.#pixel);
-    const next = this.#governor.sample(performance.now() - t0, wall);
-    if (next) this.#setTier(next);
+    const next = gov.sample(performance.now() - t0, this.#wallSince);
+    this.#wallSince = 0;
+    if (next) {
+      this.#setTier(next);
+      this.#probe(now);
+      this.#quietUntil = now + GOVERN.quietMs;
+    }
   }
+
+  #probe(now: number): void {
+    this.#probing = true;
+    this.#tierSince = now;
+    this.#wallSince = 0;
+  }
+
+  #probing = true;
+  #tierSince = 0;
+  #quietUntil = 0;
+  #frameN = 0;
+  #wallSince = 0;
+  readonly #walls = new Float64Array(120);
+  #wallN = 0;
 
   #render(dt: number): void {
     if (!this.#rig) return;
