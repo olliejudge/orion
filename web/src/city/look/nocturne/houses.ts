@@ -52,6 +52,12 @@ export interface HouseOpts {
   kind?: HouseKind;
   /** Build exactly the storeys asked for (no low roofs, no accents). */
   exact?: boolean;
+  /**
+   * Share of lots that become a tall accent (spire, belfry, tank, mill),
+   * whatever their storeys: the far skyline and the rim, where a few tall
+   * shapes stand out of the mist. Ordinary rows leave it unset.
+   */
+  accents?: number;
   /** Kept for callers of the round-2 builder; ignored. */
   wall?: number;
   roof?: number;
@@ -105,10 +111,10 @@ interface Ctx {
 const LAST = new WeakMap<Kit, HouseKind>();
 
 /** The kind for a lot: each neighbourhood and each stretch of a row has its own blend, and neighbours differ. */
-function pickKind(kit: Kit, x: number, z: number, w: number, floors: number, far: boolean): HouseKind {
+function pickKind(kit: Kit, x: number, z: number, w: number, floors: number, far: boolean, accents?: number): HouseKind {
   const district = kit.hood >= 0 ? kit.hood * 7.3 + 3 : 100 + Math.floor(x / 70) * 13.1 + Math.round(z / 30) * 1.7;
-  // The far rows get their needles and mill stacks from the fabric, so no accents there.
-  if (!far && floors >= 4 && kit.r() < ACCENT_SHARE) {
+  // Where the row asks for accents (the far skyline, the rim) any lot may be one.
+  if (accents !== undefined ? kit.r() < accents && LAST.get(kit) !== "spire" : !far && floors >= 4 && kit.r() < ACCENT_SHARE) {
     const fav = Math.floor(noise(district * 3.1) * ACCENTS.length);
     return ACCENTS[kit.r() < 0.5 ? fav : Math.floor(kit.r() * ACCENTS.length)] ?? "spire";
   }
@@ -132,7 +138,7 @@ export function house(kit: Kit, x: number, z: number, yaw: number, w: number, d:
   const L = opt.layer ?? 1;
   const sc = opt.s ?? 1;
   const far = opt.far === true;
-  const kind = opt.kind ?? (opt.exact ? "terrace" : pickKind(kit, x, z, w, floors, far));
+  const kind = opt.kind ?? (opt.exact ? "terrace" : pickKind(kit, x, z, w, floors, far, opt.accents));
   LAST.set(kit, kind);
   const accent = ACCENTS.includes(kind);
   // Many low roofs, and a few accents standing well clear of them.

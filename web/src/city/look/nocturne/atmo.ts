@@ -55,14 +55,23 @@ vec3 atmoColor(vec3 rd) {
 // The bank of mist the set dissolves into at its rim: thick at the ground,
 // thin by a few storeys up (so roofs, spires and chimneys poke through),
 // rolling slowly, and nothing inside the dressed set.
-float rimMist(vec3 p) {
+// How far outside the dressed set p lies (0 inside, 1 well out), with the
+// rolling noise that breaks the line up.
+float rimReach(vec3 p, out float n) {
+  n = 0.5;
   if (atmoRim.z <= 0.0) return 0.0;
   vec2 q = p.xz * 0.012 + vec2(atmoTime * 0.015, atmoTime * 0.006);
-  float n = vnoise(q) * 0.65 + vnoise(q * 2.7 + 5.0) * 0.35;
+  n = vnoise(q) * 0.65 + vnoise(q * 2.7 + 5.0) * 0.35;
   vec2 uv = clamp((p.xz - atmoRim.xy) * atmoRim.zw, 0.0, 1.0);
   float out_ = texture2D(atmoMask, uv).r * ${f(RIM.range)} + (n - 0.5) * 50.0;
-  float reach = smoothstep(0.0, ${f(RIM.depth)}, out_);
-  float top = ${f(RIM.height)} * (0.7 + 0.6 * n);
+  return smoothstep(0.0, ${f(RIM.depth)}, out_);
+}
+float rimMist(vec3 p) {
+  float n;
+  float reach = rimReach(p, n);
+  // The bank stands higher the further out it lies, so the set's far ends
+  // sink into it and only the tallest shapes show.
+  float top = ${f(RIM.height)} * (0.7 + 0.6 * n) * (1.0 + 1.2 * reach * reach);
   return reach * (1.0 - smoothstep(top * 0.35, top, p.y - ${f(RIVER.waterY)}));
 }
 float fogBase(vec3 ro, vec3 p) {
@@ -74,6 +83,8 @@ float fogBase(vec3 ro, vec3 p) {
   // rises (eye-level and overview shots are unchanged).
   float lo = min(ro.y, p.y), hi = max(ro.y, p.y);
   float below = hi - lo < 1e-3 ? step(lo, ${f(FOG.top)}) : clamp((${f(FOG.top)} - lo) / (hi - lo), 0.0, 1.0);
+  // Toward the horizon the whole ray counts again, so the far set stays pale.
+  below = mix(1.0, below, smoothstep(0.08, 0.3, abs(rd.y)));
   dist = max(dist - ${f(FOG.start)}, 0.0) * below;
   float b = ${f(FOG.heightFalloff)};
   float ry = abs(rd.y) < 1e-4 ? 1e-4 : rd.y;
@@ -86,7 +97,11 @@ float fogAmount(vec3 ro, vec3 p) {
 vec3 applyAtmo(vec3 col, vec3 ro, vec3 p) {
   vec3 rd = normalize(p - ro);
   // Looking down into the streets the haze darkens, so the ground stays night.
-  col = mix(col, atmoColor(rd) * (1.0 - 0.55 * smoothstep(0.0, -0.7, rd.y)), fogBase(ro, p));
+  // Outside the set the haze takes the mist's colour, so whatever stands
+  // out there fades pale, never to a dark shape.
+  float n;
+  vec3 haze = mix(atmoColor(rd), rimColor(rd), 0.8 * rimReach(p, n));
+  col = mix(col, haze * (1.0 - 0.55 * smoothstep(0.0, -0.7, rd.y)), fogBase(ro, p));
   // The rim's mist is the sky's own colour at the horizon, a little moonlit,
   // so the set never ends in black.
   float k = rimMist(p);
