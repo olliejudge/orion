@@ -4,7 +4,7 @@ Checked 2026-12-18. Everything in the main tables is CC0 (public domain dedicati
 
 Nothing has been downloaded into this repo.
 
-## Used in the round 2 style frames
+## Used in the style frames
 
 Downloaded from Poly Haven (CC0) on 2026-12-18 for the throwaway frame scene, loaded as glTF, textures stripped and flat palette colours applied. They are not committed here.
 
@@ -13,7 +13,7 @@ Downloaded from Poly Haven (CC0) on 2026-12-18 for the throwaway frame scene, lo
 | Landmark tall ship | [Dutch Ship Large 01](https://polyhaven.com/a/dutch_ship_large_01) | 110k triangles, hull, rigging and sails as separate meshes | About 15k triangles, no textures, Meshopt-compressed: roughly 250 KB |
 | Second ship | [Dutch Ship Medium](https://polyhaven.com/a/dutch_ship_medium) | 69k triangles | About 10k |
 | Distant ship | [Ship Pinnace](https://polyhaven.com/a/ship_pinnace) | 168k triangles, includes an interior | About 8k; delete the interior |
-| Gas lamp | [Street Lamp 01](https://polyhaven.com/a/street_lamp_01) | 30k triangles, 3.9 m tall | Under 1k triangles; instanced |
+| Gas lamp (round 2 only) | [Street Lamp 01](https://polyhaven.com/a/street_lamp_01) | 30k triangles, 3.9 m tall | Not needed: from round 3 the lamps are crooked posts generated in code |
 | Wet cobble pattern | [Cobblestone Floor 04](https://polyhaven.com/a/cobblestone_floor_04) | 1k diffuse and normal maps | 512 px, one channel each |
 
 Also downloaded and inspected, not used yet: [Modular Factory Facade](https://polyhaven.com/a/modular_factory_facade) and [Modular Urban Apartments Facade](https://polyhaven.com/a/modular_urban_apartments_facade) (well-modelled sash windows, doors and cornices as separate pieces; useful as shape reference for the generated houses), [Modular Wooden Pier](https://polyhaven.com/a/modular_wooden_pier), [Overhead Crane](https://polyhaven.com/a/overhead_crane), [Wooden Barrels 01](https://polyhaven.com/a/wooden_barrels_01), [Lantern 01](https://polyhaven.com/a/Lantern_01).
