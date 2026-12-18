@@ -56,7 +56,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("orion", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "usage: orion [path...] [--name NAME] [--port N] [--no-open] [--base BRANCH] [--repos-file FILE] [--allow-host HOST]... [--git-jobs N] [--city] [--city-orca CLI] [--city-reporter-tokens FILE] [--city-password-file FILE] [--city-replay SOURCE] [--dev] [--version]")
+		fmt.Fprintln(stderr, "usage: orion [path...] [--name NAME] [--port N] [--no-open] [--base BRANCH] [--repos-file FILE] [--allow-host HOST]... [--git-jobs N] [--city] [--city-orca CLI] [--city-orca-data DIR] [--city-reporter-tokens FILE] [--city-password-file FILE] [--city-replay SOURCE] [--dev] [--version]")
 		fs.PrintDefaults()
 	}
 	port := fs.Int("port", 7070, "port to listen on (the next free port is used if taken); with a socket from systemd (LISTEN_FDS), that socket, which must be on this port")
