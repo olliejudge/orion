@@ -12,6 +12,7 @@ import { ARCHETYPE_NAMES } from "../plan/landmarks";
 import { planCity } from "../plan/layout";
 import { buildLayout, type CityLayout } from "../plan/streets";
 import { Crowd } from "../sim/crowd";
+import type { Display } from "../sim/display";
 import { CameraRig, shotFor, type ShotName } from "./camera";
 import type { Post } from "./post";
 import { QualityGovernor, rememberTier, TIERS, type Tier } from "./tier";
@@ -32,6 +33,15 @@ export interface CityViewOptions {
 export type Pick =
   | { kind: "agent"; agent: CityAgent; project: CityProject | null; x: number; y: number }
   | { kind: "hood"; project: CityProject; landmark: string; agents: number; x: number; y: number };
+
+/** An agent under the pointer (or focused), for the status line. */
+export interface Hover {
+  agent: CityAgent;
+  display: Display;
+  /** Its lantern on screen, in client pixels. */
+  x: number;
+  y: number;
+}
 
 export class CityView {
   readonly #el: HTMLElement;
@@ -105,6 +115,9 @@ export class CityView {
 
   event(e: CityEvent): void {
     if (!this.#layout || !this.#city) return;
+    if (e.kind === "version") return;
+    if (e.kind === "agent.reported" && e.agentId) this.#crowd?.report(e.agentId, e.toBotId);
+    if (e.kind === "bot.handoff" && e.botId && e.toBotId) this.#crowd?.handoff(e.botId, e.toBotId, `${e.at}:${e.botId}:${e.toBotId}`);
     const hood = e.projectId ? this.#layout.hoods.findIndex((h) => h.plot.project.id === e.projectId) : -1;
     const f = e.agentId ? this.#crowd?.figures.get(e.agentId) : undefined;
     this.#city.moment({ kind: e.kind, hood: hood >= 0 ? hood : null, at: f ? new Vector3(f.x, 0, f.z) : null, bot: f?.agent.bot ?? e.botId ?? null });
@@ -141,6 +154,43 @@ export class CityView {
     this.#render(dt);
   }
 
+  /** The agent whose lantern is nearest a point on screen (within `radius` px), skipping hand-off couriers. */
+  hover(clientX: number, clientY: number, radius = 18): Hover | null {
+    let best: Hover | null = null;
+    let bestD = radius;
+    for (const f of this.#crowd?.figures.values() ?? []) {
+      if (f.courier) continue;
+      const p = this.screenOf(f.id);
+      if (!p) continue;
+      const d = Math.hypot(p.x - clientX, p.y - clientY);
+      if (d < bestD) {
+        bestD = d;
+        best = { agent: f.agent, display: f.display, ...p };
+      }
+    }
+    return best;
+  }
+
+  /** An agent's lantern on screen in client pixels, or null when it is behind the camera or unknown. */
+  screenOf(id: string): { x: number; y: number } | null {
+    const f = this.#crowd?.figures.get(id);
+    if (!f || !this.#rig || !this.#city) return null;
+    const v = new Vector3().copy(this.#city.lanternOf(f)).project(this.#rig.camera);
+    if (v.z > 1) return null;
+    const rect = this.#renderer.domElement.getBoundingClientRect();
+    return { x: rect.left + ((v.x + 1) / 2) * rect.width, y: rect.top + ((1 - v.y) / 2) * rect.height };
+  }
+
+  /** An agent's display state, as its figure shows it. */
+  displayOf(id: string): Display | null {
+    return this.#crowd?.figures.get(id)?.display ?? null;
+  }
+
+  /** How long the map has had no input, and whether the attract orbit runs. */
+  idle(): { ms: number; attract: boolean } {
+    return { ms: this.#rig?.idleMs ?? 0, attract: this.#rig?.attracting ?? false };
+  }
+
   pick(clientX: number, clientY: number): Pick | null {
     if (!this.#rig || !this.#layout || !this.#snap || !this.#city) return null;
     const rect = this.#renderer.domElement.getBoundingClientRect();
@@ -150,6 +200,7 @@ export class CityView {
     let bestD = 22;
     const v = new Vector3();
     for (const f of this.#crowd?.figures.values() ?? []) {
+      if (f.courier) continue;
       v.copy(this.#city.lanternOf(f)).project(cam);
       if (v.z > 1) continue;
       const sx = rect.left + ((v.x + 1) / 2) * rect.width;

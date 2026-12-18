@@ -1,6 +1,6 @@
 # City reporters
 
-A reporter tells an Orion server what one machine's Orca is doing: its bots, workspaces and agents. It reads the machine's Orca state through the `orca` CLI every few seconds and pushes it to `POST /api/city/report`. The protocol (endpoint, token, payload, heartbeat, going offline) is in [feed.md](feed.md#push-protocol); anything that follows it can report, including the Mac menu-bar app planned for later.
+A reporter tells an Orion server what one machine's Orca is doing: its bots, workspaces and agents. It reads the machine's Orca state through the `orca` CLI, and read-only from Orca's own stores with the `sqlite3` CLI (items, dispatches, mail, usage limits: see [feed.md](feed.md#where-the-data-comes-from)), every few seconds and pushes it to `POST /api/city/report`. The protocol (endpoint, token, payload, heartbeat, going offline) is in [feed.md](feed.md#push-protocol); anything that follows it can report, including the Mac menu-bar app planned for later.
 
 `cmd/orion-reporter` is the reference reporter: a small Go program built from the same code Orion uses to poll its own machine (`internal/city`, `BuildReport`).
 
@@ -17,7 +17,7 @@ For a Mac, from any machine with Go: `GOOS=darwin GOARCH=arm64 go build -o orion
 ## Run
 
 ```sh
-orion-reporter --url URL [--token-file FILE] [--orca CLI] [--interval 5s] [--name NAME] [--once] [--print]
+orion-reporter --url URL [--token-file FILE] [--orca CLI] [--orca-data DIR] [--interval 5s] [--name NAME] [--once] [--print]
 ```
 
 | Flag | Meaning |
@@ -25,10 +25,11 @@ orion-reporter --url URL [--token-file FILE] [--orca CLI] [--interval 5s] [--nam
 | `--url` | The Orion server: `http://127.0.0.1:7070` on the box itself, `https://<box>.<tailnet>.ts.net` from another machine on the tailnet. |
 | `--token-file` | File holding the reporter token, mode `0600`. Default: the systemd credential `orion-city-reporter-token`, else `$ORION_CITY_REPORTER_TOKEN`. |
 | `--orca` | The `orca` CLI. Default `orca` on `PATH`. |
+| `--orca-data` | The folder of Orca's stores, read read-only with `sqlite3`. Default: Orca's folder for this OS (`~/.config/orca`, or `~/Library/Application Support/orca` on a Mac); `-` to skip. Without `sqlite3` or the stores, the reporter warns and sends the rest. |
 | `--interval` | How often to report (default 5s). The server marks the machine offline after 3 intervals without a report. |
 | `--name` | The machine name to report. Default: Orca's own name for this machine. A per-machine token overrides both. |
 | `--once` | Report once and exit (exit status 1 if it failed). |
-| `--print` | Print the report as JSON instead of sending it. It holds task text and branches, so don't paste it anywhere public. |
+| `--print` | Print the report as JSON instead of sending it. It holds task text, branches and the owner's questions, so don't paste it anywhere public. |
 
 It logs one line when reporting starts failing (Orca not running, server unreachable, token refused) and one when it works again, not one per attempt. It stops on `SIGINT` or `SIGTERM`.
 

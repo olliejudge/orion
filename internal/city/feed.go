@@ -54,7 +54,12 @@ type Feed struct {
 	evID        uint64
 	events      []Event // private, oldest first, ≤ maxEvents
 	subs        map[*sub]struct{}
+	mailSeen    map[string]int64 // hashed mail id → when it was sent (reporter clock)
 }
+
+// mailKeep is how long a mail id is remembered, so a reporter re-sending
+// its recent mail does not repeat an event. Reporters send less than this.
+const mailKeep = time.Hour
 
 type sub struct {
 	ch      chan Message
@@ -73,7 +78,7 @@ func New(opt Options) *Feed {
 	if now == nil {
 		now = time.Now
 	}
-	f := &Feed{opt: opt, now: now, reports: map[string]*received{}, subs: map[*sub]struct{}{}}
+	f := &Feed{opt: opt, now: now, reports: map[string]*received{}, subs: map[*sub]struct{}{}, mailSeen: map[string]int64{}}
 	f.start = now()
 	f.world = build(f.start, f.reports, nil)
 	f.pub = publicEntities(f.world)
@@ -119,9 +124,80 @@ func (f *Feed) Report(r Report, machine string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.record(recordLine{Report: &r})
-	f.reports[key(r.Machine.Name)] = &received{Report: r, at: f.now()}
-	f.update(nil)
+	k := key(r.Machine.Name)
+	prev, had := f.reports[k]
+	// Mail becomes news only from a machine that was online already: a
+	// machine coming online (or the server starting) just learns its mail.
+	news := had && prev.online(f.now())
+	evs := f.mailEvents(r, news)
+	f.reports[k] = &received{Report: r, at: f.now()}
+	f.update(evs)
 	return nil
+}
+
+// mailEvents turns a report's mail it has not seen into events. f.mu is held.
+func (f *Feed) mailEvents(r Report, news bool) []Event {
+	m := key(r.Machine.Name)
+	mid := machineID(r.Machine.Name)
+	var evs []Event
+	for _, ml := range r.Mail {
+		hid := id("mail-", m, ml.ID)
+		if _, ok := f.mailSeen[hid]; ok {
+			continue
+		}
+		f.mailSeen[hid] = ml.At
+		if !news {
+			continue
+		}
+		ev := Event{TS: ml.At, Machine: mid}
+		if ml.Bot != "" {
+			ev.Bot = botID(m, ml.Bot)
+		}
+		if ml.ToBot != "" {
+			ev.ToBot = botID(m, ml.ToBot)
+		}
+		switch ml.Kind {
+		case "report":
+			ev.Kind = EvAgentReported
+			if ml.Agent != "" {
+				ev.Agent = id("a-", m, ml.Agent)
+			}
+			if ml.ToAgent != "" {
+				ev.ToAgent = id("a-", m, ml.ToAgent)
+			}
+		case "handoff":
+			ev.Kind = EvBotHandoff
+		default:
+			continue
+		}
+		for _, a := range f.world.Agents {
+			if a.ID == ev.Agent {
+				ev.Workspace, ev.Project = a.Workspace, a.Project
+				break
+			}
+		}
+		evs = append(evs, ev)
+	}
+	// Forget ids long past, on the reporter's clock.
+	for k, at := range f.mailSeen {
+		if r.SentAt-at > mailKeep.Milliseconds() {
+			delete(f.mailSeen, k)
+		}
+	}
+	return evs
+}
+
+// SetVersion sets the serving Orion's version. A change is a version event
+// on the stream, and every snapshot and delta carries the version, so a
+// page can reload itself when the server it talks to has been replaced.
+func (f *Feed) SetVersion(v string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if v == f.opt.Version {
+		return
+	}
+	f.opt.Version = v
+	f.update([]Event{{Kind: EvVersion, Version: v}})
 }
 
 // SetProjects sets the git projects Orion maps, by name. A project that
@@ -209,13 +285,13 @@ func (f *Feed) update(extra []Event) {
 	if over := len(f.events) - maxEvents; over > 0 {
 		f.events = slices.Delete(f.events, 0, over)
 	}
-	priv := Delta{Type: "delta", View: ViewPrivate, TS: now.UnixMilli(), Upsert: privUp, Remove: privRm, Events: evs, Totals: totals(next)}
+	priv := Delta{Type: "delta", View: ViewPrivate, TS: now.UnixMilli(), Version: f.opt.Version, Upsert: privUp, Remove: privRm, Events: evs, Totals: totals(next)}
 	if priv.empty() {
 		return
 	}
 	f.seq++
 	priv.Seq = f.seq
-	pub := Delta{Type: "delta", View: ViewPublic, Seq: f.seq, TS: priv.TS, Upsert: pubUp, Remove: pubRm, Events: publicEvents(evs), Totals: priv.Totals}
+	pub := Delta{Type: "delta", View: ViewPublic, Seq: f.seq, TS: priv.TS, Version: priv.Version, Upsert: pubUp, Remove: pubRm, Events: publicEvents(evs), Totals: priv.Totals}
 	var privMsg, pubMsg []byte
 	for s := range f.subs {
 		msg := Message{Seq: f.seq}

@@ -38,6 +38,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	name := fs.String("name", "", "machine name to report (default: Orca's name for this machine)")
 	interval := fs.Duration("interval", 5*time.Second, "how often to report")
 	once := fs.Bool("once", false, "report once and exit")
+	orcaData := fs.String("orca-data", "", "folder of Orca's stores, read read-only with the sqlite3 CLI for items, dispatches, mail and usage limits (default: Orca's folder for this OS; - to skip)")
 	print := fs.Bool("print", false, "print the report as JSON instead of sending it (it holds private text)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -49,11 +50,21 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "orion-reporter: --interval must be at least 1s")
 		return 2
 	}
-	col := city.Collector{Orca: *orca, Name: *name, Interval: *interval}
+	col := city.Collector{Orca: *orca, Name: *name, Interval: *interval, Data: *orcaData}
+	// collect warns about a partial report (Orca's stores unreadable) and sends it anyway.
+	collect := func(ctx context.Context) (city.Report, error) {
+		r, err := col.Collect(ctx)
+		var partial *city.PartialError
+		if errors.As(err, &partial) {
+			fmt.Fprintln(stderr, "orion-reporter: warning:", err)
+			err = nil
+		}
+		return r, err
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if *print {
-		r, err := col.Collect(ctx)
+		r, err := collect(ctx)
 		if err != nil {
 			fmt.Fprintln(stderr, "orion-reporter:", err)
 			return 1
@@ -76,7 +87,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	client := &http.Client{Timeout: 15 * time.Second}
 	send := func(r city.Report) error { return push(ctx, client, endpoint, token, r) }
 	if *once {
-		r, err := col.Collect(ctx)
+		r, err := collect(ctx)
 		if err == nil {
 			err = send(r)
 		}

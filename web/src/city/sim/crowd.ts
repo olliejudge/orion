@@ -1,18 +1,31 @@
 // The figures: one per bot and worker. Each follows its agent's state:
 // working agents walk to their project's landmark and gather there, idle ones
-// wander their neighbourhood or go home, waiting ones stop where they are,
-// offline ones stand dimmed at home. Pure state; the look draws it.
+// wander their neighbourhood or go home, waiting ones stop at the next corner
+// (and wave, when they wait on the owner), stuck ones stand still where they
+// are, offline ones stand dimmed at home. A worker that reports back walks to
+// its lead's home; a hand-off sends a courier from one bot to the other.
+// Pure state; the look draws it.
 
 import type { AgentState, CityAgent, CitySnapshot } from "../feed/types";
+import { COURIER, displayOf, type Display } from "./display";
 import type { Point } from "../plan/neighbourhood";
 import { nearestNode, route, type CityLayout } from "../plan/streets";
 import { hash, pick, range, rng, type Rng } from "../rand";
 
 export type Mode = "walk" | "stand";
 
+/** Hand-off couriers walking at once, at most. */
+export const MAX_COURIERS = 6;
+
 export interface Figure {
   id: string;
   agent: CityAgent;
+  /** What it shows: status colour, gesture and the status line's words (sim/display.ts). */
+  display: Display;
+  /** How far its lantern is lifted (0..1, eased): 1 while it waves for the owner. */
+  lift: number;
+  /** A hand-off courier: not an agent, gone when it arrives. */
+  courier: boolean;
   /** Whether this is a coordinator (taller hat, brighter lantern). */
   isBot: boolean;
   x: number;
@@ -43,6 +56,7 @@ export class Crowd {
   readonly #hoodOf = new Map<string, CityLayout["hoods"][number]>();
   readonly #routes = new Map<string, string[]>();
   #first = true;
+  #couriers = 0;
 
   constructor(layout: CityLayout) {
     this.#layout = layout;
@@ -69,12 +83,13 @@ export class Crowd {
       const f = this.figures.get(a.id);
       if (!f) this.#add(a, this.#first);
       else {
-        const changed = f.agent.state !== a.state || f.agent.projectId !== a.projectId;
+        const changed = f.agent.state !== a.state || f.agent.projectId !== a.projectId || f.agent.needsOwner !== a.needsOwner;
         f.agent = a;
+        f.display = displayOf(a);
         if (changed) this.#plan(f, false);
       }
     }
-    for (const id of this.figures.keys()) if (!seen.has(id)) this.figures.delete(id);
+    for (const [id, f] of this.figures) if (!seen.has(id) && !f.courier) this.figures.delete(id);
     this.#first = false;
   }
 
@@ -86,11 +101,79 @@ export class Crowd {
     this.#walkTo(f, this.home(f.agent.bot), null);
   }
 
+  /**
+   * A worker reported back to its lead: it walks to the lead bot's home. A
+   * worker that waits, is stuck or is offline stays where it is.
+   */
+  report(id: string, lead?: string): void {
+    const f = this.figures.get(id);
+    const to = lead ?? f?.agent.lead ?? f?.agent.bot;
+    if (!f || !to || f.courier || f.agent.role !== "worker") return;
+    const s = f.agent.state;
+    if (s === "offline" || s === "waiting" || s === "stuck") return;
+    f.goingHome = true;
+    this.#walkTo(f, this.home(to), null);
+  }
+
+  /**
+   * A bot handed work to another: a courier in the sender's colour walks from
+   * the sender to the receiver and is gone when it arrives. At most
+   * MAX_COURIERS at once, so the look's capacity holds.
+   */
+  handoff(from: string, to: string, key: string | number): void {
+    if (from === to || this.#couriers >= MAX_COURIERS) return;
+    const id = `handoff:${key}`;
+    if (this.figures.has(id)) return;
+    const sender = this.figures.get(from);
+    const receiver = this.figures.get(to);
+    if (sender?.agent.state === "offline") return;
+    const start = sender ? { x: sender.x, z: sender.z } : this.#point(this.home(from));
+    const target = receiver && receiver.agent.state !== "offline" ? nearestNode(this.#layout.graph, receiver) : this.home(to);
+    const agent: CityAgent = {
+      id,
+      name: `${sender?.agent.name ?? "A bot"} to ${receiver?.agent.name ?? "another bot"}`,
+      bot: from,
+      lead: from,
+      role: "worker",
+      host: sender?.agent.host ?? "",
+      state: "working",
+      projectId: null,
+    };
+    const r = rng(hash(id));
+    const f: Figure = {
+      id,
+      agent,
+      display: COURIER,
+      lift: 0,
+      courier: true,
+      isBot: false,
+      ...start,
+      heading: 0,
+      mode: "stand",
+      glow: 1,
+      targetGlow: 1,
+      presence: 1,
+      stride: 0,
+      path: [],
+      node: nearestNode(this.#layout.graph, start),
+      pause: 0,
+      goingHome: false,
+      speed: 3.4,
+      r,
+    };
+    this.figures.set(id, f);
+    this.#couriers++;
+    this.#walkTo(f, target, null);
+    if (f.mode === "stand") this.#drop(f);
+  }
+
   step(dt: number): void {
     for (const f of this.figures.values()) {
       const offline = f.agent.state === "offline";
       f.presence += ((offline ? 0.28 : 1) - f.presence) * Math.min(1, dt * 1.5);
       f.glow += (f.targetGlow - f.glow) * Math.min(1, dt * 2);
+      const lift = f.display.gesture === "wave" && f.mode === "stand" && !offline ? 1 : 0;
+      f.lift += (lift - f.lift) * Math.min(1, dt * 3);
       if (f.mode === "walk") this.#advance(f, dt);
       else if (!offline && f.agent.state === "idle") {
         f.pause -= dt;
@@ -106,6 +189,9 @@ export class Crowd {
     const f: Figure = {
       id: a.id,
       agent: a,
+      display: displayOf(a),
+      lift: 0,
+      courier: false,
       isBot: a.role === "bot",
       ...home,
       heading: r() * 6.28,
@@ -147,8 +233,22 @@ export class Crowd {
         else this.#walkTo(f, hood.hub, jitter);
         return;
       }
+      case "stuck": {
+        // Stands still where it is, until it is unstuck.
+        f.targetGlow = 0.6;
+        if (settled && hood) {
+          const k = pick(f.r, hood.wander);
+          Object.assign(f, this.#point(k), { node: k, mode: "stand" as Mode, path: [] });
+        } else {
+          f.path = [];
+          f.mode = "stand";
+        }
+        return;
+      }
       case "waiting": {
-        f.targetGlow = 0.8;
+        // On the owner it waves at the next corner until answered; on
+        // anything else it just stops there.
+        f.targetGlow = a.needsOwner ? 1 : 0.8;
         if (settled && hood) {
           const k = pick(f.r, hood.wander);
           Object.assign(f, this.#point(k), { node: k, mode: "stand" as Mode, path: [] });
@@ -219,11 +319,19 @@ export class Crowd {
     }
     if (f.path.length === 0) {
       f.mode = "stand";
+      if (f.courier) {
+        this.#drop(f);
+        return;
+      }
       if (f.goingHome) {
         f.goingHome = false;
         f.pause = range(f.r, 6, 16);
       }
     }
+  }
+
+  #drop(f: Figure): void {
+    if (this.figures.delete(f.id)) this.#couriers--;
   }
 
   #point(key: string): Point {
