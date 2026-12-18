@@ -320,6 +320,8 @@ export interface ShaftRec {
   c: Color;
   tiltX: number;
   tiltZ: number;
+  /** The far end's radius as a share of r: 0 narrows to a point, above 1 widens away from the source. */
+  flare: number;
 }
 
 export interface HoodWindow {
@@ -489,8 +491,9 @@ export class Kit {
     this.pools.push({ x, y, z, r, c: new Color(hex).multiplyScalar(k) });
   }
 
-  shaft(x: number, y: number, z: number, h: number, r: number, hex: string | Color, k: number, tiltX = 0, tiltZ = 0): void {
-    this.shafts.push({ x, y, z, h, r, c: new Color(hex).multiplyScalar(k), tiltX, tiltZ });
+  /** A cone of light standing on its source at (x, y, z), h long, r wide there, turned by Euler(tiltX, 0, tiltZ); `flare` sizes its far end (ShaftRec). */
+  shaft(x: number, y: number, z: number, h: number, r: number, hex: string | Color, k: number, tiltX = 0, tiltZ = 0, flare = 0): void {
+    this.shafts.push({ x, y, z, h, r, c: new Color(hex).multiplyScalar(k), tiltX, tiltZ, flare });
   }
 
   card(x: number, y: number, z: number, sx: number, sy: number, opacity: number, tint = 1): void {

@@ -6,6 +6,7 @@
 import {
   AdditiveBlending,
   ConeGeometry,
+  CylinderGeometry,
   DoubleSide,
   Euler,
   BufferAttribute,
@@ -377,7 +378,8 @@ function shaftMaterial(): ShaderMaterial {
 }
 
 function coneGeometry(s: ShaftRec): BufferGeometry {
-  const g = new ConeGeometry(s.r, s.h, 20, 1, true).translate(0, s.h / 2, 0);
+  // Open at both ends: the source's end (radius r) at the bottom, the far end r × flare across.
+  const g = new CylinderGeometry(s.r * s.flare, s.r, s.h, 20, 1, true).translate(0, s.h / 2, 0);
   const n = g.getAttribute("position").count;
   const h = new Float32Array(n).fill(s.h);
   const col = new Float32Array(n * 3);
@@ -403,19 +405,22 @@ export function buildShafts(list: readonly ShaftRec[]): Mesh | null {
 }
 
 /**
- * Follow spots for the bots: one cone per active bot in its colour, about
- * 20 units tall, standing over it. Instanced; capped (style.MAX_SPOTS).
+ * Follow spots for the leads: a cone of light from a source above each one
+ * (its own lantern), spreading down over the figure onto the ground round
+ * its feet, brightest near the source. Instanced; capped (style.MAX_SPOTS).
  */
 export class Spots {
   readonly mesh: InstancedMesh;
   readonly #color: InstancedBufferAttribute;
   readonly #m = new Matrix4();
-  constructor(capacity: number, height = 20, radius = 1.7) {
-    const g = new ConeGeometry(radius, height, 20, 1, true).translate(0, height / 2, 0);
+  constructor(capacity: number) {
+    // A unit cone: its foot (radius 1) on the ground, its tip (the source) at the top.
+    const g = new ConeGeometry(1, 1, 20, 1, true).translate(0, 0.5, 0);
     g.deleteAttribute("uv");
-    g.setAttribute("height", new BufferAttribute(new Float32Array(g.getAttribute("position").count).fill(height), 1));
-    // Per-instance colour replaces the per-vertex one.
+    g.setAttribute("height", new BufferAttribute(new Float32Array(g.getAttribute("position").count).fill(1), 1));
+    // Per-instance colour replaces the per-vertex one; the light falls from the tip.
     const mat = shaftMaterial();
+    mat.fragmentShader = SHAFT_FRAGMENT.replace("vC * e * (1.0 - vT) * (1.0 - 0.6 * vT)", "vC * e * (0.3 + 0.7 * vT) * smoothstep(0.0, 0.35, vT) * (1.0 - smoothstep(0.82, 1.0, vT))");
     mat.vertexShader = SHAFT_VERTEX.replace("attribute vec3 color;", "attribute vec3 spot;").replace("vC = color;", "vC = spot;").replace("vec4 wp = modelMatrix * vec4(position.x, position.y, position.z, 1.0);", "vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);").replace("vN = normalize(mat3(modelMatrix) * normal);", "vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);");
     this.#color = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
     this.#color.setUsage(DynamicDrawUsage);
@@ -426,8 +431,9 @@ export class Spots {
     this.mesh.renderOrder = 4;
     this.mesh.layers.set(1);
   }
-  set(i: number, x: number, z: number, c: Color, k: number, scale = 1): void {
-    this.#m.makeScale(scale, scale, scale).setPosition(x, 0, z);
+  /** Spot i: from `source` down to the ground at `foot`, `radius` wide there (sheared when the source hangs to one side). */
+  set(i: number, foot: { x: number; y: number; z: number }, source: { x: number; y: number; z: number }, radius: number, c: Color, k: number): void {
+    this.#m.set(radius, source.x - foot.x, 0, foot.x, 0, source.y - foot.y, 0, foot.y, 0, source.z - foot.z, radius, foot.z, 0, 0, 0, 1);
     this.mesh.setMatrixAt(i, this.#m);
     this.#color.setXYZ(i, c.r * k, c.g * k, c.b * k);
   }

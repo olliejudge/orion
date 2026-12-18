@@ -60,18 +60,18 @@ function flag(kit: Kit, m: Matrix4, h: number): void {
 
 /**
  * A beam of light from a source towards a point: the shaft's bright end
- * (radius r) sits at the source and it fades out along the way, reaching
- * `to` about `reach` of the way through its fade (past 1 it runs on and
- * fades out beyond it, under the ground or into the sky).
+ * (radius r) sits at the source and it widens `flare` times as it fades out
+ * along the way, reaching `to` about `reach` of the way through its fade
+ * (past 1 it runs on and fades out beyond it, under the ground or into the sky).
  */
-function beam(kit: Kit, from: Vector3, to: Vector3, r: number, hex: string, k: number, reach = 0.7): void {
+function beam(kit: Kit, from: Vector3, to: Vector3, r: number, hex: string, k: number, reach = 0.7, flare = 2.4): void {
   const d = new Vector3().subVectors(to, from);
   const len = d.length();
   d.divideScalar(len);
   // The shaft stands on +y and is turned by Euler(tiltX, 0, tiltZ): that takes +y to (−sin z, cos z·cos x, cos z·sin x).
   const tiltZ = -Math.asin(Math.max(-1, Math.min(1, d.x)));
   const tiltX = Math.atan2(d.z, d.y);
-  kit.shaft(from.x, from.y, from.z, len / reach, r, hex, k, tiltX, tiltZ);
+  kit.shaft(from.x, from.y, from.z, len / reach, r, hex, k, tiltX, tiltZ, flare);
 }
 
 /**

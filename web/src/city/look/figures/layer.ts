@@ -166,7 +166,7 @@ export function buildFigures(capacity: number, options: FigureOptions = {}): Fig
     .replace(", 150.0);", ", 150.0));")
     .replace("uniform float pxScale;", "uniform float pxScale;\n  uniform float minPx;");
   const pools = new Pools(capacity);
-  const spots = new Spots(MAX_SPOTS, 30, 2.6);
+  const spots = new Spots(MAX_SPOTS);
   const marks = new Marks(capacity);
   root.add(glows.points, pools.mesh, spots.mesh, marks.points);
 
@@ -196,7 +196,9 @@ export function buildFigures(capacity: number, options: FigureOptions = {}): Fig
   const spotOwner = new Color(P.waiting);
   const spotStuck = new Color(P.stuck).multiplyScalar(0.8);
   const spotMoon = new Color(P.moonlight).lerp(new Color(P.moon), 0.5).multiplyScalar(0.7);
-  const spotCands: { f: Figure; d: number; c: Color }[] = [];
+  const spotCands: { f: Figure; d: number; c: Color; sx: number; sy: number; sz: number }[] = [];
+  const foot = { x: 0, y: 0, z: 0 };
+  const source = { x: 0, y: 0, z: 0 };
   const camPos = new Vector3();
   const frustum = new Frustum();
   const vp = new Matrix4();
@@ -312,7 +314,7 @@ export function buildFigures(capacity: number, options: FigureOptions = {}): Fig
         if (key === "working") work.push({ x: f.x, z: f.z, color: c });
         const spotC = stuck ? spotStuck : owner ? spotOwner : key === "working" ? spotWork : key === "waiting" ? spotMoon : null;
         if (lead && spotC && f.presence > 0.5 && (!camera || frustum.containsPoint(v.set(f.x, f.y + 6, f.z))))
-          spotCands.push({ f, d: camera ? camPos.distanceToSquared(v.set(f.x, 0, f.z)) : 0, c: spotC });
+          spotCands.push({ f, d: camera ? camPos.distanceToSquared(v.set(f.x, 0, f.z)) : 0, c: spotC, sx: at.x, sy: at.y, sz: at.z });
 
         // One small, quiet mark, and only for a figure waiting on the owner.
         if (owner && f.presence > 0.5) {
@@ -328,10 +330,17 @@ export function buildFigures(capacity: number, options: FigureOptions = {}): Fig
       // Follow spots: the nearest active leads, capped so they never become noise.
       spotCands.sort((a, b) => a.d - b.d);
       let ns = 0;
-      for (const { f, c } of spotCands) {
+      for (const { f, c, sx, sy, sz } of spotCands) {
         if (ns >= MAX_SPOTS) break;
         const k = c === spotOwner ? 0.35 + 0.2 * Math.sin(t * 1.4 + f.stride) : c === spotWork ? 0.6 : 0.45;
-        spots.set(ns++, f.x, f.z, c, k * f.presence);
+        // From the lead's own lantern down over it: wider the higher it hangs.
+        foot.x = f.x;
+        foot.y = f.y;
+        foot.z = f.z;
+        source.x = sx;
+        source.y = sy;
+        source.z = sz;
+        spots.set(ns++, foot, source, 0.55 * Math.max(1, sy - f.y), c, k * f.presence);
       }
       spots.commit(ns);
       for (const b of all) b.commit();
