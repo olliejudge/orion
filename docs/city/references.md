@@ -1,6 +1,6 @@
 # Orion city: visual references
 
-Links only. The images (about 270, gathered 2026-12-18) are kept outside this repo because most are copyrighted; a contact sheet with a note on each lives beside them. Each line here says what the reference teaches for [art-direction.md](art-direction.md). Nothing is to be copied as a design.
+Links only. The images (about 315, gathered 2026-12-18) are kept outside this repo because most are copyrighted; a contact sheet with a note on each lives beside them. Each line here says what the reference teaches for [art-direction.md](art-direction.md). Nothing is to be copied as a design.
 
 ## The five named influences
 
@@ -11,6 +11,30 @@ Links only. The images (about 270, gathered 2026-12-18) are kept outside this re
 | *Alto's Adventure / Odyssey* | [The Alto Collection](https://store.steampowered.com/app/2837600/) | Depth from flat layers that lighten toward the sky colour; a big moon; tiny lights |
 | Olly Moss | [Portfolio](https://ollymoss.com/), [Firewatch key art](https://blog.camposanto.com/post/138965082204/firewatch-launch-wallpaper-when-we-launched), [Firewatch](https://store.steampowered.com/app/383870/) | Three or four colours, shape before detail, print grain; Firewatch shows the posters working as real-time 3D |
 | Chuck Jones backgrounds | [What's Opera, Doc? backgrounds](https://animationbackgrounds.blogspot.com/2008/05/whats-opera-doc-warner-brothers.html), [99% Invisible on Maurice Noble](https://99percentinvisible.org/episode/episode-85-noble-effort/) | Skewed architecture, pushed perspective, colour by block, staging by pools of light |
+
+## Round 3: stage depth, crooked shapes, an all-blue night
+
+Shape language, proportion and staging only. Film and ride designs are copyrighted; nothing below is to be copied, and no character, set or landmark from any of them may appear in the city.
+
+| Reference | Links | What it teaches |
+| --- | --- | --- |
+| Gustave Doré, *London: A Pilgrimage* (1872, public domain) | [About the book](https://en.wikipedia.org/wiki/London:_A_Pilgrimage), [Wentworth Street, Whitechapel](https://commons.wikimedia.org/wiki/File:Gustave_Dor%C3%A9_-_Wentworth_Street_Whitechapel_-_London,_a_Pilgrimage.jpg), [terraces under a viaduct](https://commons.wikimedia.org/wiki/File:YCBA_London_a_Pilgrimage_06.jpg) | A street as a deep slot; houses and crowds in ranks, each paler than the one in front; one lamp picking figures out of the dark |
+| Harry Clarke (public domain) | [Illustration to Poe's *Tales of Mystery and Imagination*](https://commons.wikimedia.org/wiki/File:Harry_Clarke_Poe_Tales_of_Mystery_and_Imagination_1.jpg), [about the artist](https://en.wikipedia.org/wiki/Harry_Clarke) | Elongated figures, spirals, ornament crowded at the edge of solid black |
+| Arthur Rackham (public domain) | [A plate reproduced in Hudson's biography](https://commons.wikimedia.org/wiki/File:Arthur_Rackham_(Hudson)_P117.jpg), [about the artist](https://en.wikipedia.org/wiki/Arthur_Rackham) | Bare trees with branches like fingers; crooked gables |
+| German expressionist film sets (public domain) | [*The Cabinet of Dr. Caligari*, 1920](https://en.wikipedia.org/wiki/The_Cabinet_of_Dr._Caligari) | Painted flats that lean, wedge-shaped openings, light and shadow painted on the set |
+| Silhouette animation (public domain in the US) | [*The Adventures of Prince Achmed*, Lotte Reiniger, 1926](https://en.wikipedia.org/wiki/The_Adventures_of_Prince_Achmed) | Cut-paper silhouettes on layered, tinted backgrounds: depth from a few sheets of colour |
+| Tim Burton's films (copyrighted; sensibility only) | [*Vincent*, 1982](https://en.wikipedia.org/wiki/Vincent_(1982_film)), [*The Nightmare Before Christmas*](https://en.wikipedia.org/wiki/The_Nightmare_Before_Christmas), [*Corpse Bride*](https://en.wikipedia.org/wiki/Corpse_Bride), [*Edward Scissorhands*](https://en.wikipedia.org/wiki/Edward_Scissorhands) | Tall-and-thin and top-heavy proportion, curls, one hard key light, the hand-made finish of stop-motion miniatures, a blue night with warm windows |
+| *Lost in Random* | [Steam page](https://store.steampowered.com/app/1462570/) | A crooked town in violet-blue fog in real time; light shafts through mist; spindly figures |
+| *Creaks* | [Steam page](https://store.steampowered.com/app/956030/) | Top-heavy houses on thin legs, hand-drawn edges, depth from three values, rooms lit as tableaux |
+| *Tandem: A Tale of Shadows* | [Steam page](https://store.steampowered.com/app/1436920/) | An all-blue night, a road running straight back to a lit house, warm windows as the only warm thing |
+| *Little Nightmares* | [Steam page](https://store.steampowered.com/app/424840/) | One small saturated figure in a very dark set; a single hanging lamp per scene |
+| *DARQ* | [Steam page](https://store.steampowered.com/app/433550/) | Blue-grey monochrome with one cold glow: a ghost-light without a new hue |
+| *Harold Halibut* | [Steam page](https://store.steampowered.com/app/924750/) | A game photographed from hand-built sets and puppets: the bar for "physical miniature" |
+| *Alice: Madness Returns* | [Steam page](https://store.steampowered.com/app/19680/) | Crooked Victorian roofs and chimneys in ranks. It also puts the real clock tower on its skyline, which is what we must not do |
+| *Don't Starve Together* | [Steam page](https://store.steampowered.com/app/322330/) | Scratchy line and wobble: gothic whimsy from drawing rather than detail |
+| Stagecraft and dark rides (techniques) | [Dark ride](https://en.wikipedia.org/wiki/Dark_ride), [scrim](https://en.wikipedia.org/wiki/Scrim_(material)), [Pepper's ghost](https://en.wikipedia.org/wiki/Pepper%27s_ghost), [forced perspective](https://en.wikipedia.org/wiki/Forced_perspective), [blacklight paint](https://en.wikipedia.org/wiki/Blacklight_paint), [phantasmagoria](https://en.wikipedia.org/wiki/Phantasmagoria), [toy theatre](https://en.wikipedia.org/wiki/Toy_theatre) | Scenes along a track staged in darkness; gauze that hides or reveals with the light; a pale reflected ghost; scenery scaled down with distance; colours that glow under ultraviolet; a proscenium with sliding flats |
+
+Gaps: the fan-wiki image host refused most film stills (403), and Wikimedia Commons rate-limited the Doré and Rackham downloads, so the board holds 7 film images, 5 Doré and Rackham plates and 2 Harry Clarke plates rather than a full set. No dark-ride photographs were collected: those are linked as techniques only.
 
 ## Other painters of night and wet streets (public domain)
 
