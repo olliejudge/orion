@@ -84,6 +84,20 @@ export const FOG = {
   /** Extra fog at water level, thinning with height. */
   heightDensity: 0.017,
   heightFalloff: 0.1,
+  /** Height above which the air is clear (the distance fog counts only the ray below it). */
+  top: 48,
+} as const;
+
+/** The mist bank at the set's rim (atmo.ts, rimMist). */
+export const RIM = {
+  /** How far past the dressed set the mist takes to close in, in world units. */
+  depth: 50,
+  /** Farthest distance outside the set the rim's map records. */
+  range: 160,
+  /** How high the bank stands above the water (thinning from a third of this). */
+  height: 16,
+  /** The mist's colour away from the moon (written raw, like the sky). */
+  color: "#5a6f8f",
 } as const;
 
 /** Look units per style-frame unit: the city is drawn at half the frames' scale. */

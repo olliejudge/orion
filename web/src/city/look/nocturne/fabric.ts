@@ -12,7 +12,7 @@ import { EMBANKMENT_ROAD, RIVER, riverZ } from "../../plan/layout";
 import type { Point } from "../../plan/neighbourhood";
 import type { CityLayout } from "../../plan/streets";
 import { backdrop } from "./flats";
-import { house, row } from "./houses";
+import { house, row, type RowOpts } from "./houses";
 import { frustum, K, Kit, mul, RY, RZ, S, seg, shearXY, T } from "./kit";
 import { SCRIM, SHAPE, STAGE, tone } from "./style";
 import { CylinderGeometry } from "three";
@@ -78,11 +78,18 @@ export function buildFabric(layout: CityLayout, kit: Kit): Fabric {
   const trees: Fabric["trees"] = [];
   const depth = (SHAPE.depth[0] + SHAPE.depth[1]) / 2;
   const reach = L + 60;
+  // Toward the rim the rows thin out and shrink into the mist (atmo.ts, rimMist).
+  const ease = (a: number, b: number, v: number): number => {
+    const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  const nearFade = (x: number): number => 1 - ease(L - 20, reach, Math.abs(x));
+  const farFade = (x: number): number => 1 - ease(L + 10, reach + 110, Math.abs(x));
 
   // North bank: six built rows, each a step paler.
   STAGE.rows.forEach((rw, i) => {
     const zAt = (x: number): number => riverZ(x) * Math.max(0, 1 - rw.z / 200) - rw.z - depth / 2 + 1;
-    row(kit, -reach, reach, {
+    fadedRow(kit, -reach, reach, nearFade, {
       zAt,
       layer: rw.layer,
       min: rw.floors[0],
@@ -95,13 +102,13 @@ export function buildFabric(layout: CityLayout, kit: Kit): Fabric {
       const sz = (x: number): number => zAt(x) + depth / 2 + 1.2;
       for (let x = -reach; x < reach; x += 15.5) {
         const lx = x + kit.rr(-3, 3);
-        if (clear(lx, sz(lx), 1) && !MAIN.covers(lx, back(lx, sz(lx))) && !MAIN.square(lx, back(lx, sz(lx)))) lamps.push({ x: lx, z: sz(lx) });
+        if (kit.r() < nearFade(lx) && clear(lx, sz(lx), 1) && !MAIN.covers(lx, back(lx, sz(lx))) && !MAIN.square(lx, back(lx, sz(lx)))) lamps.push({ x: lx, z: sz(lx) });
       }
     }
   });
   // Far rows: bare shapes, few windows.
   for (const rw of STAGE.far) {
-    row(kit, -reach - 120, reach + 120, {
+    fadedRow(kit, -reach - 120, reach + 120, farFade, {
       zAt: (x) => riverZ(x) * 0.3 - rw.z,
       layer: rw.layer,
       far: true,
@@ -110,7 +117,8 @@ export function buildFabric(layout: CityLayout, kit: Kit): Fabric {
       skip: (x) => Math.abs(x - MAIN.x) < 8 && rw.z < 120,
     });
   }
-  for (const b of STAGE.backdrops) backdrop(kit, { z: -b.z, width: (reach + 300) * 2, height: b.height, layer: b.layer, k: b.k, count: b.count });
+  // The painted flats curve round the back and both sides, far past the rows.
+  STAGE.backdrops.forEach((b, i) => backdrop(kit, { rx: reach + 230 + i * 70, rz: b.z, height: b.height, layer: b.layer, k: b.k, count: b.count }));
 
   // The vanishing street: both sides lean in over it and shrink with distance.
   for (const side of [-1, 1]) {
@@ -157,7 +165,7 @@ export function buildFabric(layout: CityLayout, kit: Kit): Fabric {
 
   // South bank: the foreground, all ink, low so the river stays in view; a quay yard in the middle.
   STAGE.south.forEach((d0, i) => {
-    row(kit, -reach, reach, {
+    fadedRow(kit, -reach, reach, nearFade, {
       zAt: (x) => riverZ(x) * Math.max(0, 1 - d0 / 200) + d0 + depth / 2 - 1,
       south: true,
       layer: 0,
@@ -216,6 +224,43 @@ export function buildFabric(layout: CityLayout, kit: Kit): Fabric {
   void S;
   return { lamps, trees };
 }
+
+/**
+ * A row that thins out toward the set's rim: where `fade` (1 = the whole
+ * city, 0 = nothing) drops, the row is built in short stretches that are
+ * lower, darker and more broken, until only the odd roof stands in the mist.
+ */
+function fadedRow(kit: Kit, x0: number, x1: number, fade: (x: number) => number, opt: RowOpts): void {
+  const STEP = 14;
+  let a = x0;
+  while (a < x1) {
+    // Full-strength stretches run in one piece; the faded ends go in steps.
+    let b = a + STEP;
+    const k0 = fade(a + STEP / 2);
+    if (k0 >= 0.999) while (b < x1 && fade(b + STEP / 2) >= 0.999) b += STEP;
+    b = Math.min(b, x1);
+    const k = Math.max(0, Math.min(1, fade((a + b) / 2)));
+    if (k >= 0.999) row(kit, a, b, opt);
+    else if (k > 0.04) {
+      const s = 0.5 + 0.5 * k;
+      const skip = opt.skip;
+      row(kit, a, b, {
+        ...opt,
+        min: Math.max(2, (opt.min ?? 3) * s),
+        max: Math.max(2.4, (opt.max ?? 5.3) * s),
+        litness: (opt.litness ?? 0.3) * k * k,
+        // Gaps widen: a stretch of the row is left out by a hash of where it stands.
+        skip: (x, z) => (skip?.(x, z) ?? false) || hash(Math.floor(x / 5)) > k * 1.1,
+      });
+    }
+    a = b;
+  }
+}
+
+const hash = (n: number): number => {
+  const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return v - Math.floor(v);
+};
 
 /** A bare tree: thin, crooked limbs that fork and taper. Trunk and boughs are solids; twigs are lines. No curls. */
 export function tree(kit: Kit, x: number, z: number, sc: number): void {

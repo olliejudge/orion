@@ -37,7 +37,7 @@ import { RIVER, riverZ } from "../../plan/layout";
 import type { Point } from "../../plan/neighbourhood";
 import { rng } from "../../rand";
 import type { CityLook, CityScene, Moment } from "../index";
-import { ATMO, buildSky, installAtmosphere, MOON_DIR } from "./atmo";
+import { ATMO, buildSky, installAtmosphere, MOON_DIR, patchRim, RIM_UNIFORMS, setRimShapes } from "./atmo";
 import { buildFabric, towerFoot } from "./fabric";
 import { buildFigures } from "./figures";
 import { Sparks } from "./fx";
@@ -316,7 +316,15 @@ export const nocturneLook: CityLook = {
     const top = (i: number): Vector3 => marks[i]?.top.clone() ?? new Vector3();
     let pxScale = 500;
     let botKey = "";
-
+    // The dressed set's outline, where it dissolves into mist (atmo.ts,
+    // rimMist): the built rows from the river's ends to the far rows, the
+    // south bank's front rows, and every neighbourhood.
+    const L = layout.plan.halfLength;
+    setRimShapes([
+      { box: [-L - 10, -150, L + 10, RIVER.amplitude + RIVER.halfWidth + 30] },
+      ...layout.hoods.map((h) => ({ disc: [h.plot.x, h.plot.z, h.plot.radius + 8] as [number, number, number] })),
+    ]);
+    patchRim(root);
     const scene: CityScene = {
       root,
       moonLight: moon,
@@ -385,12 +393,15 @@ export const nocturneLook: CityLook = {
         }
       },
       beforeRender(renderer, sc, camera) {
+        // Materials added since (snow, new figures) get the rim's uniforms too.
+        patchRim(sc);
         river?.update(renderer, sc, camera);
         street?.update(renderer, sc, camera);
       },
       update(t, dt, camera: Camera, figs, viewportHeight) {
         const fov = (camera as PerspectiveCamera).fov ?? 35;
         pxScale = viewportHeight / (2 * Math.tan(((fov / 2) * Math.PI) / 180));
+        RIM_UNIFORMS.atmoTime.value = t;
         statics.update(t, pxScale);
         sky.position.copy((camera as PerspectiveCamera).position);
         const su = (sky.material as ShaderMaterial).uniforms.time;
