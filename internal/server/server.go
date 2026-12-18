@@ -209,12 +209,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.opt.City.ServeCity(w, r, city.Request{Owner: s.authorized(r), OriginOK: s.originOK})
 		return
 	}
-	if r.URL.Path == "/" && s.validToken(r.URL.Query().Get("t")) {
+	// A tokenised link to one of the UI's pages (the city at /, the star map
+	// at /stars) swaps the token for a cookie and lands on that page.
+	if (r.URL.Path == "/" || r.URL.Path == "/stars") && s.validToken(r.URL.Query().Get("t")) {
 		http.SetCookie(w, &http.Cookie{
 			Name: s.cookie, Value: s.token, Path: "/", MaxAge: cookieMaxAge,
 			HttpOnly: true, SameSite: http.SameSiteStrictMode,
 		})
-		http.Redirect(w, r, "/", http.StatusFound)
+		http.Redirect(w, r, r.URL.Path, http.StatusFound)
 		return
 	}
 	if !s.authorized(r) {

@@ -188,6 +188,17 @@ func TestTokenQuerySetsCookieAndRedirects(t *testing.T) {
 	}
 }
 
+func TestTokenQueryOnStarMapRedirectsBackToIt(t *testing.T) {
+	h := startServer(t, Options{Assets: uiFS})
+	resp := h.get(t, "/stars?t="+h.token, "", nil)
+	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/stars" {
+		t.Fatalf("status %d location %q, want 302 to /stars", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	if resp := h.get(t, "/stars", h.token, nil); resp.StatusCode != http.StatusOK || !strings.Contains(resp.Body, "orion app") {
+		t.Fatalf("GET /stars with the cookie: status %d body %q, want the app", resp.StatusCode, resp.Body)
+	}
+}
+
 func TestRejectsMissingOrWrongToken(t *testing.T) {
 	h := startServer(t, Options{Assets: uiFS})
 	for _, tc := range []struct{ path, cookie string }{
