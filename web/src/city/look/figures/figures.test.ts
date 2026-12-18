@@ -218,6 +218,47 @@ describe("the layer", () => {
     expect(layer.lanternOf(lead).y).toBeGreaterThan(1.9 * 1.14);
     expect(layer.lanternOf(worker).y).toBeLessThan(1.9 * 0.92 * 0.5);
   });
+
+  it("lights its follow spots from the palette: warm work, amber owner, red stuck, pale moon otherwise", () => {
+    const layer = buildFigures(8);
+    const lead = (id: string, a: Partial<CityAgent>, x: number) => figure({ id, isBot: true, x }, { id, role: "bot", bot: `bot-${id}`, ...a });
+    const crowd = [
+      lead("work", { state: "working" }, 0),
+      lead("owner", { state: "waiting", needsOwner: true }, 10),
+      lead("stuck", { state: "stuck", stuck: true }, 20),
+      lead("ci", { state: "waiting", waitCode: "ci" }, 30),
+      lead("done", { state: "finished" }, 40),
+    ];
+    layer.update(crowd, 0, 0, 600);
+    let spots: InstancedMesh | undefined;
+    layer.root.traverse((o) => {
+      if (o instanceof InstancedMesh && o.geometry.getAttribute("spot")) spots = o;
+    });
+    if (!spots) throw new Error("no follow spots");
+    expect(spots.count).toBe(4);
+    const c = spots.geometry.getAttribute("spot");
+    const byX = new Map<number, [number, number, number]>();
+    const m = new Matrix4();
+    for (let i = 0; i < spots.count; i++) {
+      spots.getMatrixAt(i, m);
+      byX.set(Math.round(m.elements[12] ?? 0), [c.getX(i), c.getY(i), c.getZ(i)]);
+    }
+    const [wr, wg, wb] = byX.get(0) ?? [0, 0, 0];
+    expect(wr).toBeGreaterThan(wg);
+    expect(wg).toBeGreaterThan(wb);
+    const [or, og, ob] = byX.get(10) ?? [0, 0, 0];
+    expect(or).toBeGreaterThan(og);
+    expect(ob / or).toBeLessThan(wb / wr);
+    const [sr, sg, sb] = byX.get(20) ?? [0, 0, 0];
+    expect(sr).toBeGreaterThan(3 * Math.max(sg, sb));
+    const [mr, , mb] = byX.get(30) ?? [0, 0, 0];
+    expect(mb).toBeGreaterThan(mr);
+    // Never neon green, magenta or violet.
+    for (const [r, g, b] of byX.values()) {
+      expect(g).toBeLessThanOrEqual(Math.max(r, b) + 1e-6);
+      expect(Math.min(r, b)).toBeLessThan(g + 0.25 * Math.max(r, b));
+    }
+  });
 });
 
 describe("frame budgets with a full crowd of these figures", () => {
