@@ -223,7 +223,7 @@ const BUILDERS: Record<Archetype, Builder> = {
       for (let j = 0; j < cols; j++)
         for (const [v0, v1, k] of rows) {
           const u = noise(i * 31 + j * 7 + v0 * 13);
-          const glass = u < 0.16 ? new Color(P.darkGlass).multiplyScalar(1.6) : new Color(pickOf(P.win, noise(u * 91))).lerp(new Color(P.furnace), 0.5).multiplyScalar((0.28 + 0.4 * u) * k);
+          const glass = u < 0.16 ? new Color(P.darkGlass).multiplyScalar(1.6) : new Color(pickOf(P.win, noise(u * 91))).lerp(new Color(P.gaslight), 0.45).lerp(new Color(P.win[3]), 0.2).multiplyScalar((0.3 + 0.4 * u) * k);
           kit.addLit(QUAD, mul(gm, T(-span / 2 + ((j + 0.5) * span) / cols, ((v0 + v1) / 2) * run, 0.03), S(span / cols, (v1 - v0 + 0.08) * run, 1)), glass);
         }
       for (const v of [0.08, 0.62, 0.95]) kit.box(mul(gm, T(0, v * run, 0.07)), span + 0.2, v === 0.62 ? 0.1 : 0.16, 0.14, c(1.9), 0);

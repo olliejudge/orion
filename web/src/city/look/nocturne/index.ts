@@ -9,8 +9,6 @@
 import {
   AmbientLight,
   BufferGeometry,
-  CanvasTexture,
-  CircleGeometry,
   Color,
   DataTexture,
   DirectionalLight,
@@ -19,7 +17,6 @@ import {
   InstancedMesh,
   LineBasicMaterial,
   LineSegments,
-  type Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
@@ -27,7 +24,6 @@ import {
   PlaneGeometry,
   RGBAFormat,
   ShaderMaterial,
-  SRGBColorSpace,
   Vector3,
   type Camera,
   type PerspectiveCamera,
@@ -110,53 +106,6 @@ function lampPost(kit: Kit, x: number, z: number, s = 1, yaw = kit.rr(0, 6.28)):
   kit.pool(lx, lz, 3.8 * s, P.gaslight, 0.15);
 }
 
-/** The Crooked Hour's dial: thirteen hours, crooked hands, a pale warm face. */
-function dialTexture(): CanvasTexture | null {
-  if (typeof document === "undefined") return null;
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const g = c.getContext("2d");
-  if (!g) return null;
-  g.fillStyle = "#fff3d6";
-  g.beginPath();
-  g.arc(128, 128, 126, 0, Math.PI * 2);
-  g.fill();
-  g.strokeStyle = "#1a1530";
-  g.fillStyle = "#1a1530";
-  g.lineWidth = 7;
-  g.beginPath();
-  g.arc(128, 128, 116, 0, Math.PI * 2);
-  g.stroke();
-  for (let i = 0; i < 13; i++) {
-    const a = (i / 13) * Math.PI * 2 + 0.07 * Math.sin(i * 3.1);
-    const r0 = i % 3 === 0 ? 82 : 94;
-    g.lineWidth = i % 3 === 0 ? 11 : 6;
-    g.beginPath();
-    g.moveTo(128 + Math.sin(a) * r0, 128 - Math.cos(a) * r0);
-    g.lineTo(128 + Math.sin(a) * 108, 128 - Math.cos(a) * 108);
-    g.stroke();
-  }
-  // The hands: long and thin, one kinked, both wrong.
-  const hand = (a: number, len: number, w: number, kink: number): void => {
-    g.lineWidth = w;
-    g.beginPath();
-    g.moveTo(128, 128);
-    const mx = 128 + Math.sin(a) * len * 0.55;
-    const my = 128 - Math.cos(a) * len * 0.55;
-    g.lineTo(mx, my);
-    g.lineTo(mx + Math.sin(a + kink) * len * 0.45, my - Math.cos(a + kink) * len * 0.45);
-    g.stroke();
-  };
-  hand(-0.6, 70, 9, 0.3);
-  hand(2.3, 98, 5, -0.15);
-  g.beginPath();
-  g.arc(128, 128, 9, 0, Math.PI * 2);
-  g.fill();
-  const t = new CanvasTexture(c);
-  t.colorSpace = SRGBColorSpace;
-  return t;
-}
-
 export const nocturneLook: CityLook = {
   build(layout, opts) {
     installAtmosphere();
@@ -176,7 +125,6 @@ export const nocturneLook: CityLook = {
     const fabric = buildFabric(layout, kit);
 
     // The Crooked Hour, at the end of the vanishing street, the moon behind it.
-    const dials: { m: Matrix4; r: number }[] = [];
     crookedHour(kit, towerFoot());
 
     // Neighbourhoods: houses (whose windows the project relights), landmark, lamps.
@@ -220,11 +168,6 @@ export const nocturneLook: CityLook = {
     for (const o of kit.extras) root.add(o);
     const shafts = buildShafts(kit.shafts);
     if (shafts) root.add(shafts);
-    const dialTex = dialTexture();
-    if (dials.length) {
-      const g = mergeGeometries(dials.map(({ m, r }) => new CircleGeometry(r, 32).applyMatrix4(m)));
-      if (g) root.add(new Mesh(g, new MeshBasicMaterial({ map: dialTex, color: new Color("#ffe0a8").multiplyScalar(1.25) })));
-    }
     root.add(ground.ground, ground.water);
 
     // Windows: one instanced mesh per chunk.
