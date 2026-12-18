@@ -40,10 +40,11 @@ const households = new WeakMap<Kit, { centres: Vector3[]; score: number[] }>();
 
 /** The kinds of light behind a pane, and how often each is seen. */
 const KINDS = [
-  { p: 0.56, hex: "#ffa23c", k: [0.95, 1.7] },
+  { p: 0.58, hex: "#ffa23c", k: [0.95, 1.7] },
   { p: 0.22, hex: "#ffd696", k: [0.6, 1.05] },
   { p: 0.17, hex: "#ff5d24", k: [0.32, 0.6] },
-  { p: 0.05, hex: "#c4d6ff", k: [0.45, 0.75] },
+  // The rare cool one: pale and dim, a white-blue, never green or teal.
+  { p: 0.03, hex: "#d6defa", k: [0.4, 0.6] },
 ] as const;
 
 function lightKind(r: () => number): number {
@@ -329,9 +330,10 @@ export class HoodLights {
       if (!lit) c.copy(this.#dark);
       else {
         c.copy(w.m.warm);
-        // Where agents work, a few panes take their colours and the rest dim, so lanterns read.
-        const bot = at && bots.length > 0 && w.m.order < 0.3 ? bots[Math.floor(((w.m.order * 13.7) % 1) * bots.length)] : undefined;
-        if (bot) c.copy(this.#botColor(bot)).multiplyScalar(1.4);
+        // Where an agent works, now and then one pane takes its lantern's colour (rare: warm
+        // light carries the city); elsewhere in a busy neighbourhood the panes dim, so lanterns read.
+        const bot = at && bots.length > 0 && w.m.order < 0.06 ? bots[Math.floor(((w.m.order * 13.7) % 1) * bots.length)] : undefined;
+        if (bot) c.copy(this.#botColor(bot)).multiplyScalar(0.9);
         else if (bots.length > 0 && !at) c.multiplyScalar(0.7);
         if (flare) c.copy(w.m.warm).multiplyScalar(2.4);
       }
