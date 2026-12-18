@@ -12,8 +12,18 @@ import type { CityLayout } from "../plan/streets";
 const MOON_THETA = Math.atan2(-MOON_DIR.x, -MOON_DIR.z);
 const ATTRACT_AFTER_MS = 60_000;
 
-export type ShotName = "overview" | "river" | "neighbourhood" | "tower" | "street";
-export const SHOT_NAMES: readonly ShotName[] = ["overview", "river", "neighbourhood", "tower", "street"];
+export type ShotName = "overview" | "river" | "neighbourhood" | "tower" | "street" | "bridge" | "works" | "high" | "attract" | "corner";
+export const SHOT_NAMES: readonly ShotName[] = ["overview", "river", "neighbourhood", "tower", "street", "bridge", "works", "high", "attract", "corner"];
+
+/** The highest, steepest view the set is dressed for: the edges (mist, flats) hold up to here. */
+export const VIEW_LIMITS = {
+  /** Farthest the camera goes from its target, as a multiple of the city's half length. */
+  maxDistance: 2.4,
+  /** Steepest pitch, as OrbitControls' polar angle (radians from straight down). */
+  minPolar: 0.6,
+  /** Yaw either side of looking straight at the moon. */
+  yaw: 1.35,
+} as const;
 
 export interface Shot {
   position: Vector3;
@@ -55,6 +65,37 @@ export function shotFor(name: ShotName, layout: CityLayout, busiest: number): Sh
       const x1 = -96;
       return { position: new Vector3(x0, 2.1, riverZ(x0) - 26.5), target: new Vector3(x1, 4.2, riverZ(x1) - 30), fov: 54 };
     }
+    case "bridge": {
+      // Street level on the north embankment, by a bridge's foot, looking
+      // along it to the south bank.
+      const bx = layout.plan.bridges[Math.floor(layout.plan.bridges.length / 2)] ?? 0;
+      const z = riverZ(bx);
+      return { position: new Vector3(bx - 9, 2.3, z - 33), target: new Vector3(bx + 1, 2.5, z + 6), fov: 52 };
+    }
+    case "works": {
+      // The works landmark (the foundry's sawtooth roof) from a roof or two up.
+      const h = layout.hoods.find((x) => x.plot.landmark === "foundry") ?? layout.hoods[0];
+      const target = new Vector3(h?.landmark.x ?? 0, 6, h?.landmark.z ?? 0);
+      return { target, position: fromSpherical(target, 42, 1.1, MOON_THETA + 0.4), fov: 40 };
+    }
+    case "high": {
+      // Zoomed right out at the steepest pitch the controls allow: the view
+      // that shows the set's edges.
+      const target = new Vector3(0, 0, -10);
+      const d = layout.plan.halfLength * VIEW_LIMITS.maxDistance * 0.85;
+      return { target, position: fromSpherical(target, d, polarFor(d), MOON_THETA + 0.5), fov: 34 };
+    }
+    case "attract": {
+      // A frame of the attract orbit at the far end of its swing.
+      const target = new Vector3(0, 2, -10);
+      return { target, position: fromSpherical(target, layout.plan.halfLength * 1.7, 1.36, MOON_THETA + 0.55), fov: 34 };
+    }
+    case "corner": {
+      // Low over one end of the city, turned as far as the controls allow.
+      const L = layout.plan.halfLength;
+      const target = new Vector3(L * 0.85, 2, riverZ(L * 0.85) - 20);
+      return { target, position: fromSpherical(target, 150, polarFor(150), MOON_THETA - VIEW_LIMITS.yaw), fov: 34 };
+    }
     case "neighbourhood": {
       // Frame 03: over the roofs onto the gathered agents and their follow
       // spots, the landmark behind them and the moon beyond.
@@ -90,9 +131,9 @@ export class CameraRig {
     c.dampingFactor = 0.08;
     c.screenSpacePanning = false;
     c.minDistance = 10;
-    c.maxDistance = layout.plan.halfLength * 2.4;
-    c.minAzimuthAngle = MOON_THETA - 1.35;
-    c.maxAzimuthAngle = MOON_THETA + 1.35;
+    c.maxDistance = layout.plan.halfLength * VIEW_LIMITS.maxDistance;
+    c.minAzimuthAngle = MOON_THETA - VIEW_LIMITS.yaw;
+    c.maxAzimuthAngle = MOON_THETA + VIEW_LIMITS.yaw;
     c.zoomToCursor = true;
     const input = (): void => {
       this.#lastInput = performance.now();
@@ -104,7 +145,7 @@ export class CameraRig {
 
   set layout(l: CityLayout) {
     this.#layout = l;
-    this.controls.maxDistance = l.plan.halfLength * 2.4;
+    this.controls.maxDistance = l.plan.halfLength * VIEW_LIMITS.maxDistance;
   }
 
   /** Jumps to a shot (or the default working view). */
@@ -163,7 +204,7 @@ export class CameraRig {
     } else {
       const d = this.camera.position.distanceTo(c.target);
       const want = polarFor(d);
-      c.minPolarAngle = Math.max(0.3, want - 0.35);
+      c.minPolarAngle = Math.max(VIEW_LIMITS.minPolar, want - 0.35);
       c.maxPolarAngle = Math.min(1.47, want + 0.22);
     }
     // Keep the target over the city and the camera above the ground.

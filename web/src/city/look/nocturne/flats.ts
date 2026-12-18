@@ -1,22 +1,60 @@
 // The painted backdrops: the last two skylines of the set are not built at
-// all. Each is one plane with a skyline painted on a canvas (thin leaning
-// spires over a ragged band of rooftops), cut out with an alpha test and
-// coloured by its depth layer, like the painted cloth at the back of a stage.
+// all. Each is a band with a skyline painted on a canvas (thin leaning
+// spires over a ragged band of rooftops), coloured by its depth layer, like
+// the painted cloth at the back of a stage. The cloth hangs on a curve that
+// wraps round the back and both sides of the set, far beyond the rows, so the
+// skyline goes on at any yaw the camera allows. A flat only works seen from
+// low and square on: it fades out as the camera rises over it or turns to
+// see it edge on, and the rim's mist and the far spires take over.
 
-import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from "three";
+import { BufferGeometry, CanvasTexture, Float32BufferAttribute, Mesh, MeshBasicMaterial, RepeatWrapping, SRGBColorSpace } from "three";
 import type { Kit } from "./kit";
 import { tone } from "./style";
 
 export interface BackdropOpts {
-  /** World z of the plane. */
-  z: number;
-  width: number;
+  /** Half widths of the ellipse the cloth hangs on: across the city (x) and back from the river (z). */
+  rx: number;
+  rz: number;
   height: number;
   layer: number;
   /** Brightness within the layer. */
   k: number;
-  /** Spires painted on it. */
+  /** Spires painted on one width of cloth. */
   count: number;
+}
+
+/** How far round the cloth wraps either side of straight back (radians from -z). */
+export const BACKDROP_WRAP = 1.95;
+/** World units of cloth per painted width. */
+const CLOTH = 1100;
+
+/** The cloth's surface: an elliptical band from angle -wrap to +wrap, uv.x in painted widths. */
+export function clothGeometry(rx: number, rz: number, height: number, wrap = BACKDROP_WRAP, segments = 72): BufferGeometry {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  let run = 0;
+  let px = 0;
+  let pz = 0;
+  for (let i = 0; i <= segments; i++) {
+    const a = -wrap + (2 * wrap * i) / segments;
+    const x = rx * Math.sin(a);
+    const z = -rz * Math.cos(a);
+    if (i > 0) run += Math.hypot(x - px, z - pz);
+    px = x;
+    pz = z;
+    pos.push(x, -2, z, x, height - 2, z);
+    uv.push(run / CLOTH, 0, run / CLOTH, 1);
+    if (i > 0) {
+      const b = (i - 1) * 2;
+      index.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  return g;
 }
 
 export function backdrop(kit: Kit, o: BackdropOpts): void {
@@ -29,7 +67,8 @@ export function backdrop(kit: Kit, o: BackdropOpts): void {
   c.height = H;
   x.fillStyle = "#fff";
   for (let i = 0; i < o.count; i++) {
-    const cx = kit.rr(0, W);
+    // Kept clear of the cloth's seam, so the repeat never cuts a spire.
+    const cx = kit.rr(40, W - 40);
     const w = kit.rr(8, 27);
     const h = kit.rr(55, 165);
     const lean = kit.rr(-0.16, 0.16) * h;
@@ -58,7 +97,26 @@ export function backdrop(kit: Kit, o: BackdropOpts): void {
   }
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
-  const m = new Mesh(new PlaneGeometry(o.width, o.height).translate(0, o.height / 2 - 2, o.z), new MeshBasicMaterial({ map: t, color: tone(o.layer, o.k), alphaTest: 0.5 }));
+  t.wrapS = RepeatWrapping;
+  const mat = new MeshBasicMaterial({ map: t, color: tone(o.layer, o.k), transparent: true, depthWrite: false, alphaTest: 0.02 });
+  const fade = { value: [o.rx, o.rz] };
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uCloth = fade;
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec2 uCloth;").replace(
+      "#include <alphatest_fragment>",
+      /* glsl */ `{
+        // Square on and from low only: fade as the camera climbs over the
+        // cloth (its elevation seen from here) or turns to see it edge on.
+        vec3 V = normalize(cameraPosition - vFogW);
+        vec2 n = -normalize(vFogW.xz / (uCloth * uCloth));
+        float square = dot(normalize(V.xz + vec2(1e-5)), n);
+        diffuseColor.a *= smoothstep(0.12, 0.35, square) * (1.0 - smoothstep(0.12, 0.24, V.y));
+      }
+      #include <alphatest_fragment>`,
+    );
+  };
+  mat.customProgramCacheKey = () => "cloth";
+  const m = new Mesh(clothGeometry(o.rx, o.rz, o.height), mat);
   m.renderOrder = -5;
   m.frustumCulled = false;
   kit.extras.push(m);

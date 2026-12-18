@@ -4,9 +4,9 @@
 // away from it. Three's fog chunks are replaced once for the whole page, so
 // every built-in material gets analytic height fog without post-processing.
 
-import { BackSide, Color, Matrix3, Mesh, ShaderChunk, ShaderMaterial, SphereGeometry, Vector3 } from "three";
+import { BackSide, Color, DataTexture, LinearFilter, Matrix3, Mesh, RGBAFormat, ShaderChunk, ShaderMaterial, SphereGeometry, Vector3, Vector4, type Material, type Object3D, type Texture } from "three";
 import { RIVER } from "../../plan/layout";
-import { FOG, P } from "./style";
+import { FOG, P, RIM } from "./style";
 
 /** Where the moon is: low, behind the city (north is -z), a little east. */
 // Aimed so that from the overview (view/camera.ts) it stands directly behind
@@ -20,30 +20,14 @@ export const lin = (hex: string): string => {
 const f = (n: number): string => n.toFixed(5);
 
 export const ATMO = /* glsl */ `
-const vec3 MOON_DIR = vec3(${f(MOON_DIR.x)}, ${f(MOON_DIR.y)}, ${f(MOON_DIR.z)});
-const vec3 HAZE_COOL = ${lin(P.hazeCool)};
-const vec3 HAZE_WARM = ${lin(P.hazeWarm)};
-vec3 atmoColor(vec3 rd) {
-  vec2 h = normalize(rd.xz + vec2(1e-5));
-  vec2 mh = normalize(MOON_DIR.xz);
-  float m = max(dot(h, mh), 0.0);
-  return mix(HAZE_COOL * 0.55, HAZE_WARM * 0.62, pow(m, 5.0)) + HAZE_WARM * 0.25 * pow(m, 40.0);
-}
-float fogAmount(vec3 ro, vec3 p) {
-  vec3 d = p - ro;
-  float dist = length(d);
-  vec3 rd = d / max(dist, 1e-4);
-  dist = max(dist - ${f(FOG.start)}, 0.0);
-  float b = ${f(FOG.heightFalloff)};
-  float ry = abs(rd.y) < 1e-4 ? 1e-4 : rd.y;
-  float fh = ${f(FOG.heightDensity)} * exp(-(ro.y - (${f(RIVER.waterY)})) * b) * (1.0 - exp(-dist * ry * b)) / (ry * b);
-  return clamp(1.0 - exp(-(dist * ${f(FOG.density)} + fh)), 0.0, 0.985);
-}
-vec3 applyAtmo(vec3 col, vec3 ro, vec3 p) {
-  vec3 rd = normalize(p - ro);
-  // Looking down into the streets the haze darkens, so the ground stays night.
-  return mix(col, atmoColor(rd) * (1.0 - 0.55 * smoothstep(0.0, -0.7, rd.y)), fogAmount(ro, p));
-}
+// The rim: where the dressed set ends. atmoMask is a top-down map of how far
+// each point of the ground lies outside the set (see RimMask), atmoRim maps
+// world x, z onto it as (x0, z0, 1 / width, 1 / depth), and atmoTime rolls
+// the mist. Every material in the city gets these three uniforms (rimUniforms);
+// a zero atmoRim means no rim.
+uniform vec4 atmoRim;
+uniform float atmoTime;
+uniform sampler2D atmoMask;
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p) {
   vec2 i = floor(p), u = fract(p);
@@ -51,6 +35,64 @@ float vnoise(vec2 p) {
   return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x), u.y);
 }
 float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+const vec3 MOON_DIR = vec3(${f(MOON_DIR.x)}, ${f(MOON_DIR.y)}, ${f(MOON_DIR.z)});
+const vec3 HAZE_COOL = ${lin(P.hazeCool)};
+const vec3 HAZE_WARM = ${lin(P.hazeWarm)};
+// The mist bank at the rim, lit by the moon: paler than the haze above it,
+// brighter on the moon's side. The sky's horizon band is the same colour, so
+// the set's edge and the sky meet without a seam.
+vec3 rimColor(vec3 rd) {
+  vec2 h = normalize(rd.xz + vec2(1e-5));
+  float m = max(dot(h, normalize(MOON_DIR.xz)), 0.0);
+  return mix(${lin(RIM.color)}, HAZE_WARM * 0.5, 0.35 * m * m);
+}
+vec3 atmoColor(vec3 rd) {
+  vec2 h = normalize(rd.xz + vec2(1e-5));
+  vec2 mh = normalize(MOON_DIR.xz);
+  float m = max(dot(h, mh), 0.0);
+  return mix(HAZE_COOL * 0.55, HAZE_WARM * 0.62, pow(m, 5.0)) + HAZE_WARM * 0.25 * pow(m, 40.0);
+}
+// The bank of mist the set dissolves into at its rim: thick at the ground,
+// thin by a few storeys up (so roofs, spires and chimneys poke through),
+// rolling slowly, and nothing inside the dressed set.
+float rimMist(vec3 p) {
+  if (atmoRim.z <= 0.0) return 0.0;
+  vec2 q = p.xz * 0.012 + vec2(atmoTime * 0.015, atmoTime * 0.006);
+  float n = vnoise(q) * 0.65 + vnoise(q * 2.7 + 5.0) * 0.35;
+  vec2 uv = clamp((p.xz - atmoRim.xy) * atmoRim.zw, 0.0, 1.0);
+  float out_ = texture2D(atmoMask, uv).r * ${f(RIM.range)} + (n - 0.5) * 50.0;
+  float reach = smoothstep(0.0, ${f(RIM.depth)}, out_);
+  float top = ${f(RIM.height)} * (0.7 + 0.6 * n);
+  return reach * (1.0 - smoothstep(top * 0.35, top, p.y - ${f(RIVER.waterY)}));
+}
+float fogBase(vec3 ro, vec3 p) {
+  vec3 d = p - ro;
+  float dist = length(d);
+  vec3 rd = d / max(dist, 1e-4);
+  // The haze lies over the city, not above it: from high up only the part
+  // of the ray below its top counts, so the city still reads when the camera
+  // rises (eye-level and overview shots are unchanged).
+  float lo = min(ro.y, p.y), hi = max(ro.y, p.y);
+  float below = hi - lo < 1e-3 ? step(lo, ${f(FOG.top)}) : clamp((${f(FOG.top)} - lo) / (hi - lo), 0.0, 1.0);
+  dist = max(dist - ${f(FOG.start)}, 0.0) * below;
+  float b = ${f(FOG.heightFalloff)};
+  float ry = abs(rd.y) < 1e-4 ? 1e-4 : rd.y;
+  float fh = ${f(FOG.heightDensity)} * exp(-(ro.y - (${f(RIVER.waterY)})) * b) * (1.0 - exp(-dist * ry * b)) / (ry * b);
+  return clamp(1.0 - exp(-(dist * ${f(FOG.density)} + fh)), 0.0, 0.985);
+}
+float fogAmount(vec3 ro, vec3 p) {
+  return 1.0 - (1.0 - fogBase(ro, p)) * (1.0 - rimMist(p));
+}
+vec3 applyAtmo(vec3 col, vec3 ro, vec3 p) {
+  vec3 rd = normalize(p - ro);
+  // Looking down into the streets the haze darkens, so the ground stays night.
+  col = mix(col, atmoColor(rd) * (1.0 - 0.55 * smoothstep(0.0, -0.7, rd.y)), fogBase(ro, p));
+  // The rim's mist is the sky's own colour at the horizon, a little moonlit,
+  // so the set never ends in black.
+  float k = rimMist(p);
+  float roll = 0.86 + 0.28 * vnoise(p.xz * 0.03 + atmoTime * 0.02);
+  return mix(col, rimColor(rd) * roll, k);
+}
 `;
 
 /** A GLSL mat3 literal for the inverse of a matrix given by its columns, as three's shaders write them. */
@@ -109,6 +151,104 @@ vec3 toDisplay(vec3 c) {
 }
 #endif
 `;
+
+const RIM_RES = [256, 128] as const;
+const emptyMask = new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat);
+emptyMask.needsUpdate = true;
+
+/** The rim's uniforms, shared by every material in the city (see patchRim). */
+export const RIM_UNIFORMS = {
+  atmoRim: { value: new Vector4(0, 0, 0, 0) },
+  atmoTime: { value: 0 },
+  atmoMask: { value: emptyMask as Texture },
+};
+
+/** A shape of the dressed set, in world x, z: an axis-aligned box or a disc. */
+export type RimShape = { box: [number, number, number, number] } | { disc: [number, number, number] };
+
+/**
+ * Builds the top-down map of the dressed set: for each texel, how far (in
+ * world units, up to RIM.range) the ground there lies outside every shape.
+ * The mist (rimMist) closes in with that distance, so the set dissolves into
+ * it along its own outline, round the neighbourhoods that stand proud of the
+ * rows, rather than at a box.
+ */
+export function setRimShapes(shapes: readonly RimShape[]): void {
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let z0 = Infinity;
+  let z1 = -Infinity;
+  for (const s of shapes) {
+    const [a, b, c, d] = "box" in s ? s.box : [s.disc[0] - s.disc[2], s.disc[1] - s.disc[2], s.disc[0] + s.disc[2], s.disc[1] + s.disc[2]];
+    x0 = Math.min(x0, a);
+    z0 = Math.min(z0, b);
+    x1 = Math.max(x1, c);
+    z1 = Math.max(z1, d);
+  }
+  if (!Number.isFinite(x0)) return;
+  const pad = RIM.range + 20;
+  x0 -= pad;
+  z0 -= pad;
+  x1 += pad;
+  z1 += pad;
+  const [W, H] = RIM_RES;
+  const data = new Uint8Array(W * H * 4);
+  for (let j = 0; j < H; j++) {
+    const z = z0 + ((j + 0.5) / H) * (z1 - z0);
+    for (let i = 0; i < W; i++) {
+      const x = x0 + ((i + 0.5) / W) * (x1 - x0);
+      let d: number = RIM.range;
+      for (const s of shapes) {
+        if ("box" in s) {
+          const [a, b, c, e] = s.box;
+          d = Math.min(d, Math.hypot(Math.max(a - x, 0, x - c), Math.max(b - z, 0, z - e)));
+        } else d = Math.min(d, Math.max(0, Math.hypot(x - s.disc[0], z - s.disc[1]) - s.disc[2]));
+      }
+      const v = Math.round((d / RIM.range) * 255);
+      const k = (j * W + i) * 4;
+      data[k] = data[k + 1] = data[k + 2] = v;
+      data[k + 3] = 255;
+    }
+  }
+  const t = new DataTexture(data, W, H, RGBAFormat);
+  t.magFilter = LinearFilter;
+  t.minFilter = LinearFilter;
+  t.needsUpdate = true;
+  RIM_UNIFORMS.atmoMask.value.dispose();
+  RIM_UNIFORMS.atmoMask.value = t;
+  RIM_UNIFORMS.atmoRim.value.set(x0, z0, 1 / (x1 - x0), 1 / (z1 - z0));
+}
+
+const patched = new WeakSet<Material>();
+
+/**
+ * Gives every material under `root` the rim's uniforms, which the
+ * atmosphere's chunks read. The look's own shaders take them into their
+ * uniforms; built-in materials through onBeforeCompile, keeping any hook
+ * they already have (and its program key). Cheap to repeat: each material
+ * is patched once.
+ */
+export function patchRim(root: Object3D): void {
+  root.traverse((o) => {
+    const m = (o as Mesh).material;
+    for (const x of Array.isArray(m) ? m : m ? [m] : []) {
+      if (patched.has(x)) continue;
+      patched.add(x);
+      if (x instanceof ShaderMaterial) {
+        Object.assign(x.uniforms, RIM_UNIFORMS);
+      } else {
+        const prev = x.onBeforeCompile;
+        const key = x.customProgramCacheKey();
+        x.onBeforeCompile = (s, r) => {
+          prev.call(x, s, r);
+          Object.assign(s.uniforms, RIM_UNIFORMS);
+        };
+        x.customProgramCacheKey = () => key;
+      }
+      x.needsUpdate = true;
+    }
+  });
+}
 
 let installed = false;
 
@@ -169,6 +309,8 @@ export function buildSky(): Mesh {
         vec3 d = normalize(vDir);
         float h = d.y;
         vec3 haze = atmoColor(d);
+        // The mist bank's top along the horizon (see rimColor).
+        haze = mix(haze, rimColor(d), 1.0 - smoothstep(-0.02, 0.06, h));
         vec3 col = mix(haze, ${lin(P.skyMid)}, smoothstep(0.0, 0.3, h));
         col = mix(col, ${lin(P.skyTop)}, smoothstep(0.18, 0.75, h));
         float md = max(dot(d, MOON_DIR), 0.0);
