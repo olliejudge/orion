@@ -29,6 +29,7 @@ import {
   type WebGLRenderer,
 } from "three";
 import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { riverZ } from "../../plan/layout";
 import type { Rng } from "../../rand";
 import { K, P, SHAPE } from "./style";
 
@@ -349,6 +350,8 @@ export class Kit {
   hood = -1;
   /** When set, house() places relative to this frame (a landmark's foot). */
   origin: Matrix4 | null = null;
+  /** Every house's ground footprint as a circle, in world x, z (house() records it; none under an origin). */
+  readonly lots: { x: number; z: number; r: number }[] = [];
   /** Detail level: 0 = far silhouettes only, 1 = fabric, 2 = close-up. */
   detail = 1;
   /** How much smoothness the tier can pay for: 0 = low (lean), 1 = mid, 2 = high. */
@@ -394,8 +397,9 @@ export class Kit {
     return list[Math.floor(this.r() * list.length)] as T;
   }
 
+  /** The merge chunk for a point: 90 wide, and the two banks apart, so a view across the river culls the bank behind it. */
   static chunkOf(x: number, z: number): string {
-    return `${Math.floor(x / CHUNK)}:${z < -150 ? "f" : z > 150 ? "s" : "n"}`;
+    return `${Math.floor(x / CHUNK)}:${z < -150 ? "f" : z > 150 ? "s" : z < riverZ(x) ? "n" : "b"}`;
   }
 
   /**
