@@ -161,7 +161,7 @@ export const nocturneLook: CityLook = {
   build(layout, opts) {
     installAtmosphere();
     const root = new Object3D();
-    const kit = new Kit(rng(20261218));
+    const kit = new Kit(rng(20261218), opts.tier);
     const dummy = new DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, RGBAFormat);
     dummy.needsUpdate = true;
     const reflections = opts.tier === "high" ? 2 : opts.tier === "mid" ? 1 : 0;
@@ -177,7 +177,7 @@ export const nocturneLook: CityLook = {
 
     // The Crooked Hour, at the end of the vanishing street, the moon behind it.
     const dials: { m: Matrix4; r: number }[] = [];
-    crookedHour(kit, towerFoot(), (m, r) => dials.push({ m, r }));
+    crookedHour(kit, towerFoot());
 
     // Neighbourhoods: houses (whose windows the project relights), landmark, lamps.
     kit.detail = 2;
@@ -200,7 +200,7 @@ export const nocturneLook: CityLook = {
     for (const l of lampFeet) lampPost(kit, l.x, l.z, l.s ?? 1, l.yaw);
 
     // Solids, chunked for culling.
-    const solidMat = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const solidMat = Kit.shade(new MeshLambertMaterial({ vertexColors: true, flatShading: true }));
     // Settled snow (look/snow, patchLook) patches this material and the ground's
     // the first time snow is switched on, so a snowless city compiles nothing extra.
     for (const [key, g] of kit.merged()) {
