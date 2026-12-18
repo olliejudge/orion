@@ -225,6 +225,14 @@ export function buildFabric(layout: CityLayout, kit: Kit): Fabric {
   }
   trees.push({ x: MAIN.x - 12, z: riverZ(MAIN.x) - 33, s: 1.5 }, { x: MAIN.x + 12.5, z: riverZ(MAIN.x) - 35, s: 1.35 });
   for (const t of trees) tree(kit, t.x, t.z, t.s);
+  lineLinks(layout, kit, lamps, (x, z, r) => {
+    for (const h of hoods) if (Math.hypot(x - h.plot.x, z - h.plot.z) < h.plot.radius + r + 0.5) return false;
+    for (const bx of layout.plan.bridges) if (Math.abs(x - bx) < 6 + r) return false;
+    // Behind the embankment roads, as the rows are, and clear of the vanishing street and its square.
+    if (Math.abs(z - riverZ(x)) < EDGE + 0.3 + r) return false;
+    if (MAIN.covers(x, back(x, z)) || MAIN.square(x, back(x, z))) return false;
+    return Math.abs(x) < reach;
+  });
   void S;
   return { lamps, trees };
 }
@@ -285,4 +293,66 @@ export function tree(kit: Kit, x: number, z: number, sc: number): void {
     }
   };
   grow(new Vector3(x, 0, z), new Vector3(kit.rr(-0.2, 0.2), 1, kit.rr(-0.1, 0.1)).normalize(), 5.6 * sc * K, 0.4 * sc * K, 0);
+}
+
+/** Half the width of a link's paving (ground.ts draws it 1.9 wide). */
+const LINK_HALF = 0.95;
+
+/**
+ * Links between neighbourhoods (and down to the embankment) are real streets:
+ * wherever one crosses open ground, low terraces line it on both sides,
+ * fronts to the lane, with a lamp now and then. Lots already built (kit.lots,
+ * the rows and the neighbourhoods) and other links are kept clear; the two
+ * ends stay open where the lane meets a neighbourhood or the road.
+ */
+function lineLinks(layout: CityLayout, kit: Kit, lamps: Fabric["lamps"], free: (x: number, z: number, r: number) => boolean): void {
+  const seen = new Set<string>();
+  const links = layout.links.filter(([a, b]) => {
+    const k = [a, b].map((p) => `${p.x.toFixed(1)},${p.z.toFixed(1)}`).sort().join("|");
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  const lotFree = (x: number, z: number, r: number): boolean => {
+    for (const l of kit.lots) if (Math.hypot(x - l.x, z - l.z) < (l.r + r) * 0.8) return false;
+    return true;
+  };
+  const offLinks = (x: number, z: number, d: number): boolean => {
+    for (const [a, b] of links) if (segDist({ x, z }, a, b) < LINK_HALF + 0.25 + d) return false;
+    return true;
+  };
+  for (const [a, b] of links) {
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len < 6) continue;
+    const ux = (b.x - a.x) / len;
+    const uz = (b.z - a.z) / len;
+    for (const side of [-1, 1]) {
+      const nx = -uz * side;
+      const nz = ux * side;
+      // Fronts to the lane: a house's front is its local +z.
+      const yaw = Math.atan2(-nx, -nz);
+      let s = 2;
+      let lit = 0;
+      while (s < len - 2) {
+        const w = kit.rr(3, 4.2);
+        const d = kit.rr(2.6, 3.4);
+        const cs = s + w / 2;
+        if (cs + w / 2 > len - 2) break;
+        const off = LINK_HALF + 0.4 + d / 2;
+        const x = a.x + ux * cs + nx * off;
+        const z = a.z + uz * cs + nz * off;
+        const r = 0.5 * Math.hypot(w, d);
+        if (free(x, z, d / 2) && offLinks(x, z, d / 2 - 0.05) && lotFree(x, z, r)) {
+          house(kit, x, z, yaw, w, d, Math.round(kit.rr(2, 2.8)), { kind: "terrace", layer: z > riverZ(x) ? 0 : 1, noBack: true, endL: true, endR: true });
+          if (cs - lit > 9) {
+            const lx = a.x + ux * cs + nx * (LINK_HALF + 0.2);
+            const lz = a.z + uz * cs + nz * (LINK_HALF + 0.2);
+            lamps.push({ x: lx, z: lz });
+            lit = cs;
+          }
+        }
+        s += w + (kit.r() < 0.2 ? kit.rr(1, 2) : 0.05);
+      }
+    }
+  }
 }
