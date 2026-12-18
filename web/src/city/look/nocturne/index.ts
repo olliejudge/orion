@@ -39,16 +39,17 @@ import { buildSky, driftSky, installAtmosphere, MOON_DIR, patchRim, RIM_UNIFORMS
 import { buildFabric, towerFoot } from "./fabric";
 import { buildFigures } from "../figures";
 import { Sparks } from "./fx";
-import { buildGround } from "./ground";
+import { buildGround, setSkyline } from "./ground";
 import { doorway, house } from "./houses";
 import { BOX, K, Kit, mul, RY, S, seg, T, type Instance } from "./kit";
 import { buildLandmark, crookedHour, type LandmarkInfo } from "./landmarks";
 import { Mirror } from "./mirror";
 import { NightFx } from "./nightfx";
+import { markSolids, Skyline } from "./skyline";
 import { buildCards, buildShafts, buildSmoke, buildStreaks, Glows, Pools } from "./sprites";
 import { botColor, P, setBots, SHAPE } from "./style";
 import { dressWindows, HoodLights, lookAttribute, windowMaterial } from "./windows";
-import { windAt } from "./wind";
+import { cloudOver, windAt } from "./wind";
 
 export { MOON_DIR, installAtmosphere };
 
@@ -209,6 +210,12 @@ export const nocturneLook: CityLook = {
     fill.position.set(60, 80, 130);
     root.add(moon, moon.target, fill, new HemisphereLight("#35539a", "#060a18", 2.2), new AmbientLight("#000000", 0));
 
+    // The skyline the river's moon path is cut by: the solids, drawn from above before the first frame.
+    markSolids(root);
+    const skyline = new Skyline(layout.plan.halfLength);
+    setSkyline(ground.waterMaterial, skyline);
+    ground.waterMaterial.addEventListener("dispose", () => skyline.dispose());
+
     const figures = buildFigures(opts.capacity, { detail: opts.tier === "low" ? "low" : "full", trails: opts.rich });
     root.add(figures.root);
     const sparks = new Sparks(400);
@@ -303,6 +310,7 @@ export const nocturneLook: CityLook = {
       beforeRender(renderer, sc, camera) {
         // Materials added since (snow, new figures) get the rim's uniforms too.
         patchRim(sc);
+        skyline.draw(renderer, sc);
         river?.update(renderer, sc, camera);
         street?.update(renderer, sc, camera);
       },
@@ -317,6 +325,9 @@ export const nocturneLook: CityLook = {
         driftSky(sky, t, dt, motion);
         const wu = ground.waterMaterial.uniforms.time;
         if (wu) wu.value = t;
+        const wc = ground.waterMaterial.uniforms.uCloud;
+        // A still night (no motion) draws no cloud over the moon: none over its path either.
+        if (wc) wc.value = motion ? cloudOver(t) : 0;
         if (streaks) {
           const u = (streaks.material as ShaderMaterial).uniforms.time;
           if (u) u.value = t;
