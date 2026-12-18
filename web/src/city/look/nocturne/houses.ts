@@ -4,8 +4,8 @@
 // halfway, and windows that never hang straight. It has no colour of its
 // own: walls, roof and trim are tones of its depth layer.
 
-import { CylinderGeometry, Vector3 } from "three";
-import { FH, frustum, gable, K, Kit, LID, mul, POT, RY, RZ, S, shearXY, STACK, T } from "./kit";
+import { Vector3 } from "three";
+import { FH, frustum, gable, hatGeo, K, Kit, LID, mul, POT, RY, RZ, S, shearXY, SMOOTH, STACK, T } from "./kit";
 import { SHAPE, tone } from "./style";
 
 export interface HouseOpts {
@@ -54,15 +54,14 @@ export function house(kit: Kit, x: number, z: number, yaw: number, w: number, d:
   const rh = kit.rr(SHAPE.roof[0], SHAPE.roof[1]);
   let tip: number;
   if (kind < SHAPE.gable) {
-    kit.add(gable(wt, dt, rh), mul(hm, T(0, h, 0)), roofC, 0);
+    // The slopes sag to the eaves where the tier can pay for the extra faces.
+    kit.add(gable(wt, dt, rh, undefined, opt.far || kit.tier === 0 ? 0 : 0.1), mul(hm, T(0, h, 0)), roofC, 0, SMOOTH);
     tip = h + rh;
   } else if (kind < SHAPE.gable + SHAPE.witch) {
     // The witch hat: four-sided and steep, its point bent a little off true.
     // No curl: that ornament is kept for the Crooked Hour (art direction, "Restraint").
     const hh = rh * 1.35;
-    const hat = mul(hm, T(0, h, 0));
-    kit.add(frustum(wt + 0.3, dt + 0.3, hh * 0.8, 0.3, true), hat, roofC, 0);
-    kit.add(new CylinderGeometry(0.02, 0.3 * Math.SQRT1_2, hh * 0.45, 4, 1, true).rotateY(Math.PI / 4).translate(0, hh * 0.225, 0).scale(wt + 0.3, 1, dt + 0.3), mul(hat, T(0, hh * 0.8 - 0.02, 0), RZ(kit.rr(-0.35, 0.35))), roofC, 0);
+    kit.add(hatGeo(wt + 0.3, dt + 0.3, hh * 1.25, kit.rr(-0.35, 0.35), opt.far ? 2 : kit.byTier(2, 3, 4)), mul(hm, T(0, h, 0)), roofC, 0, SMOOTH);
     tip = h + hh * 1.25;
   } else {
     kit.add(frustum(wt + 0.25, dt + 0.25, 1.7, 0.62, true), mul(hm, T(0, h, 0)), roofC, 0);
