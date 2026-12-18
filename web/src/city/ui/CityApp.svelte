@@ -1,17 +1,21 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { openCityFeed } from "../feed/adapter";
+  import { openCityFeed, session } from "../feed/adapter";
+  import type { Session } from "../feed/wire";
   import type { CitySnapshot } from "../feed/types";
   import type { ShotName } from "../view/camera";
   import { CityView, type Pick } from "../view/CityView";
   import { pickTier, type Tier } from "../view/tier";
   import LabelCard from "./LabelCard.svelte";
+  import Login from "./Login.svelte";
 
   let el: HTMLDivElement;
   let pick = $state.raw<Pick | null>(null);
   let snap = $state.raw<CitySnapshot | null>(null);
   let tier = $state<Tier | null>(null);
   let failed = $state(false);
+  let sess = $state.raw<Session | null>(null);
+  let loginOpen = $state(false);
   const search = location.search;
   const shotParam = new URLSearchParams(search).get("shot");
   const shot: ShotName | null = shotParam === "overview" || shotParam === "river" || shotParam === "neighbourhood" ? shotParam : null;
@@ -20,6 +24,7 @@
   const offline = $derived(snap ? snap.machines.filter((m) => !m.online).map((m) => m.name) : []);
 
   onMount(() => {
+    if (!shot) void session().then((s) => (sess = s));
     let view: CityView;
     try {
       const picked = pickTier(search);
@@ -92,13 +97,22 @@
     {#if snap?.demo}<span class="chip" data-testid="city-demo">demo city</span>{/if}
   </header>
   <nav class="links">
+    {#if sess?.private}
+      <Login private onDone={() => location.reload()} />
+    {:else if sess?.loginEnabled && !snap?.demo}
+      {#if loginOpen}
+        <Login private={false} onDone={() => location.reload()} onCancel={() => (loginOpen = false)} />
+      {:else}
+        <button class="linkish" data-testid="city-login-open" onclick={() => (loginOpen = true)}>log in</button>
+      {/if}
+    {/if}
     {#if tier}<span class="tier" title="Rendering quality, picked from this machine's frame times">{tier}</span>{/if}
     <a href="/stars" data-testid="stars-link">star map</a>
   </nav>
 {/if}
 
 {#if pick}
-  <LabelCard {pick} onClose={() => (pick = null)} />
+  <LabelCard {pick} privateView={sess?.private === true || snap?.demo === true} onClose={() => (pick = null)} />
 {/if}
 
 <style>
@@ -156,6 +170,15 @@
     color: rgba(230, 226, 207, 0.5);
     text-decoration: none;
   }
+  .linkish {
+    border: 0;
+    padding: 0;
+    background: none;
+    font: inherit;
+    color: rgba(230, 226, 207, 0.5);
+    cursor: pointer;
+  }
+  .linkish:hover,
   .links a:hover {
     color: #e6e2cf;
   }

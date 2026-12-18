@@ -35,7 +35,7 @@ export function openCityFeed(opts: FeedOptions = {}): CityFeed {
 }
 
 /** The feed's session, or null when Orion serves no city feed. */
-async function session(f: typeof fetch): Promise<Session | null> {
+export async function session(f: typeof fetch = fetch): Promise<Session | null> {
   try {
     const res = await f("/api/city/session", { credentials: "same-origin" });
     if (!res.ok) return null;
@@ -81,4 +81,34 @@ export function demoFeed(opts: { seed: number; still: boolean; view: "public" | 
       return () => clearInterval(timer);
     },
   };
+}
+
+export type LoginResult = "ok" | "wrong" | "busy" | "unset" | "failed";
+
+/** Logs in to the private view with the owner password (docs/city/feed.md, "Logging in"). */
+export async function login(password: string, f: typeof fetch = fetch): Promise<LoginResult> {
+  try {
+    const res = await f("/api/city/login", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+    if (res.status === 204 || res.ok) return "ok";
+    if (res.status === 401) return "wrong";
+    if (res.status === 429) return "busy";
+    if (res.status === 503) return "unset";
+    return "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+/** Ends the private session. */
+export async function logout(f: typeof fetch = fetch): Promise<void> {
+  try {
+    await f("/api/city/logout", { method: "POST", credentials: "same-origin" });
+  } catch {
+    // The page reloads the public view either way.
+  }
 }
