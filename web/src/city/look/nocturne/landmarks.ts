@@ -58,12 +58,34 @@ function flag(kit: Kit, m: Matrix4, h: number): void {
   g.dispose();
 }
 
-/** A pair of cold ghost-light spots crossing on a landmark from below. */
+/**
+ * A beam of light from a source towards a point: the shaft's bright end
+ * (radius r) sits at the source and it fades out along the way, reaching
+ * `to` about `reach` of the way through its fade (past 1 it runs on and
+ * fades out beyond it, under the ground or into the sky).
+ */
+function beam(kit: Kit, from: Vector3, to: Vector3, r: number, hex: string, k: number, reach = 0.7): void {
+  const d = new Vector3().subVectors(to, from);
+  const len = d.length();
+  d.divideScalar(len);
+  // The shaft stands on +y and is turned by Euler(tiltX, 0, tiltZ): that takes +y to (−sin z, cos z·cos x, cos z·sin x).
+  const tiltZ = -Math.asin(Math.max(-1, Math.min(1, d.x)));
+  const tiltX = Math.atan2(d.z, d.y);
+  kit.shaft(from.x, from.y, from.z, len / reach, r, hex, k, tiltX, tiltZ);
+}
+
+/**
+ * A pair of cold ghost-light uplights in front of a landmark, crossing on
+ * its face: each a small lamp on the ground (a glow, so the source shows)
+ * aimed across at the far side of the landmark, in the landmark's own frame.
+ */
 function coldSpots(kit: Kit, m: Matrix4, h: number, spread: number): void {
-  const a = at(m, -spread, 0, spread * 0.6, true);
-  const b = at(m, spread, 0, spread * 0.6, true);
-  kit.shaft(a.x, 0, a.z, h, h * 0.075, P.ghost, 0.13, 0, -0.2);
-  kit.shaft(b.x, 0, b.z, h, h * 0.075, P.ghost, 0.11, 0, 0.24);
+  for (const [side, k] of [[-1, 0.13], [1, 0.11]] as const) {
+    const lamp = at(m, side * spread, 0.25, spread * 0.6 + 1.5, true);
+    const aim = at(m, -side * spread * 0.35, h * 0.75, 0, true);
+    beam(kit, lamp, aim, h * 0.06, P.ghost, k, 0.8);
+    kit.glow(lamp.x, lamp.y + 0.2, lamp.z, P.ghost, 1.6, 0.9);
+  }
 }
 
 // Every landmark is drawn silhouette-first: it must read as a flat shape 64
@@ -601,6 +623,9 @@ function shaftProfile(r0: number, r1: number, h: number, bands: readonly number[
  * tall swept hat that curls over with a ghost-light lantern hanging from the
  * tip. It is the one place the curl is used.
  */
+/** The warm cream of a lit dial, for the light it throws. */
+const DIAL_LIGHT = "#ffe0a8";
+
 export function crookedHour(kit: Kit, foot: Vector3): LandmarkInfo {
   const K = 0.5;
   const t = (k: number): Color => tone(3, k);
@@ -669,8 +694,16 @@ export function crookedHour(kit: Kit, foot: Vector3): LandmarkInfo {
   const face = new Vector3(0, 12.5, 11).applyMatrix4(t3);
   kit.glow(face.x, face.y, face.z, "#ffd98a", 18, 0.42);
   kit.glow(foot.x, 1.5, foot.z + 6, P.ghost, 20, 0.5);
-  kit.shaft(foot.x - 13, 0, foot.z + 8, 60, 4.5, P.ghost, 0.15, 0, -0.2);
-  kit.shaft(foot.x + 15, 0, foot.z + 8, 60, 4.5, P.ghost, 0.12, 0, 0.24);
+  // The lit front dial throws its light out and down the vanishing street:
+  // two soft beams in the dial's warm cream, from the dial's face to the
+  // square in front and the street beyond, with a faint pool where each lands.
+  const dialM = mul(t3, T(0, dialY, faceZ), RX(lean));
+  const dial = at(dialM, 0, 0, 1.2, true);
+  for (const [dx, dz, k] of [[-6, 34, 0.17], [7, 52, 0.14]] as const) {
+    const land = new Vector3(foot.x + dx, 0, foot.z + dz);
+    beam(kit, dial, land, 3.8, DIAL_LIGHT, k, 0.62);
+    kit.pool(land.x, land.z, 7, DIAL_LIGHT, 0.12);
+  }
   return { top: tip.clone(), beacon: face };
 }
 

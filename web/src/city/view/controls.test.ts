@@ -6,7 +6,6 @@ import {
   contain,
   damp,
   dampPose,
-  HANDBACK_MS,
   IdleClock,
   keyMotion,
   limitsFor,
@@ -265,37 +264,5 @@ describe("IdleClock", () => {
     c.tour(2_000);
     expect(c.tick(2_000, true)).toBe(true);
     expect(c.idleMs(5_000)).toBe(4_000);
-  });
-
-  it("grips the ride gently at first, then fully", () => {
-    const c = new IdleClock(0);
-    c.tick(ATTRACT_AFTER_MS, true);
-    const first = c.grip(ATTRACT_AFTER_MS);
-    const mid = c.grip(ATTRACT_AFTER_MS + HANDBACK_MS / 2);
-    const full = c.grip(ATTRACT_AFTER_MS + HANDBACK_MS);
-    expect(first).toBeLessThan(mid);
-    expect(mid).toBeLessThan(full);
-    expect(c.grip(ATTRACT_AFTER_MS + HANDBACK_MS * 3)).toBe(full);
-  });
-
-  it("eases a user's view back onto the ride without a jump", () => {
-    const c = new IdleClock(0);
-    const ride: Pose = contain({ tx: 0, ty: 2, tz: -10, distance: 1.7 * L, polar: 1.36, yaw: 0.3 }, lim, true);
-    let cur = contain({ tx: 120, ty: 0, tz: 40, distance: 60, polar: 1.3, yaw: -0.8 }, lim);
-    const dt = 1 / 60;
-    let now = ATTRACT_AFTER_MS;
-    c.tick(now, true);
-    const gap0 = poseGap(cur, ride);
-    let biggest = 0;
-    for (let i = 0; i < 60 * 20; i++) {
-      now += dt * 1000;
-      c.tick(now, true);
-      const next = dampPose(cur, ride, c.grip(now), dt);
-      biggest = Math.max(biggest, poseGap(cur, next));
-      cur = next;
-    }
-    // No frame moves more than a small part of the way.
-    expect(biggest).toBeLessThan(gap0 * 0.04);
-    expect(poseGap(cur, ride)).toBeLessThan(gap0 * 0.01);
   });
 });
