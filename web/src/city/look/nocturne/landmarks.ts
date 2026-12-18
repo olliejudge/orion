@@ -3,7 +3,7 @@
 // details exaggerated). Built from the kit's primitives into the merged
 // city; their lights are painted glows. Local +z faces the river.
 
-import { CircleGeometry, Color, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Matrix4, Shape, ShapeGeometry, SphereGeometry, TorusGeometry, Vector3 } from "three";
+import { CircleGeometry, Color, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Matrix4, Shape, ShapeGeometry, TorusGeometry, Vector3 } from "three";
 import type { Archetype } from "../../plan/landmarks";
 import { RIVER } from "../../plan/layout";
 import { house } from "./houses";
@@ -27,6 +27,8 @@ const c = (k: number): Color => tone(LL, k);
 type Builder = (kit: Kit, m: Matrix4) => { top: number; beacon: Vector3 };
 
 const cyl = (rt: number, rb: number, h: number, seg = 8): CylinderGeometry => new CylinderGeometry(rt, rb, h, seg).translate(0, h / 2, 0) as CylinderGeometry;
+/** A flat round plate facing +z, centred on its anchor (so a lit face just in front of it shows). */
+const disc = (r: number, h: number, seg = 16): CylinderGeometry => new CylinderGeometry(r, r, h, seg).rotateX(Math.PI / 2) as CylinderGeometry;
 const cone = (r: number, h: number, seg = 4): ConeGeometry => new ConeGeometry(r, h, seg).translate(0, h / 2, 0) as ConeGeometry;
 /** An eight-sided section, radius r0 at the foot and r1 at the top. */
 const oct = (r0: number, r1: number, h: number): CylinderGeometry => new CylinderGeometry(r1, r0, h, 8).rotateY(Math.PI / 8).translate(0, h / 2, 0) as CylinderGeometry;
@@ -71,30 +73,40 @@ function coldSpots(kit: Kit, m: Matrix4, h: number, spread: number): void {
 // its own (the neighbourhood's status light). No domes, nothing nameable,
 // and no curls: that ornament belongs to the Crooked Hour.
 const BUILDERS: Record<Archetype, Builder> = {
-  // The regulator: a thin six-sided stem in two crooked pieces carrying one
-  // enormous dial on top like a signboard, tipped toward the street.
+  // The regulator: a crooked iron trestle twice as tall as it needs to be,
+  // with a pendulum longer than the trestle swinging in it, and on top a
+  // narrow head carrying a thirteen-sided dial, lit, under a steep hat.
   clockTower(kit, m) {
-    kit.add(oct(3.2, 2.6, 2), m, c(1.3), 0);
-    const s1 = mul(m, T(0, 2, 0), shearXY(0.06, 0));
-    kit.add(oct(1.5, 1.2, 14), s1, c(1));
-    for (let i = 0; i < 4; i++) kit.win(s1, i * 1.9, 1.35 - i * 0.07, 0, 2.5 + i * 3, 0.4, 1.2, kit.r() < 0.7);
-    const s2 = mul(s1, T(0, 14, 0), shearXY(-0.14, 0));
-    kit.add(oct(1.2, 0.9, 9), s2, c(1.05), 0);
-    kit.add(oct(1.1, 2.4, 1.6), mul(s2, T(0, 9, 0)), c(1.6), 0);
-    // The dial: far too big, mounted flat-faced and tipped forward.
-    const dm = mul(s2, T(0, 15.4, 0), RX(-0.18));
-    kit.add(cyl(5.4, 5.4, 0.9, 24).rotateX(Math.PI / 2), dm, c(1.25), 0);
-    kit.add(new TorusGeometry(5.4, 0.25, 4, 24), mul(dm, T(0, 0, 0.45)), c(1.9), 0);
-    for (const z of [0.47, -0.47]) {
-      const fm = mul(dm, T(0, 0, z), RY(z > 0 ? 0 : Math.PI));
-      kit.addLit(new CircleGeometry(4.8, 26), mul(fm, T(0, 0, 0.02)), new Color(1.5, 1.34, 1.0));
-      kit.box(mul(fm, T(1.3, 1.0, 0.08), RZ(-0.9)), 0.4, 3.2, 0.04, P.iron, 0);
-      kit.box(mul(fm, T(-0.5, 1.7, 0.1), RZ(0.3)), 0.3, 3.8, 0.04, P.iron, 0);
+    kit.box(mul(m, T(0, 0.6, 0)), 7.5, 1.2, 5.5, c(1.6), 0);
+    // Four legs that lean in and kink once, a little differently each.
+    const H = 22;
+    const legs: [number, number][] = [[-3, -2], [3, -2], [-3, 2], [3, 2]];
+    for (const [lx, lz] of legs) {
+      const mid = new Vector3(lx * 0.62 + lx * 0.04, H * 0.5, lz * 0.6);
+      kit.add(seg(new Vector3(lx, 1.2, lz), mid, 0.32, 0.26, 4), m, P.iron, 0);
+      kit.add(seg(mid, new Vector3(lx * 0.38 + 0.5, H, lz * 0.4), 0.26, 0.2, 4), m, P.iron, 0);
     }
-    hat(kit, mul(dm, T(0, 5.2, 0)), 3.2, 3.2, 6, 0.3);
-    kit.glow(...at(dm, 0, 0, 1.2), P.win[3], 12, 0.4, 0.1);
+    for (let y = 4; y < H - 1; y += 4.5) {
+      const k = 1 - (0.6 * y) / H;
+      kit.twigs.push(...lineTo(m, [-3 * k, y, 2 * k], [3 * k, y + 4.5, 2 * k]), ...lineTo(m, [3 * k, y, -2 * k], [-3 * k, y + 4.5, -2 * k]));
+    }
+    // The pendulum: a rod hung from the head, a flat bob far too big, swung to one side.
+    const pm = mul(m, T(0.5, H, 0), RZ(0.13));
+    kit.add(cyl(0.12, 0.12, 17, 4), mul(pm, T(0, -17, 0)), P.iron, 0);
+    kit.add(disc(2.1, 0.4, 13), mul(pm, T(0, -17.5, 0)), c(1.9), 0);
+    kit.addLit(new CircleGeometry(1.6, 13), mul(pm, T(0, -17.5, 0.22)), warm(1.2));
+    // The head: narrow, top-heavy, tipped the other way.
+    const hm = mul(m, T(0.5, H, 0), RZ(-0.07));
+    kit.add(frustum(4.2, 3.6, 7.5, 1.35), hm, c(1.05));
+    kit.box(mul(hm, T(0, 7.6, 0)), 6.2, 0.35, 5.2, c(1.9), 0);
+    kit.add(disc(4.3, 0.5, 13), mul(hm, T(0, 4.6, 2.2)), c(1.9), 0);
+    kit.addLit(new CircleGeometry(3.9, 13), mul(hm, T(0, 4.6, 2.48)), new Color(1.5, 1.34, 1.0));
+    kit.box(mul(hm, T(0.9, 5.4, 2.56), RZ(-0.9)), 0.35, 2.6, 0.04, P.iron, 0);
+    kit.box(mul(hm, T(-0.4, 5.9, 2.58), RZ(0.3)), 0.25, 3.2, 0.04, P.iron, 0);
+    hat(kit, mul(hm, T(0, 7.8, 0)), 5, 4.2, 10, 0.32);
+    kit.glow(...at(hm, 0, 4.6, 3.4), P.win[3], 10, 0.45, 0.1);
     coldSpots(kit, m, 40, 6);
-    return { top: 33, beacon: new Vector3(0, 31, 1) };
+    return { top: H + 17, beacon: new Vector3(0.5, H + 4.6, 3) };
   },
   tallShip(kit, m) {
     const sm = mul(m, T(0, RIVER.waterY, 0), RY(Math.PI / 2));
@@ -272,7 +284,7 @@ const BUILDERS: Record<Archetype, Builder> = {
     kit.add(gg, mul(m, T(0, 13, 3.3), RZ(0.05)), c(1.25), 0);
     gg.dispose();
     kit.add(gable(7, 8, 7, 0.1), mul(m, T(0, 13, -0.4), RY(Math.PI / 2)), c(1.5), 0);
-    kit.add(cyl(1.5, 1.5, 0.2, 16).rotateX(Math.PI / 2), mul(m, T(0.2, 16, 3.95)), c(1.9), 0);
+    kit.add(disc(1.5, 0.2, 16), mul(m, T(0.2, 16, 3.95)), c(1.9), 0);
     kit.addLit(new CircleGeometry(1.3, 16), mul(m, T(0.2, 16, 4.06)), warm(2));
     for (let f = 0; f < 4; f++) windows(kit, m, 3.75 + f * 0.1, 7, 4, 1.8 + f * 2.9, 0.8, 1.7, 0.7);
     kit.addLit(BOX, mul(m, T(0, 0.9, 3.55), S(5, 1.6, 0.1)), warm(2.4));
@@ -322,10 +334,9 @@ const BUILDERS: Record<Archetype, Builder> = {
     const sr = mul(m, T(0, 7, 0), RZ(0.05));
     kit.add(frustum(12, 9, 7, 1.08), sr, c(1.05));
     kit.box(mul(sr, T(0, 7.2, 0)), 13.4, 0.5, 10.2, c(1.9), 0);
-    for (let i = 0; i < 6; i++) kit.win(sr, 0, 4.6, -5 + i * 2, 3.6, 0.5, 2.4, kit.r() < 0.75);
-    for (let i = 0; i < 6; i++) kit.win(sr, Math.PI, 4.6, -5 + i * 2, 3.6, 0.5, 2.4, kit.r() < 0.5);
+    for (let i = 0; i < 6; i++) kit.win(sr, 0, 4.72, -5 + i * 2, 3.6, 0.5, 2.4, kit.r() < 0.75);
+    for (let i = 0; i < 6; i++) kit.win(sr, Math.PI, 4.72, -5 + i * 2, 3.6, 0.5, 2.4, kit.r() < 0.5);
     hat(kit, mul(sr, T(0, 7.4, 0)), 12, 9, 11, 0.25);
-    kit.add(new SphereGeometry(0.6, 8, 5), mul(sr, T(1.4, 18.6, 0)), "#6a5a3a", 0);
     kit.glow(...at(sr, 0, 3.6, 5), P.win[3], 6, 0.9, 0.4);
     coldSpots(kit, m, 32, 6);
     return { top: 26, beacon: new Vector3(0, 10.6, 4.6) };
@@ -355,9 +366,9 @@ const BUILDERS: Record<Archetype, Builder> = {
     for (let i = 0; i < 4; i++)
       for (const s of [-1, 1]) {
         const wm = mul(m, RY((s * Math.PI) / 2));
-        kit.win(wm, 0, 3.9, -4.5 + i * 3, 3.8, 1.1, 4.2, true);
+        kit.win(wm, 0, 3.98, -4.5 + i * 3, 3.8, 1.1, 4.2, true);
       }
-    kit.add(cyl(1.9, 1.9, 0.2, 20).rotateX(Math.PI / 2), mul(m, T(0, 9.6, 6.95)), c(1.9), 0);
+    kit.add(disc(1.9, 0.2, 20), mul(m, T(0, 9.6, 6.95)), c(1.9), 0);
     kit.addLit(new CircleGeometry(1.7, 20), mul(m, T(0, 9.6, 7.07)), warm(2.2));
     kit.addLit(BOX, mul(m, T(0, 1.6, 6.92), S(2.4, 3.2, 0.06)), warm(2.4));
     const cm = mul(m, T(0, 19.2, 0), RZ(-0.06));
@@ -385,7 +396,7 @@ const BUILDERS: Record<Archetype, Builder> = {
     for (let f = 0; f < 2; f++) windows(kit, m, 3.51, 20, 11, 1.8 + f * 3, 0.7, 1.5, 0.55);
     const tm = mul(m, T(0, 0, 0.5), shearXY(0.06, 0));
     kit.add(frustum(4.6, 4.6, 16, 1.12), tm, c(1));
-    for (let f = 0; f < 3; f++) for (let a = 0; a < 4; a++) kit.win(tm, (a * Math.PI) / 2, 2.31 + f * 0.12, 0, 8.5 + f * 2.6, 0.7, 1.6, kit.r() < 0.6);
+    for (let f = 0; f < 3; f++) for (let a = 0; a < 4; a++) kit.win(tm, (a * Math.PI) / 2, 2.3 * (1 + (0.12 * (8.5 + f * 2.6)) / 16) + 0.03, 0, 8.5 + f * 2.6, 0.7, 1.6, kit.r() < 0.6);
     kit.box(mul(tm, T(0, 16.2, 0)), 5.8, 0.5, 5.8, c(1.9), 0);
     kit.addLit(cyl(1.6, 1.6, 2.4, 8), mul(tm, T(0, 16.4, 0)), warm(1.6));
     for (let i = 0; i < 8; i++) {
@@ -430,16 +441,28 @@ const BUILDERS: Record<Archetype, Builder> = {
     kit.box(mul(m, T(0, 5.5, -2)), 11, 11, 9, c(0.9));
     kit.add(gable(11.2, 9, 3), mul(m, T(0, 11, -2)), c(1.5), 0);
     kit.box(mul(m, T(0, 6.5, 2.9)), 12, 13, 0.8, c(1.1));
+    // A gable like a folded curtain: two zig-zag sides rising to a point
+    // that leans off true.
     const arch = new Shape();
     arch.moveTo(-6, 0);
     arch.lineTo(6, 0);
-    arch.lineTo(6, 1.5);
-    arch.quadraticCurveTo(0, 9, -6, 1.5);
+    const steps = 5;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      arch.lineTo(6 * (1 - t) + 0.9 * t + 0.7, 2.2 * i - 1.1);
+      arch.lineTo(6 * (1 - t) + 0.9 * t, 2.2 * i);
+    }
+    arch.lineTo(0.6, 13.5);
+    for (let i = steps; i >= 1; i--) {
+      const t = i / steps;
+      arch.lineTo(-6 * (1 - t) - 0.2 * t, 2.2 * i);
+      arch.lineTo(-6 * (1 - t) - 0.2 * t - 0.7, 2.2 * i - 1.1);
+    }
     arch.closePath();
-    const ag = new ExtrudeGeometry(arch, { depth: 0.8, bevelEnabled: false, curveSegments: 10 });
+    const ag = new ExtrudeGeometry(arch, { depth: 0.8, bevelEnabled: false, curveSegments: 1 });
     kit.add(ag, mul(m, T(0, 13, 2.5)), c(1.1), 0);
     ag.dispose();
-    kit.add(cyl(1.6, 1.6, 0.2, 20).rotateX(Math.PI / 2), mul(m, T(0, 15, 3.35)), c(1.9), 0);
+    kit.add(disc(1.6, 0.2, 20), mul(m, T(0, 15, 3.35)), c(1.9), 0);
     kit.addLit(new CircleGeometry(1.4, 20), mul(m, T(0, 15, 3.47)), new Color(P.win[3]).multiplyScalar(1.8));
     for (const s of [-1, 1]) {
       const tm = mul(m, T(s * 6.6, 0, 2.6), shearXY(s * 0.06, 0));
@@ -455,7 +478,7 @@ const BUILDERS: Record<Archetype, Builder> = {
     for (let i = 0; i < 3; i++) kit.win(m, 0, 3.32, -3 + i * 3, 7.8, 1.1, 3, kit.r() < 0.7);
     kit.pool(...xz(m, 0, 7), 6, P.win[3], 0.35);
     coldSpots(kit, m, 34, 6);
-    return { top: 26, beacon: new Vector3(0, 4, 5.4) };
+    return { top: 27, beacon: new Vector3(0, 4, 5.4) };
   },
   townhouse(kit) {
     house(kit, 0, 0, 0, 3.4, 4.2, 7, { shop: true, layer: LL, noBack: true });

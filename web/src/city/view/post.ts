@@ -51,7 +51,9 @@ export function makePost(renderer: WebGLRenderer, scene: Scene, camera: Perspect
   const target = new WebGLRenderTarget(w, h, { type: HalfFloatType, samples: 0 });
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new Vector2(w, h), 1.0, 0.72, 0.85);
+  // Emissives only, and restrained: lamps and lanterns bloom, the fogged
+  // city must not wash out (art direction: the mist was too strong).
+  const bloom = new UnrealBloomPass(new Vector2(w, h), 0.55, 0.42, 0.92);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const grade = new ShaderPass(GradeShader);
