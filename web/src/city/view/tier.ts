@@ -1,13 +1,18 @@
-// Rendering tiers and the budgets they are held to.
+// Rendering tiers and the budgets they are held to (docs/city/art-direction.md,
+// "Tiers and budgets"). Every tier draws the same set; higher tiers add
+// effects on top.
 //
-// - high: a real GPU. PBR, moon shadows, the post-processing chain (bloom,
-//   ambient occlusion, depth of field). The look's design target.
-// - mid: a modest laptop GPU. Same scene and materials, no shadows, bloom only.
-// - low: software WebGL (render/gpu.ts). No shadows or post-processing,
-//   lower resolution, a capped frame rate.
+// - low, "Poster": no reflections or post-processing, painted streaks on the
+//   water, lower resolution and a capped frame rate. Must hold frame 04.
+// - mid, "Lantern": a half-resolution planar reflection of the river, bloom,
+//   and a grade with vignette and grain.
+// - high, "Nocturne": moon shadows, reflections in the river and the wet
+//   streets, bloom, the grade, SMAA.
 //
-// The start tier comes from the GPU probe; after that QualityGovernor moves
-// between tiers from measured frame time, so nobody needs strong hardware.
+// Every visit starts on the tier this device settled on last time (low the
+// first time). QualityGovernor then measures the median frame cost over a
+// second and steps up below 9 ms or down above 20 ms, so nobody needs strong
+// hardware and a strong GPU is not wasted.
 
 import { softwareWebGL } from "../../render/gpu";
 
@@ -16,79 +21,112 @@ export const TIER_ORDER: readonly Tier[] = ["low", "mid", "high"];
 
 export interface TierSettings {
   shadows: boolean;
-  /** Bloom (and, in high, ambient occlusion and depth of field). */
+  /** Planar reflections: 0 none, 1 the river, 2 the river and the streets. */
+  reflections: 0 | 1 | 2;
   bloom: boolean;
-  ao: boolean;
-  dof: boolean;
+  /** Tone map, teal-and-gold grade, vignette and grain as a pass (else CSS vignette and grain). */
+  grade: boolean;
+  smaa: boolean;
   /** Multiplies devicePixelRatio, capped at maxPixelRatio. */
   resolution: number;
   maxPixelRatio: number;
   /** Frames per second at most; 0 = every animation frame. */
   fpsCap: number;
-  /** Frame-time budget in ms: above it for a while, the governor steps down. */
-  budgetMs: number;
-  /** Drifting fog banks, lantern trails, real lamp lights. */
+  /** Ambient extras that cost frame time. */
   rich: boolean;
 }
 
 export const TIERS: Record<Tier, TierSettings> = {
-  high: { shadows: true, bloom: true, ao: true, dof: true, resolution: 1, maxPixelRatio: 2, fpsCap: 0, budgetMs: 16.7, rich: true },
-  mid: { shadows: false, bloom: true, ao: false, dof: false, resolution: 1, maxPixelRatio: 1.5, fpsCap: 0, budgetMs: 16.7, rich: true },
-  low: { shadows: false, bloom: false, ao: false, dof: false, resolution: 0.55, maxPixelRatio: 1, fpsCap: 10, budgetMs: 90, rich: false },
+  high: { shadows: true, reflections: 2, bloom: true, grade: true, smaa: true, resolution: 1, maxPixelRatio: 2, fpsCap: 0, rich: true },
+  mid: { shadows: false, reflections: 1, bloom: true, grade: true, smaa: false, resolution: 1, maxPixelRatio: 1.5, fpsCap: 0, rich: true },
+  low: { shadows: false, reflections: 0, bloom: false, grade: false, smaa: false, resolution: 0.55, maxPixelRatio: 1, fpsCap: 10, rich: false },
 };
 
-/** `?tier=` forces a tier (and turns the governor off); otherwise the GPU probe picks the start. */
-export function pickTier(search: string, software: () => boolean = softwareWebGL): { tier: Tier; forced: boolean } {
-  const forced = new URLSearchParams(search).get("tier");
-  if (forced === "high" || forced === "mid" || forced === "low") return { tier: forced, forced: true };
-  return { tier: software() ? "low" : "high", forced: false };
+/** What each tier may draw, per frame (checked in budget.test.ts on the demo city). */
+export const FRAME_BUDGETS: Record<Tier, { drawCalls: number; triangles: number }> = {
+  low: { drawCalls: 150, triangles: 300_000 },
+  mid: { drawCalls: 250, triangles: 600_000 },
+  high: { drawCalls: 400, triangles: 1_200_000 },
+};
+
+/** What the page may download: gzip to the first 3D frame, and in all. */
+export const LOAD_BUDGET = { firstFrameGzipBytes: 600 * 1024, totalBytes: 3 * 1024 * 1024 } as const;
+
+/** Frame cost (ms) below which the governor steps up, and above which it steps down. */
+export const STEP_UP_MS = 9;
+export const STEP_DOWN_MS = 20;
+
+const KEY = "orion.city.tier";
+
+function remembered(): Tier | null {
+  try {
+    const t = globalThis.localStorage?.getItem(KEY);
+    return t === "low" || t === "mid" || t === "high" ? t : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Saves the tier this device settled on. */
+export function rememberTier(t: Tier): void {
+  try {
+    globalThis.localStorage?.setItem(KEY, t);
+  } catch {
+    // Private mode: start low next time.
+  }
 }
 
 /**
- * Watches frame times and asks for a lower tier when the current one is over
- * budget (median of the last 90 frames, or of the last 3 s when frames are
- * that slow, above budget × 1.25), or for one step
- * up when it has been far under budget for a long time. It never climbs
- * back into a tier it has already left for being slow.
+ * `?tier=` forces a tier and turns the governor off. Otherwise: the tier this
+ * device settled on last time, or low. Software WebGL stays low.
+ */
+export function pickTier(search: string, software: () => boolean = softwareWebGL): { tier: Tier; forced: boolean; ceiling: Tier } {
+  const forced = new URLSearchParams(search).get("tier");
+  if (forced === "high" || forced === "mid" || forced === "low") return { tier: forced, forced: true, ceiling: forced };
+  if (software()) return { tier: "low", forced: false, ceiling: "low" };
+  return { tier: remembered() ?? "low", forced: false, ceiling: "high" };
+}
+
+/**
+ * Collects frame costs and, once a second's worth is in, compares the median
+ * with STEP_UP_MS and STEP_DOWN_MS. A tier it steps down from is never tried
+ * again this visit.
  */
 export class QualityGovernor {
   #samples: number[] = [];
-  #tier: Tier;
-  #banned = new Set<Tier>();
-  #calm = 0;
   #spent = 0;
+  #tier: Tier;
+  readonly #ceiling: Tier;
+  readonly #banned = new Set<Tier>();
 
-  constructor(tier: Tier) {
+  constructor(tier: Tier, ceiling: Tier = "high") {
     this.#tier = tier;
+    this.#ceiling = ceiling;
   }
 
   get tier(): Tier {
     return this.#tier;
   }
 
-  /** Records one frame's CPU+GPU time (ms between frames). Returns a new tier when it should change. */
-  sample(ms: number): Tier | null {
-    this.#samples.push(ms);
-    this.#spent += ms;
-    if (this.#samples.length < 90 && !(this.#spent >= 3000 && this.#samples.length >= 5)) return null;
-    this.#spent = 0;
+  /**
+   * Records one frame: its cost in ms, and the wall time it stands for (ms
+   * since the last sample). Returns a new tier when it should change.
+   */
+  sample(cost: number, wall = cost): Tier | null {
+    this.#samples.push(cost);
+    this.#spent += wall;
+    if (this.#spent < 1000 || this.#samples.length < 5) return null;
     const sorted = [...this.#samples].sort((a, b) => a - b);
     this.#samples = [];
+    this.#spent = 0;
     const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
-    const budget = TIERS[this.#tier].budgetMs;
     const i = TIER_ORDER.indexOf(this.#tier);
-    if (median > budget * 1.25 && i > 0) {
+    if (median > STEP_DOWN_MS && i > 0) {
       this.#banned.add(this.#tier);
-      this.#calm = 0;
       return (this.#tier = TIER_ORDER[i - 1] ?? this.#tier);
     }
     const up = TIER_ORDER[i + 1];
-    if (up && median < budget * 0.5) {
-      if (++this.#calm >= 8 && !this.#banned.has(up)) {
-        this.#calm = 0;
-        return (this.#tier = up);
-      }
-    } else this.#calm = 0;
+    if (up && median < STEP_UP_MS && !this.#banned.has(up) && TIER_ORDER.indexOf(up) <= TIER_ORDER.indexOf(this.#ceiling)) return (this.#tier = up);
     return null;
   }
 }

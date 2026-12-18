@@ -2,19 +2,18 @@
 // the look build the scene, runs the crowd, the camera and the render loop,
 // picks the rendering tier and answers clicks.
 
-import { ACESFilmicToneMapping, Color, FogExp2, PCFSoftShadowMap, PMREMGenerator, Plane, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
+import { ACESFilmicToneMapping, Color, FogExp2, Mesh, PCFSoftShadowMap, Plane, Raycaster, Scene, Vector2, Vector3, WebGLRenderer, type Material, type Object3D } from "three";
 import type { CityAgent, CityEvent, CityProject, CitySnapshot } from "../feed/types";
-import { placeholderLook, type CityLook, type CityScene } from "../look";
-import { PALETTE } from "../look/palette";
-import { environmentScene } from "../look/sky";
+import type { CityLook, CityScene } from "../look";
+import { installAtmosphere, nocturneLook } from "../look/nocturne";
+import { P } from "../look/nocturne/style";
 import { ARCHETYPE_NAMES } from "../plan/landmarks";
 import { planCity } from "../plan/layout";
 import { buildLayout, type CityLayout } from "../plan/streets";
 import { Crowd } from "../sim/crowd";
 import { CameraRig, shotFor, type ShotName } from "./camera";
-import { installHeightFog } from "./heightFog";
 import type { Post } from "./post";
-import { QualityGovernor, TIERS, type Tier } from "./tier";
+import { QualityGovernor, rememberTier, TIERS, type Tier } from "./tier";
 
 export const FIRST_FRAME_MARK = "orion:city-first-frame";
 
@@ -22,6 +21,8 @@ export interface CityViewOptions {
   tier: Tier;
   /** The tier was forced: don't adapt it. */
   fixedTier: boolean;
+  /** The highest tier the governor may climb to. */
+  ceiling?: Tier;
   shot: ShotName | null;
   look?: CityLook;
   reducedMotion?: boolean;
@@ -52,33 +53,30 @@ export class CityView {
   #lastRender = 0;
   #t = 0;
   #first = true;
+  #capacity = 64;
+  readonly #pixel = new Uint8Array(4);
   #resize = new ResizeObserver(() => this.#onResize());
   onTier: (t: Tier) => void = () => {};
 
   constructor(el: HTMLElement, opts: CityViewOptions) {
     this.#el = el;
     this.#opts = opts;
-    this.#look = opts.look ?? placeholderLook;
+    this.#look = opts.look ?? nocturneLook;
     this.#tier = opts.tier;
-    this.#governor = opts.fixedTier || opts.shot ? null : new QualityGovernor(opts.tier);
-    installHeightFog();
-    this.#renderer = new WebGLRenderer({ antialias: opts.tier === "low" ? false : !TIERS[opts.tier].bloom, powerPreference: "high-performance", preserveDrawingBuffer: !!opts.shot });
+    this.#governor = opts.fixedTier || opts.shot ? null : new QualityGovernor(opts.tier, opts.ceiling);
+    installAtmosphere();
+    this.#renderer = new WebGLRenderer({ antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: !!opts.shot });
     const r = this.#renderer;
     r.toneMapping = ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.15;
+    r.toneMappingExposure = 1;
     r.shadowMap.enabled = TIERS[opts.tier].shadows;
     r.shadowMap.type = PCFSoftShadowMap;
-    r.setClearColor(new Color(PALETTE.skyTop));
+    r.setClearColor(new Color(P.skyTop));
     r.domElement.style.display = "block";
     r.domElement.dataset.testid = "city-canvas";
     el.appendChild(r.domElement);
-    this.#scene.fog = new FogExp2(PALETTE.fog, 0.0026);
-    if (opts.tier !== "low") {
-      const pmrem = new PMREMGenerator(r);
-      this.#scene.environment = pmrem.fromScene(environmentScene(), 0.02).texture;
-      this.#scene.environmentIntensity = 0.45;
-      pmrem.dispose();
-    }
+    // Only switches fog on: the atmosphere's shader chunks do the work.
+    this.#scene.fog = new FogExp2(0x000000, 0.001);
     this.#resize.observe(el);
     this.#applyPixelRatio();
   }
@@ -181,15 +179,27 @@ export class CityView {
   }
 
   #rebuild(s: CitySnapshot): void {
-    if (this.#city) this.#scene.remove(this.#city.root);
     this.#layout = buildLayout(planCity(s.projects));
-    this.#city = this.#look.build(this.#layout, { tier: this.#tier, shadows: TIERS[this.#tier].shadows, rich: TIERS[this.#tier].rich, capacity: Math.max(64, s.agents.length + 32) });
-    this.#scene.add(this.#city.root);
+    this.#buildLook(Math.max(64, s.agents.length + 32));
     this.#crowd = new Crowd(this.#layout);
     const fresh = !this.#rig;
     if (!this.#rig) this.#rig = new CameraRig(this.#renderer.domElement, this.#aspect(), this.#layout);
     else this.#rig.layout = this.#layout;
     if (fresh) this.#rig.home(this.#busiest());
+  }
+
+  /** (Re)builds the look for the current layout and tier; the crowd and camera stay. */
+  #buildLook(capacity: number): void {
+    if (!this.#layout) return;
+    if (this.#city) {
+      this.#scene.remove(this.#city.root);
+      disposeTree(this.#city.root);
+    }
+    const s = TIERS[this.#tier];
+    this.#city = this.#look.build(this.#layout, { tier: this.#tier, shadows: s.shadows, rich: s.rich, capacity });
+    this.#scene.add(this.#city.root);
+    this.#capacity = capacity;
+    if (this.#snap) this.#activity();
   }
 
   #working(i: number): number {
@@ -208,17 +218,25 @@ export class CityView {
   #activity(): void {
     if (!this.#layout || !this.#city || !this.#snap) return;
     const byId = new Map(this.#snap.projects.map((p) => [p.id, p]));
+    const bots = new Map<string, Set<string>>();
+    for (const a of this.#snap.agents) {
+      if (a.state !== "working" || !a.projectId) continue;
+      let set = bots.get(a.projectId);
+      if (!set) bots.set(a.projectId, (set = new Set()));
+      set.add(a.bot);
+    }
     this.#layout.hoods.forEach((h, i) => {
       const p = byId.get(h.plot.project.id);
       const ratio = p ? 0.16 + 0.55 * Math.min(1, p.working / 4) + 0.12 * Math.min(1, p.agents / 6) : 0.16;
-      this.#city?.setActivity(i, ratio);
+      this.#city?.setActivity(i, ratio, [...(bots.get(h.plot.project.id) ?? [])].sort());
     });
   }
 
   #frame(now: number): void {
     const s = TIERS[this.#tier];
     if (s.fpsCap > 0 && now - this.#lastRender < 1000 / s.fpsCap - 2) return;
-    const dt = Math.min(0.1, this.#last ? (now - this.#last) / 1000 : 0.016);
+    const wall = this.#last ? now - this.#last : 16;
+    const dt = Math.min(0.1, wall / 1000);
     this.#last = now;
     this.#lastRender = now;
     if (!this.#city || !this.#rig) return;
@@ -233,37 +251,46 @@ export class CityView {
       performance.mark(FIRST_FRAME_MARK);
       // Post-processing loads after the first frame, so it never delays it.
       void this.#ensurePost();
+      return;
     }
-    const cost = s.fpsCap > 0 ? performance.now() - t0 : dt * 1000;
-    const next = this.#governor?.sample(cost);
+    if (!this.#governor) return;
+    // The frame's real cost: wait for the GPU by reading one pixel back.
+    const gl = this.#renderer.getContext();
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.#pixel);
+    const next = this.#governor.sample(performance.now() - t0, wall);
     if (next) this.#setTier(next);
   }
 
   #render(dt: number): void {
     if (!this.#rig) return;
+    this.#city?.beforeRender?.(this.#renderer, this.#scene, this.#rig.camera);
     const s = TIERS[this.#tier];
-    if (this.#post && (s.bloom || s.ao || s.dof)) this.#post.render(dt, this.#rig.camera.position.distanceTo(this.#rig.controls.target));
+    if (this.#post && (s.bloom || s.grade || s.smaa)) this.#post.render(dt);
     else this.#renderer.render(this.#scene, this.#rig.camera);
   }
 
   async #ensurePost(): Promise<void> {
     const s = TIERS[this.#tier];
-    if (this.#post || this.#postLoading || !(s.bloom || s.ao || s.dof) || !this.#rig) return;
+    if (this.#post || this.#postLoading || !(s.bloom || s.grade || s.smaa) || !this.#rig) return;
     this.#postLoading = true;
     const { makePost } = await import("./post");
     const w = Math.max(1, this.#el.clientWidth);
     const h = Math.max(1, this.#el.clientHeight);
     this.#post = makePost(this.#renderer, this.#scene, this.#rig.camera, w, h);
+    this.#post.setPixelRatio(this.#renderer.getPixelRatio());
     this.#post.setSize(w, h);
     this.#post.configure(s);
     this.#postLoading = false;
   }
 
   #setTier(t: Tier): void {
+    const before = TIERS[this.#tier];
     this.#tier = t;
+    rememberTier(t);
     const s = TIERS[t];
     this.#renderer.shadowMap.enabled = s.shadows;
-    if (this.#city) this.#city.moonLight.castShadow = s.shadows;
+    // Reflections and shadows are built into the look: rebuild it.
+    if (s.reflections !== before.reflections || s.shadows !== before.shadows) this.#buildLook(this.#capacity);
     this.#applyPixelRatio();
     this.#post?.configure(s);
     void this.#ensurePost();
@@ -294,4 +321,13 @@ export class CityView {
     this.#post?.setPixelRatio(this.#renderer.getPixelRatio());
     this.#post?.setSize(w, h);
   }
+}
+
+function disposeTree(root: Object3D): void {
+  root.traverse((o) => {
+    const m = o as Mesh;
+    m.geometry?.dispose();
+    const mats: Material[] = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
+    for (const mat of mats) mat.dispose();
+  });
 }

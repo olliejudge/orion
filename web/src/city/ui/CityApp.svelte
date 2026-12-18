@@ -26,6 +26,7 @@
       view = new CityView(el, {
         tier: picked.tier,
         fixedTier: picked.forced,
+        ceiling: picked.ceiling,
         shot,
         reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
       });
