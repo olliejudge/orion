@@ -4,7 +4,7 @@
 // sampled from planar mirrors on the tiers that have them, from the sky and
 // painted streaks on the low tier.
 
-import { BufferAttribute, BufferGeometry, Color, Float32BufferAttribute, Matrix4, Mesh, MeshLambertMaterial, ShaderMaterial, type Texture } from "three";
+import { BufferAttribute, BufferGeometry, Color, Float32BufferAttribute, Matrix4, Mesh, MeshLambertMaterial, ShaderMaterial, Vector4, type Texture } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { EMBANKMENT_ROAD, RIVER, riverZ } from "../../plan/layout";
 import type { Point } from "../../plan/neighbourhood";
@@ -12,6 +12,7 @@ import type { CityLayout } from "../../plan/streets";
 import { ATMO, lin, RAW_OUT } from "./atmo";
 import { BRIDGE_HALF_WIDTH, bridge } from "./bridges";
 import { Kit, mul, RY, T } from "./kit";
+import { SKYLINE_GLSL, type Skyline } from "./skyline";
 import { P } from "./style";
 
 /** How far the ground and water reach beyond the city. */
@@ -216,7 +217,19 @@ function groundMaterial(mirrors: Mirrors, dummy: Texture): MeshLambertMaterial {
   return m;
 }
 
-/** The river: reflection broken into horizontal dashes, flat moon glitter, sky colour at grazing angles. */
+/** Gives the river the skyline its moon path is cut by (skyline.ts). */
+export function setSkyline(water: ShaderMaterial, sky: Skyline): void {
+  const u = water.uniforms;
+  if (u.tSkyline) u.tSkyline.value = sky.rt.texture;
+  if (u.uSkylineRect) (u.uSkylineRect.value as Vector4).copy(sky.rect);
+}
+
+/**
+ * The river: reflection broken into horizontal dashes, sky colour at grazing
+ * angles, and the moon's path in flat glitter where the water can see the
+ * moon over the skyline (skyline.ts) and the cloud lets it through. Graded
+ * so that only the gaslight is warm: the rest stays in the blues.
+ */
 function riverMaterial(mirrors: Mirrors, dummy: Texture): ShaderMaterial {
   return new ShaderMaterial({
     fog: false,
@@ -225,6 +238,10 @@ function riverMaterial(mirrors: Mirrors, dummy: Texture): ShaderMaterial {
       uMirrorMatrix: { value: mirrors.river?.matrix ?? new Matrix4() },
       uRefl: { value: mirrors.river ? 1 : 0 },
       time: { value: 0 },
+      // How much cloud is over the moon (wind.ts, cloudOver).
+      uCloud: { value: 0 },
+      tSkyline: { value: dummy },
+      uSkylineRect: { value: new Vector4() },
     },
     vertexShader: /* glsl */ `
       uniform mat4 uMirrorMatrix; varying vec4 vMirrorCoord; varying vec3 vW;
@@ -232,9 +249,19 @@ function riverMaterial(mirrors: Mirrors, dummy: Texture): ShaderMaterial {
     fragmentShader:
       ATMO +
       RAW_OUT +
+      SKYLINE_GLSL +
       /* glsl */ `
-      uniform sampler2D tMirror; uniform float uRefl; uniform float time;
+      uniform sampler2D tMirror; uniform float uRefl; uniform float time; uniform float uCloud;
       varying vec4 vMirrorCoord; varying vec3 vW;
+      // Keeps the reflected light blue: cyan pulled back toward the blues,
+      // the warm gaslight left alone.
+      vec3 blueGrade(vec3 c) {
+        float warm = smoothstep(0.015, 0.1, c.r - c.b);
+        vec3 b = c;
+        b.g = min(b.g, mix(b.r, b.b, 0.5));
+        b.b = max(b.b, b.g * 1.18);
+        return mix(b, c, warm);
+      }
       void main() {
         vec3 V = normalize(cameraPosition - vW);
         float dist = length(cameraPosition - vW);
@@ -261,13 +288,25 @@ function riverMaterial(mirrors: Mirrors, dummy: Texture): ShaderMaterial {
         refl = mix(skyRefl, refl, uRefl);
         float fres = 0.12 + 0.88 * pow(1.0 - max(V.y, 0.0), 3.0);
         vec3 body = vec3(0.008, 0.016, 0.05);
-        vec3 col = mix(body, refl, fres);
+        vec3 col = blueGrade(mix(body, refl, fres));
+        // The moon's path: the lane of water toward the moon, in glitter
+        // only where the water sees the moon past the roofs (the ripples
+        // shift where the shadows' edges fall) and the cloud lets it by.
         vec2 toMoon = normalize(MOON_DIR.xz), toP = normalize(vW.xz - cameraPosition.xz);
-        float lane = smoothstep(0.972, 0.9995, dot(toP, toMoon));
-        float fl = smoothstep(0.60, 0.64, fbm(vW.xz * vec2(0.32, 3.0) + 5.0 + vec2(time * 0.08, 0.0))) * lane;
-        col += ${lin(P.moonGlow)} * fl * 1.5 * smoothstep(450.0, 30.0, dist);
-        col += ${lin(P.moonGlow)} * lane * 0.05;
-        col = applyAtmo(col, cameraPosition, vW);
+        float lane = smoothstep(0.972, 0.9995, dot(toP, toMoon)) * (1.0 - 0.75 * uCloud);
+        if (lane > 0.0) {
+          lane *= moonSeen(vW + vec3(0.0, 0.0, wob * 0.9));
+          float fl = smoothstep(0.60, 0.64, fbm(vW.xz * vec2(0.32, 3.0) + 5.0 + vec2(time * 0.08, 0.0))) * lane;
+          col += ${lin(P.moonGlow)} * fl * 1.5 * smoothstep(450.0, 30.0, dist);
+          col += ${lin(P.moonGlow)} * lane * 0.05;
+        }
+        col = blueGrade(applyAtmo(col, cameraPosition, vW));
+        #ifndef TONE_MAPPING
+        // On the post path keep the glitter under the bloom threshold, as the
+        // sky does its moon: bloomed, the inverse tone curve spreads it as a
+        // teal haze. It stays a crisp, pale shape.
+        col = min(col, vec3(0.82));
+        #endif
         // Like the sky, written without tone mapping or encoding (see atmo.ts).
         gl_FragColor = vec4(rawOut(col), 1.0);
       }`,
