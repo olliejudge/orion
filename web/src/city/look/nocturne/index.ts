@@ -185,7 +185,10 @@ export const nocturneLook: CityLook = {
       kit.hood = i;
       const layer = Math.abs(h.plot.z - riverZ(h.plot.x)) < 42 ? 1 : 2;
       for (const hs of h.houses) {
-        const floors = Math.max(3, Math.min(6, Math.round(hs.h / 1.4) + 1));
+        // The inner band rings the landmark, where agents gather: kept low
+        // (two or three storeys) so lanterns and follow spots show over it.
+        const inner = Math.hypot(hs.x - h.plot.x, hs.z - h.plot.z) < h.plot.radius * 0.78;
+        const floors = inner ? Math.max(2, Math.min(3, Math.round(hs.h / 2.2))) : Math.max(3, Math.min(4, Math.round(hs.h / 1.6)));
         house(kit, hs.x, hs.z, hs.rotY, Math.min(hs.w, SHAPE.width[1] * 1.3), Math.max(3, hs.d), floors, { layer, lean: [hs.lean * 2, 0], shop: hs.jetty, endL: true, endR: true, litness: 0, smoke: hs.chimney ? 0.25 : 0 });
       }
       kit.hood = -1;
