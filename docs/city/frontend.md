@@ -10,10 +10,10 @@ Each layer only reads the one above it, so the look can be replaced without touc
 | --- | --- | --- |
 | Feed | `feed/wire.ts`, `feed/world.ts`, `feed/adapter.ts`, `feed/mock.ts` | `adapter.ts` asks `/api/city/session`, then follows the private or public SSE stream. `World` holds the snapshot plus deltas and derives the city's view (`feed/types.ts`): one figure per bot and per worker agent (a bot's chat agents are the bot), agents on an offline machine read `offline`, private text only in the private view. Without a city feed (Orion run without `--city`) the page shows a demo city in the same wire format, labelled **demo city**. |
 | Plan | `plan/layout.ts`, `plan/neighbourhood.ts`, `plan/streets.ts`, `plan/landmarks.ts` | Pure and seeded from project ids: a river along x, one plot per project on the banks (stable across reloads; adding a project moves at most the plots it collides with), one landmark per plot (no repeats until all 15 are used; the tall ship is always moored on the river), crooked street rings, terraces, lamps, and a street graph with embankment roads and bridges. |
-| Simulation | `sim/crowd.ts` | One figure per agent. Working: walks the streets to its project's landmark and gathers there. Idle: wanders its neighbourhood or goes home. Finished: walks home. Waiting: stops at the next corner, lantern blinking, a sea-glass `?` above. Offline: stands dimmed at home, never an error. |
+| Simulation | `sim/crowd.ts`, `sim/display.ts` | One figure per agent. Working: walks the streets to its project's landmark and gathers there. Idle: wanders its neighbourhood or goes home. Finished: walks home. Waiting on the owner: stops at the next corner and lifts its lantern (waves) until answered. Waiting on anything else: stops at the next corner. Stuck: stands still where it is. Offline: stands dimmed at home, never an error. Each figure carries `display` (`sim/display.ts`): its status colour (amber waiting on the owner, red stuck, else none), gesture, state label and verb (the activity, or why it is stuck or waiting), and `lift` (0..1, eased) for the wave. |
 | Look | `look/` | Everything visual, behind `CityLook` (`look/index.ts`): materials, sky, moon, fog banks, ground, river, bridges, houses, landmarks, lamps, figures, smoke, boats, birds, and the event moments. The current look is a **placeholder** built from primitives while the new art direction is written. |
 | View | `view/CityView.ts`, `view/camera.ts`, `view/tier.ts`, `view/post.ts`, `view/heightFog.ts` | Renderer, render loop, quality tiers, camera rig (map controls, clamps, attract orbit, fixed shots), clicks, post-processing. |
-| UI | `ui/CityApp.svelte`, `ui/LabelCard.svelte` | Title, counts, offline machines, demo chip, tier, the `/stars` link, the label card. |
+| UI | `ui/CityApp.svelte`, `ui/LabelCard.svelte`, `ui/StatusLine.svelte`, `ui/reload.ts` | Title; counts from the feed's totals (working, waiting on you, stuck); offline machines, demo chip, tier, the `/stars` link, the label card. Hovering a lantern, or tabbing to an agent (an off-screen list, the ones that need the owner first), shows one quiet status line: name, state, verb; the private view adds the task (or the owner's question). Reloads the page after a redeploy (below). |
 
 ### Events
 
@@ -21,7 +21,11 @@ Each layer only reads the one above it, so the look can be replaced without touc
 | --- | --- |
 | `agent.started` | a lamp flares where the worker sets off; it walks to the landmark |
 | `agent.finished` | a puff of its lantern colour at the landmark; it walks home |
-| `agent.waiting` | sea-glass pulse; it stops with a blinking lantern and a `?` |
+| `agent.waiting` | a pulse; it stops at the next corner. On the owner (`needsOwner`) it is amber and lifts its lantern until answered; on anything else it just waits |
+| `agent.stuck` | it stands still, red |
+| `agent.reported` | the worker walks to its lead bot's home (`Crowd.report`) |
+| `bot.handoff` | a courier in the sender's colour walks from one bot to the other and is gone on arrival (`Crowd.handoff`, at most 6 at once; not pickable) |
+| `version` | no moment: the page reloads at a quiet moment (below) |
 | `commit` | sparks rise from a chimney; the foundry door flares |
 | `pr.opened` | a paper lantern lifts from a house and hovers; windows brighten |
 | `pr.closed` | a red lantern sinks over the landmark |
@@ -29,6 +33,22 @@ Each layer only reads the one above it, so the look can be replaced without touc
 | `machine.offline` / `online` | its figures dim or return |
 
 A neighbourhood's lit-window share follows how many agents work in it.
+
+A bot's figure speaks for its chats: a chat waiting on the owner, stuck or working shows on the bot; a worker's wait or stuck shows only on the worker.
+
+### Reloading after a deploy
+
+Orion redeploys on each merge. The page keeps the version of the first snapshot it gets (`CitySnapshot.version`, kept by `World` from snapshots, deltas and `version` events). When another one shows up, `VersionWatch` (`ui/reload.ts`) reloads the page once the tab is hidden or nothing on the page has had input for two minutes (the attract camera is orbiting by then), and never while the login form is open or a text field has focus. The login session is an HttpOnly cookie and the URL stays the same, so it survives the reload. The demo city never reloads.
+
+### What the look reads
+
+`Figure` (`sim/crowd.ts`): `agent` (with `state`, `stuck`, `needsOwner`, `waitCode`, `activity`), `display` (`key`, `tone`, `colour`, `label`, `verb`, `gesture`), `lift`, `courier`, plus position, heading, mode, glow and presence. Still to draw with them:
+
+- the amber mark and the lantern lift (`f.lift`) only for `display.key === "owner"`; a wait on someone else (`display.key === "waiting"`) gets a quieter mark, not amber;
+- the wave itself: an arm or pole raise driven by `f.lift`;
+- a stuck figure (`state === "stuck"`) in red, standing, with no walk cycle;
+- the hand-off courier (`f.courier`): a smaller figure, or one carrying a letter;
+- optional: the activity verb as a pose or prop (reading a book, a hammer for editing) from `f.agent.activity`.
 
 ### Swapping the look
 
