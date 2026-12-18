@@ -1,4 +1,4 @@
-// Renders the city in the art direction's four fixed shots (overview, river
+// Renders the city in the art direction's fixed shots (overview, river
 // and neighbourhood on the chosen tier, then the overview on the low tier,
 // which must hold up with every effect off), plus the Crooked Hour close up
 // and an ordinary street at eye level, and saves PNGs to
@@ -34,6 +34,7 @@ const shots = [
   ["overview", "04-overview-low-tier.png", "low"],
   ["tower", "05-tower.png", tier],
   ["street", "06-street.png", tier],
+  ["crowd", "07-crowd.png", tier],
 ].filter(([, file]) => !only || only.has(file.slice(0, 2)));
 
 let server = null;
