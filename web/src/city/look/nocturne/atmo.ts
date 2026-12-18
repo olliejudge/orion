@@ -330,7 +330,8 @@ export function buildSky(): Mesh {
         vec3 col = mix(haze, ${lin(P.skyMid)}, smoothstep(0.0, 0.3, h));
         col = mix(col, ${lin(P.skyTop)}, smoothstep(0.18, 0.75, h));
         float md = max(dot(d, MOON_DIR), 0.0);
-        vec3 glowC = ${lin(P.moonGlow)};
+        // The halo in moonlight blue: the glow's colour, written raw, shows as a teal band between the clouds.
+        vec3 glowC = ${lin(P.moonlight)};
         col += glowC * (pow(md, 900.0) * 0.9 + pow(md, 90.0) * 0.42 + pow(md, 9.0) * 0.16);
         float ring = smoothstep(0.012, 0.0, abs(acos(md) - 0.26));
         col += glowC * ring * 0.035;
@@ -341,7 +342,8 @@ export function buildSky(): Mesh {
         float c1 = smoothstep(0.50 - thick, 0.535 - thick, n1) * smoothstep(0.015, 0.14, h);
         float c2 = smoothstep(0.55 - thick, 0.57 - thick, n2) * smoothstep(0.03, 0.2, h);
         vec3 cloudDark = mix(col * 0.55, ${lin(P.skyMid)} * 0.6, 0.5);
-        vec3 cloudLit = col * 1.25 + glowC * pow(md, 6.0) * 0.5;
+        // Lit by the moon in its own pale blue: the glow's colour turns teal once tone mapped.
+        vec3 cloudLit = col * 1.25 + ${lin(P.moonlight)} * pow(md, 6.0) * 0.4;
         col = mix(col, cloudDark, c1 * 0.8);
         col = mix(col, cloudLit, c2 * (1.0 - c1) * 0.55);
         vec2 sp = d.xz / (abs(h) + 0.3) * 190.0;

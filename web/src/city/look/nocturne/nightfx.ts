@@ -99,7 +99,8 @@ function moonVeil(): Mesh {
         // Lit at the edges nearest the moon, dark in the body.
         float near = 1.0 - smoothstep(0.0, 0.22, r);
         vec3 body = ${lin(P.skyMid)} * 0.9;
-        vec3 rim = ${lin(P.moonGlow)} * 0.7;
+        // Moonlight blue: the glow's own colour, written raw, shows as teal.
+        vec3 rim = ${lin(P.moonlight)} * 0.7;
         float thin = smoothstep(0.0, 0.35, cloud) * (1.0 - smoothstep(0.35, 0.9, cloud));
         vec3 col = mix(body, rim, near * (0.3 + 0.7 * thin));
         gl_FragColor = vec4(rawOut(col), cloud * edge * 0.88);
