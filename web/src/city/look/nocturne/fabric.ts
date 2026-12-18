@@ -10,7 +10,7 @@
 import { Vector3 } from "three";
 import { EMBANKMENT_ROAD, RIVER, riverZ } from "../../plan/layout";
 import type { Point } from "../../plan/neighbourhood";
-import type { CityLayout } from "../../plan/streets";
+import { roadZ, type CityLayout } from "../../plan/streets";
 import { backdrop } from "./flats";
 import { house, row, type RowOpts } from "./houses";
 import { frustum, K, Kit, mul, RY, RZ, S, seg, shearXY, T } from "./kit";
@@ -18,6 +18,16 @@ import { SCRIM, SHAPE, STAGE, tone } from "./style";
 import { CylinderGeometry } from "three";
 
 const EDGE = RIVER.halfWidth + EMBANKMENT_ROAD;
+
+/**
+ * Where a row's houses may stand, off the river's line: their fronts clear
+ * the far side of the embankment road (roadZ ± EMBANKMENT_ROAD / 2), allowing
+ * for the deepest lot and the row's jitter (houses.ts, row).
+ */
+export function rowClear(x: number, bank: "north" | "south"): number {
+  const side = bank === "north" ? -1 : 1;
+  return roadZ(x, bank) + side * (EMBANKMENT_ROAD / 2 + SHAPE.depth[1] / 2 + 0.8 + 0.2);
+}
 
 function segDist(p: Point, a: Point, b: Point): number {
   const dx = b.x - a.x;
@@ -48,7 +58,7 @@ export const MAIN = {
   },
   /** The square at the street's foot, on the north quay. */
   square(x: number, back: number): boolean {
-    return back < STAGE.street.near + 1 && Math.abs(x - MAIN.x) < 15;
+    return back > 0 && back < STAGE.street.near + 1 && Math.abs(x - MAIN.x) < 15;
   },
 };
 
@@ -88,7 +98,7 @@ export function buildFabric(layout: CityLayout, kit: Kit): Fabric {
 
   // North bank: six built rows, each a step paler.
   STAGE.rows.forEach((rw, i) => {
-    const zAt = (x: number): number => riverZ(x) * Math.max(0, 1 - rw.z / 200) - rw.z - depth / 2 + 1;
+    const zAt = (x: number): number => Math.min(riverZ(x) * Math.max(0, 1 - rw.z / 200) - rw.z - depth / 2 + 1, rowClear(x, "north"));
     fadedRow(kit, -reach, reach, nearFade, {
       zAt,
       layer: rw.layer,
@@ -168,7 +178,7 @@ export function buildFabric(layout: CityLayout, kit: Kit): Fabric {
   // South bank: the foreground, all ink, low so the river stays in view; a quay yard in the middle.
   STAGE.south.forEach((d0, i) => {
     fadedRow(kit, -reach, reach, nearFade, {
-      zAt: (x) => riverZ(x) * Math.max(0, 1 - d0 / 200) + d0 + depth / 2 - 1,
+      zAt: (x) => Math.max(riverZ(x) * Math.max(0, 1 - d0 / 200) + d0 + depth / 2 - 1, rowClear(x, "south")),
       south: true,
       layer: 0,
       // The rows behind the river's front step down and break up, so the
@@ -227,7 +237,7 @@ export function buildFabric(layout: CityLayout, kit: Kit): Fabric {
   for (const t of trees) tree(kit, t.x, t.z, t.s);
   lineLinks(layout, kit, lamps, (x, z, r) => {
     for (const h of hoods) if (Math.hypot(x - h.plot.x, z - h.plot.z) < h.plot.radius + r + 0.5) return false;
-    for (const bx of layout.plan.bridges) if (Math.abs(x - bx) < 6 + r) return false;
+    for (const bx of layout.plan.bridges) if (Math.abs(x - bx) < 6 + r && Math.abs(z - riverZ(x)) < EDGE + 14) return false;
     // Behind the embankment roads, as the rows are, and clear of the vanishing street and its square.
     if (Math.abs(z - riverZ(x)) < EDGE + 0.3 + r) return false;
     if (MAIN.covers(x, back(x, z)) || MAIN.square(x, back(x, z))) return false;

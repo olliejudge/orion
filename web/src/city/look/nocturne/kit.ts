@@ -350,8 +350,8 @@ export class Kit {
   hood = -1;
   /** When set, house() places relative to this frame (a landmark's foot). */
   origin: Matrix4 | null = null;
-  /** Every house's ground footprint as a circle, in world x, z (house() records it; none under an origin). */
-  readonly lots: { x: number; z: number; r: number }[] = [];
+  /** Every house's ground footprint, in world x, z: a circle of radius r, and half its depth front to back (house() records it; none under an origin). */
+  readonly lots: { x: number; z: number; r: number; half: number }[] = [];
   /** Detail level: 0 = far silhouettes only, 1 = fabric, 2 = close-up. */
   detail = 1;
   /** How much smoothness the tier can pay for: 0 = low (lean), 1 = mid, 2 = high. */

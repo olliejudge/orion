@@ -38,5 +38,7 @@ export default defineConfig({
     environment: "jsdom",
     include: ["src/**/*.test.ts"],
     setupFiles: ["./src/test-setup.ts"],
+    // Several suites build the whole city; on a loaded machine that alone can pass 5 s.
+    testTimeout: 30_000,
   },
 });

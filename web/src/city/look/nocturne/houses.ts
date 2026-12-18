@@ -148,7 +148,7 @@ export function house(kit: Kit, x: number, z: number, yaw: number, w: number, d:
   const low = opt.exact ? floors : Math.max(2, Math.round(floors * (accent ? 0.55 : kit.rr(0.6, 1.04))));
   const tall = Math.min(floors + 4, Math.round(floors * kit.rr(1.4, 1.8)));
   const lean = opt.lean ?? [kit.rr(-SHAPE.lean, SHAPE.lean) * (kind === "leaner" ? 1.6 : 1), kit.rr(-SHAPE.leanForward, SHAPE.leanForward)];
-  if (!kit.origin) kit.lots.push({ x, z, r: 0.5 * Math.hypot(w, d) * sc });
+  if (!kit.origin) kit.lots.push({ x, z, r: 0.5 * Math.hypot(w, d) * sc, half: (d / 2) * sc });
   const hm = mul(kit.origin ?? T(0, 0, 0), T(x, 0, z), RY(yaw + kit.rr(-SHAPE.twist, SHAPE.twist)), shearXY(lean[0], lean[1]), S(sc, sc, sc));
   const c: Ctx = { kit, hm, w, d, floors: low, tall, L, wall: tone(L, kit.rr(0.8, 1.25)), roof: tone(L, kit.rr(1.3, 1.7)), trim: tone(L, 1.9), far, opt, slots: [] };
   const tip = KINDS[kind](c);
