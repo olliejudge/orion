@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/olliejudge/orion/internal/city"
 	"github.com/olliejudge/orion/internal/model"
 	"github.com/olliejudge/orion/internal/version"
 )
@@ -54,13 +55,16 @@ type Source interface {
 // AllowHosts are extra hostnames (see CheckAllowHost) that the Host check
 // accepts on any port, and the Origin check on the scheme's default port,
 // besides loopback, e.g. a tailnet name a reverse proxy forwards. The token is
-// still required.
+// still required. City, if set, serves /api/city/ (see internal/city):
+// its public routes need no token, and its private ones take either Orion's
+// token or a city login.
 type Options struct {
 	Port       int
 	Dev        bool
 	Assets     fs.FS
 	Token      string
 	AllowHosts []string
+	City       *city.Handler
 }
 
 // Server is a running orion HTTP server.
@@ -199,6 +203,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.loopback(r.Host) && !s.allowed(r.Host) {
 		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	if s.opt.City != nil && strings.HasPrefix(r.URL.Path, city.Prefix) {
+		s.opt.City.ServeCity(w, r, city.Request{Owner: s.authorized(r), OriginOK: s.originOK})
 		return
 	}
 	if r.URL.Path == "/" && s.validToken(r.URL.Query().Get("t")) {
