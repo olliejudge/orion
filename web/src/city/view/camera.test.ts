@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CityLayout } from "../plan/streets";
-import { CameraRig } from "./camera";
+import { demoSnapshot } from "../feed/testing";
+import { planCity } from "../plan/layout";
+import { buildLayout } from "../plan/streets";
+import { Vector3 } from "three";
+import { CameraRig, STILL_SCENE_S } from "./camera";
 import { ATTRACT_AFTER_MS } from "./controls";
 
-const layout = { plan: { halfLength: 224 }, hoods: [] } as unknown as CityLayout;
+const layout = buildLayout(planCity(demoSnapshot().projects));
 
 let now = 0;
 let canvas: HTMLElement;
@@ -20,7 +23,7 @@ function run(seconds: number, attract = true): void {
   const dt = 1 / 30;
   for (let i = 0; i < seconds / dt; i++) {
     now += dt * 1000;
-    rig.update(dt, now / 1000, attract);
+    rig.update(dt, attract);
   }
 }
 
@@ -95,12 +98,31 @@ describe("CameraRig", () => {
     expect(rig.idleMs).toBeGreaterThan(5_000);
   });
 
-  it("stays put under reduced motion", () => {
+  it("tours held scenes without gliding under reduced motion", () => {
     rig.dispose();
     rig = new CameraRig(canvas, 1.5, layout, { keys, reducedMotion: true });
     rig.home(0);
-    run(ATTRACT_AFTER_MS / 1000 + 5);
-    expect(rig.attracting).toBe(false);
+    run(ATTRACT_AFTER_MS / 1000 + 1);
+    expect(rig.attracting).toBe(true);
+    // Held still between cuts.
+    const held = rig.camera.position.clone();
+    run(STILL_SCENE_S - 3);
+    expect(rig.camera.position.distanceTo(held)).toBeLessThan(1e-9);
+    run(4);
+    expect(rig.camera.position.distanceTo(held)).toBeGreaterThan(1);
+  });
+
+  it("eases from where the visitor left it onto the nearest point of the track", () => {
+    rig.focusOn(60, 50, 40);
+    run(5);
+    const left = rig.camera.position.clone();
+    while (!rig.attracting) run(1 / 30);
+    // The first frames on the ride barely move: it glides back, never jumps.
+    expect(rig.camera.position.distanceTo(left)).toBeLessThan(2);
+    run(20);
+    const f = rig.ride.frame();
+    // Riding along, a car-length behind the moving point at most.
+    expect(rig.camera.position.distanceTo(new Vector3(f.pos.x, f.pos.y, f.pos.z))).toBeLessThan(6);
   });
 
   it("eases to a focused point instead of jumping", () => {
