@@ -82,8 +82,17 @@ export class MockCity {
         this.agents.push(a);
       }
     }
+    // Every demo city has one agent waiting on its owner and one gone quiet
+    // mid-task (the city calls it stuck), so both looks are always on show.
+    const workers = this.agents.filter((a) => a.role === "worker");
+    const [stalled, waiting] = workers;
+    if (stalled) Object.assign(stalled, { state: "working", since: this.#now - 50 * 60_000, lastActivity: this.#now - 30 * 60_000 });
+    if (waiting) Object.assign(waiting, { state: "waiting", since: this.#now - 6 * 60_000 });
+    this.#stalled = stalled?.id;
     this.#rollup();
   }
+
+  #stalled: string | undefined;
 
   snapshot(): Snapshot {
     return { type: "snapshot", view: this.view, seq: this.#seq, ts: this.#now, machines: [...this.machines], projects: [...this.projects], bots: [...this.bots], workspaces: [...this.workspaces], agents: [...this.agents], totals: this.#totals(), events: [] };
@@ -105,7 +114,7 @@ export class MockCity {
       upsert.machines.push(attic);
       events.push({ id: this.#eventId++, ts: this.#now, kind: attic.online ? "machine.online" : "machine.offline", machine: attic.id });
     }
-    const workers = this.agents.filter((a) => a.role === "worker");
+    const workers = this.agents.filter((a) => a.role === "worker" && a.id !== this.#stalled);
     const a = pick(r, workers);
     const roll = r();
     if (a.state === "working" && roll < 0.5) {
@@ -116,6 +125,7 @@ export class MockCity {
       if (next !== a.state) {
         a.state = next;
         a.since = this.#now;
+        a.lastActivity = this.#now;
         upsert.agents.push(a);
         if (next === "working") ev("agent.started", a);
         else if (next === "finished") ev("agent.finished", a);

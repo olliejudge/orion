@@ -38,6 +38,8 @@ export interface CityScene {
    * working there, whose colours its windows take.
    */
   setActivity(hood: number, ratio: number, bots?: string[]): void;
+  /** Every bot in the city, so each keeps its lantern colour for the session. */
+  setBots?(ids: string[]): void;
   moment(m: Moment): void;
   lanternOf(f: Figure): Vector3;
   /** World position of a neighbourhood's landmark top. */

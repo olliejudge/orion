@@ -218,6 +218,7 @@ export class CityView {
   #activity(): void {
     if (!this.#layout || !this.#city || !this.#snap) return;
     const byId = new Map(this.#snap.projects.map((p) => [p.id, p]));
+    this.#city.setBots?.([...new Set(this.#snap.agents.map((a) => a.bot))]);
     const bots = new Map<string, Set<string>>();
     for (const a of this.#snap.agents) {
       if (a.state !== "working" || !a.projectId) continue;

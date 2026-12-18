@@ -1,17 +1,21 @@
-// The city between the projects: terraces stepping back from the river in
-// layers, then skyline flats, with a bank of fog between each layer (the
-// depth structure in style.ts). Also the street lamps, the bare plane trees
-// and the fog lying on the river. Nothing here carries data; it is the set
-// the neighbourhoods stand in.
+// The set the neighbourhoods stand in, built like a toy theatre from front
+// to back (art direction, "Depth staging"): ink wings and the south bank in
+// front, the river, six built rows stepping back through the depth ladder,
+// three far rows of bare house shapes with needle spires and bent mill
+// chimneys, then two painted backdrops. A scrim of mist stands in every gap.
+// Up the middle runs the vanishing street: it narrows and its houses shrink
+// toward the Crooked Hour, so it reads twice as long as it is. Nothing here
+// carries data.
 
-import { CylinderGeometry, Quaternion, Vector3 } from "three";
+import { Vector3 } from "three";
 import { EMBANKMENT_ROAD, RIVER, riverZ } from "../../plan/layout";
 import type { Point } from "../../plan/neighbourhood";
 import type { CityLayout } from "../../plan/streets";
-import { flat } from "./flats";
-import { row } from "./houses";
-import { K, Kit, M4 } from "./kit";
-import { FOG_BANKS, LAYERS, SHAPE } from "./style";
+import { backdrop } from "./flats";
+import { house, row } from "./houses";
+import { frustum, K, Kit, mul, RY, RZ, S, seg, shearXY, T } from "./kit";
+import { SCRIM, SHAPE, STAGE, tone } from "./style";
+import { CylinderGeometry } from "three";
 
 const EDGE = RIVER.halfWidth + EMBANKMENT_ROAD;
 
@@ -23,9 +27,41 @@ function segDist(p: Point, a: Point, b: Point): number {
   return Math.hypot(p.x - a.x - t * dx, p.z - a.z - t * dz);
 }
 
+/** The vanishing street: x of its centre line, and its half width and house scale at a distance back from the river. */
+export const MAIN = {
+  x: 0,
+  t(back: number): number {
+    return Math.max(0, Math.min(1, (back - STAGE.street.near) / (STAGE.street.far - STAGE.street.near)));
+  },
+  halfWidth(back: number): number {
+    const [a, b] = STAGE.street.halfWidth;
+    return a + (b - a) * MAIN.t(back);
+  },
+  scale(back: number): number {
+    const [a, b] = STAGE.street.scale;
+    return a + (b - a) * MAIN.t(back);
+  },
+  /** Whether (x, back) is inside the street or its houses. */
+  covers(x: number, back: number): boolean {
+    if (back < STAGE.street.near - 2 || back > STAGE.tower + 8) return false;
+    return Math.abs(x - MAIN.x) < MAIN.halfWidth(back) + 5.5 * MAIN.scale(back) + 0.75;
+  },
+  /** The square at the street's foot, on the north quay. */
+  square(x: number, back: number): boolean {
+    return back < STAGE.street.near + 1 && Math.abs(x - MAIN.x) < 15;
+  },
+};
+
+/** The Crooked Hour's foot (world). */
+export function towerFoot(): Vector3 {
+  return new Vector3(MAIN.x, 0, riverZ(MAIN.x) - STAGE.tower);
+}
+
 export interface Fabric {
-  /** Street lamps (feet) beyond the embankments. */
-  lamps: Point[];
+  /** Street lamps (feet) beyond the embankments, with an optional facing and scale. */
+  lamps: (Point & { s?: number; yaw?: number })[];
+  /** Trees: foot and scale. */
+  trees: (Point & { s: number })[];
 }
 
 export function buildFabric(layout: CityLayout, kit: Kit): Fabric {
@@ -37,92 +73,165 @@ export function buildFabric(layout: CityLayout, kit: Kit): Fabric {
     for (const bx of layout.plan.bridges) if (Math.abs(x - bx) < 4.5 && Math.abs(z - riverZ(x)) < EDGE + 14) return false;
     return true;
   };
-  const lamps: Point[] = [];
+  const back = (x: number, z: number): number => riverZ(x) - z;
+  const lamps: Fabric["lamps"] = [];
+  const trees: Fabric["trees"] = [];
   const depth = (SHAPE.depth[0] + SHAPE.depth[1]) / 2;
+  const reach = L + 60;
 
-  LAYERS.forEach((layer, li) => {
-    for (const side of [-1, 1]) {
-      // The south bank is the foreground: houses only, and not as deep.
-      if (side > 0 && (layer.kind === "flat" || li > 1)) continue;
-      const reach = L + 40 + li * 40;
-      for (let r = 0; r < layer.rows; r++) {
-        const off = EDGE + layer.offset + r * layer.spacing + depth / 2;
-        const zAt = (x: number): number => riverZ(x) * Math.max(0, 1 - off / 160) + side * off;
-        if (layer.kind === "houses") {
-          row(kit, -reach, reach, {
-            zAt,
-            south: side > 0,
-            // The south bank is lower, so the river stays in view across it.
-            min: side > 0 ? 2 : layer.floors[0],
-            max: side > 0 ? 3.4 : layer.floors[1],
-            noBack: side < 0,
-            skip: (x, z) => !clear(x, z, depth * 0.6 + 1),
-          });
-          // Lamps along the street in front of the row.
-          const sz = (x: number): number => zAt(x) - side * (depth / 2 + 1.5);
-          for (let x = -reach; x < reach; x += 15.5) {
-            const lx = x + kit.rr(-3, 3);
-            if (clear(lx, sz(lx), 1)) lamps.push({ x: lx, z: sz(lx) });
-          }
-        } else {
-          flat(kit, { z: zAt(0), x0: -reach - 200, x1: reach + 200, floors: layer.floors, haze: layer.haze });
-        }
-      }
-      // Fog lies in the gap in front of each layer.
-      if (li > 0) {
-        const z = side * (EDGE + layer.offset - 2);
-        for (let x = -reach - 100; x < reach + 100; x += 70) {
-          const sx = kit.rr(70, 130);
-          kit.card(x + kit.rr(-20, 20), kit.rr(FOG_BANKS.height[0], FOG_BANKS.height[1]) * 0.6, z + riverZ(x) * 0.5, sx, kit.rr(FOG_BANKS.height[0], FOG_BANKS.height[1]), kit.rr(FOG_BANKS.opacity[0], FOG_BANKS.opacity[1]), 1 + li * 0.2);
-        }
+  // North bank: six built rows, each a step paler.
+  STAGE.rows.forEach((rw, i) => {
+    const zAt = (x: number): number => riverZ(x) * Math.max(0, 1 - rw.z / 200) - rw.z - depth / 2 + 1;
+    row(kit, -reach, reach, {
+      zAt,
+      layer: rw.layer,
+      min: rw.floors[0],
+      max: rw.floors[1],
+      noBack: true,
+      skip: (x, z) => !clear(x, z, depth * 0.6 + 0.5) || (i < 2 ? MAIN.square(x, back(x, z)) : MAIN.covers(x, back(x, z))),
+    });
+    if (i < 4) {
+      // Lamps along the street in front of the row: dim, so the ground stays blue between them.
+      const sz = (x: number): number => zAt(x) + depth / 2 + 1.2;
+      for (let x = -reach; x < reach; x += 15.5) {
+        const lx = x + kit.rr(-3, 3);
+        if (clear(lx, sz(lx), 1) && !MAIN.covers(lx, back(lx, sz(lx))) && !MAIN.square(lx, back(lx, sz(lx)))) lamps.push({ x: lx, z: sz(lx) });
       }
     }
   });
+  // Far rows: bare shapes, few windows.
+  for (const rw of STAGE.far) {
+    row(kit, -reach - 120, reach + 120, {
+      zAt: (x) => riverZ(x) * 0.3 - rw.z,
+      layer: rw.layer,
+      far: true,
+      min: rw.floors[0],
+      max: rw.floors[1],
+      skip: (x) => Math.abs(x - MAIN.x) < 8 && rw.z < 120,
+    });
+  }
+  for (const b of STAGE.backdrops) backdrop(kit, { z: -b.z, width: (reach + 300) * 2, height: b.height, layer: b.layer, k: b.k, count: b.count });
 
-  // Fog on the river, and a haze over the far roofs.
+  // The vanishing street: both sides lean in over it and shrink with distance.
+  for (const side of [-1, 1]) {
+    let bk = STAGE.street.near;
+    while (bk < STAGE.street.far) {
+      const sc = MAIN.scale(bk);
+      const w = kit.rr(4 * K, 6.4 * K);
+      const d = kit.rr(8 * K, 10 * K);
+      const x = MAIN.x + side * (MAIN.halfWidth(bk) + (d * sc) / 2);
+      const z = riverZ(MAIN.x) - bk - (w * sc) / 2;
+      house(kit, x, z, -side * (Math.PI / 2), w, d, Math.round(kit.rr(4, 6.6)), {
+        s: sc,
+        layer: MAIN.t(bk) < 0.45 ? 2 : 3,
+        lean: [kit.rr(-0.08, 0.08), kit.rr(0.05, 0.16)],
+        shop: kit.r() < 0.45,
+        endL: true,
+        endR: true,
+        noBack: true,
+      });
+      bk += w * sc - 0.05;
+    }
+  }
+  for (let bk = STAGE.street.near + 2; bk < STAGE.street.far; bk += 7.5 * MAIN.scale(bk))
+    for (const side of [-1, 1]) lamps.push({ x: MAIN.x + side * (MAIN.halfWidth(bk) - 0.6 * MAIN.scale(bk)), z: riverZ(MAIN.x) - bk, s: 1.6 * MAIN.scale(bk) / 1.3, yaw: side > 0 ? Math.PI : 0 });
+  // Lamps round the square.
+  for (const [x, bk] of [[-13.5, 26], [13.5, 26], [-13.5, 42], [13.5, 42], [-6, 23.5], [6, 23.5]] as const) lamps.push({ x: MAIN.x + x, z: riverZ(MAIN.x) - bk, s: 1.3 });
+
+  // Far flats: needle spires and bent mill chimneys. No domes: nothing nameable.
+  for (const [x, z, hh] of [[-24, 100, 31], [50, 106, 27], [118, 95, 35], [-131, 90, 29], [165, 125, 38], [-175, 132, 41], [-75, 114, 45], [86, 135, 43], [-48, 148, 48], [210, 110, 33], [-220, 105, 36]] as const) {
+    const m = mul(T(x, 0, -z), shearXY(kit.rr(-0.09, 0.09), 0));
+    const w = hh * 0.11;
+    kit.add(frustum(w, w, hh * 0.5, 0.8), m, tone(4, 0.9));
+    kit.add(new CylinderGeometry(0.15, w * 0.62, hh * 0.52, 4).rotateY(Math.PI / 4).translate(0, hh * 0.76, 0), m, tone(4, 1.15), 0);
+  }
+  for (const [x, z, hh] of [[102, 75, 30], [111, 79, 24], [-107, 75, 28], [150, 100, 34]] as const) {
+    const m = mul(T(x, 0, -z), shearXY(kit.rr(-0.05, 0.05), 0));
+    const a = kit.rr(-0.1, 0.1);
+    kit.add(new CylinderGeometry(0.85, 1.3, hh * 0.6, 8).translate(0, hh * 0.3, 0), m, tone(3, 0.9), 0);
+    const m2 = mul(m, T(0, hh * 0.6, 0), RZ(a));
+    kit.add(new CylinderGeometry(0.55, 0.85, hh * 0.4, 8).translate(0, hh * 0.2, 0), m2, tone(3, 0.9), 0);
+    const p = new Vector3(0, hh * 0.4 + 0.5, 0).applyMatrix4(m2);
+    kit.smokes.push(p, p.clone());
+  }
+
+  // South bank: the foreground, all ink, low so the river stays in view; a quay yard in the middle.
+  STAGE.south.forEach((d0, i) => {
+    row(kit, -reach, reach, {
+      zAt: (x) => riverZ(x) * Math.max(0, 1 - d0 / 200) + d0 + depth / 2 - 1,
+      south: true,
+      layer: 0,
+      min: 3,
+      max: 4.6 + i * 0.4,
+      skip: (x, z) => !clear(x, z, depth * 0.6 + 0.5) || (x > -26 && x < 50),
+    });
+  });
+  for (const [x, z, w] of [[-17, 42, 10], [42, 46, 12], [15, 52, 15]] as const) house(kit, x, z, Math.PI + kit.rr(-0.2, 0.2), w, 5, 1, { shop: false, layer: 0, noBack: true });
+  for (let i = 0; i < 26; i++) {
+    const x = kit.rr(-22, 47);
+    const z = kit.rr(26, 50);
+    if (!clear(x, z, 1)) continue;
+    const n = 1 + Math.floor(kit.r() * 3);
+    for (let j = 0; j < n; j++) kit.box(mul(T(x + kit.rr(-0.75, 0.75), 0.3, z + kit.rr(-0.75, 0.75)), RY(kit.rr(0, 3))), kit.rr(0.5, 0.9), kit.rr(0.45, 0.75), kit.rr(0.5, 0.9), tone(0, kit.rr(1, 1.8)), 0);
+  }
+  for (const x of [-15, 48, 75]) {
+    const z = riverZ(x) + EDGE + 2.5;
+    if (!clear(x, z, 1)) continue;
+    const cm = mul(T(x, 0, z), RY(kit.rr(-0.4, 0.4)));
+    kit.box(mul(cm, T(0, 2, 0)), 1.6, 4, 1.6, tone(0, 1.5), 0);
+    kit.box(mul(cm, T(0, 4.3, 0)), 2.1, 0.6, 2.1, tone(0, 1), 0);
+    kit.add(seg(new Vector3(0, 4.6, 0), new Vector3(0, 14, -7), 0.18, 0.1, 4), cm, tone(0, 1), 0);
+    kit.add(seg(new Vector3(0, 4.6, 0.6), new Vector3(0, 7.5, 2.2), 0.14, 0.1, 4), cm, tone(0, 1), 0);
+  }
+  // The wings: an oversized ink house on the left of the default view and a bare tree on the right.
+  house(kit, -23.5, 75, Math.PI, 3.5, 4.5, 11, { s: 1.35, layer: 0, lean: [-0.08, 0], shop: false, noBack: true });
+  trees.push({ x: 39, z: 79, s: 3.4 });
+
+  // Mist: on the river, and a scrim in every gap between rows, thicker and paler with each step back.
   for (let i = 0; i < 30; i++) {
     const x = kit.rr(-L - 150, L + 150);
-    kit.card(x, RIVER.waterY + kit.rr(1, 3.5), riverZ(x) + kit.rr(-RIVER.halfWidth + 3, RIVER.halfWidth - 3), kit.rr(60, 120), kit.rr(4, 8), kit.rr(0.1, 0.22), kit.rr(0.7, 1.2));
+    kit.card(x, RIVER.waterY + kit.rr(1, 3.5), riverZ(x) + kit.rr(-RIVER.halfWidth + 2, RIVER.halfWidth - 2), kit.rr(60, 120), kit.rr(4, 8), kit.rr(0.1, 0.22), kit.rr(0.7, 1.2));
   }
-  for (let i = 0; i < 10; i++) kit.card(kit.rr(-L - 200, L + 200), kit.rr(2, 7), -kit.rr(160, 260), kit.rr(130, 210), kit.rr(7, 11), kit.rr(0.06, 0.12), kit.rr(1.4, 2.0));
+  STAGE.scrims.forEach((d, i) => {
+    for (let j = 0; j < 9; j++) {
+      const x = kit.rr(-reach - 100, reach + 100);
+      kit.card(x, kit.rr(1.5, 4.5) + i * 0.8, riverZ(x) * 0.5 - d + kit.rr(-1.5, 1.5), kit.rr(75, 150), kit.rr(SCRIM.height[0], SCRIM.height[1]) + i * SCRIM.heightStep, kit.rr(SCRIM.opacity[0], SCRIM.opacity[1]) + i * SCRIM.perStep, 1 + i * SCRIM.tintStep);
+    }
+  });
+  for (let i = 0; i < 5; i++) kit.card(MAIN.x + kit.rr(-5, 5), kit.rr(1, 3), riverZ(MAIN.x) - kit.rr(STAGE.street.near, STAGE.street.far), kit.rr(20, 35), kit.rr(2.5, 4.5), kit.rr(0.08, 0.14), 1.5);
 
-  // Bare plane trees along the north quay, a few on the south.
+  // Bare trees along the north quay, a few on the south, and two at the square.
   for (let x = -L - 60; x <= L + 60; x += 17) {
     const tx = x + kit.rr(-1.5, 1.5);
     const tz = riverZ(tx) - EDGE + 1.2;
-    if (clear(tx, tz, 0.5)) tree(kit, tx, tz, kit.rr(0.9, 1.25));
+    if (clear(tx, tz, 0.5) && !MAIN.square(tx, back(tx, tz))) trees.push({ x: tx, z: tz, s: kit.rr(0.9, 1.25) });
     if (kit.r() < 0.5) {
       const sx = x + 8 + kit.rr(-1.5, 1.5);
       const sz = riverZ(sx) + EDGE - 1.2;
-      if (clear(sx, sz, 0.5)) tree(kit, sx, sz, kit.rr(0.8, 1.1));
+      if (clear(sx, sz, 0.5)) trees.push({ x: sx, z: sz, s: kit.rr(0.8, 1.1) });
     }
   }
-  return { lamps };
+  trees.push({ x: MAIN.x - 12, z: riverZ(MAIN.x) - 33, s: 1.5 }, { x: MAIN.x + 12.5, z: riverZ(MAIN.x) - 35, s: 1.35 });
+  for (const t of trees) tree(kit, t.x, t.z, t.s);
+  void S;
+  return { lamps, trees };
 }
 
-/** A bare winter plane tree: Grimshaw's signature silhouette. Trunk and boughs are solids; twigs are lines. */
+/** A bare tree: thin, crooked limbs that fork and taper. Trunk and boughs are solids; twigs are lines. No curls. */
 export function tree(kit: Kit, x: number, z: number, sc: number): void {
-  const up = new Vector3(0, 1, 0);
   const grow = (p: Vector3, dir: Vector3, len: number, r: number, depth: number): void => {
     const q = p.clone().addScaledVector(dir, len);
-    if (depth < 2) {
-      const m = M4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(up, dir));
-      m.setPosition(p);
-      kit.add(trunk(r, len), m, "#0b0f12", 0);
-    } else kit.twigs.push(p.x, p.y, p.z, q.x, q.y, q.z);
+    if (depth < 3) kit.add(seg(p, q, r, r * 0.62, 4), T(0, 0, 0), tone(0, 1), 0);
+    else kit.twigs.push(p.x, p.y, p.z, q.x, q.y, q.z);
     if (depth >= 5) return;
-    const n = depth < 1 ? 3 : 2 + (kit.r() < 0.35 ? 1 : 0);
+    const n = depth < 1 ? 3 : 2;
     for (let i = 0; i < n; i++) {
       const d2 = dir
         .clone()
-        .add(new Vector3(kit.rr(-1, 1), kit.rr(-0.15, 0.75), kit.rr(-1, 1)).multiplyScalar(0.62))
+        .add(new Vector3(kit.rr(-1, 1), kit.rr(-0.15, 0.75), kit.rr(-1, 1)).multiplyScalar(0.66))
         .normalize();
       grow(q, d2, len * kit.rr(0.62, 0.8), r * 0.6, depth + 1);
     }
   };
-  grow(new Vector3(x, 0, z), new Vector3(kit.rr(-0.08, 0.08), 1, kit.rr(-0.08, 0.08)).normalize(), 5.2 * sc * K, 0.42 * sc * K, 0);
-}
-
-function trunk(r: number, len: number): CylinderGeometry {
-  return new CylinderGeometry(r * 0.62, r, len, 5).translate(0, len / 2, 0);
+  grow(new Vector3(x, 0, z), new Vector3(kit.rr(-0.2, 0.2), 1, kit.rr(-0.1, 0.1)).normalize(), 5.6 * sc * K, 0.4 * sc * K, 0);
 }

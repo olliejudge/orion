@@ -1,101 +1,163 @@
 // Everything the art direction may still change, in one place: the palette,
-// the fog, the depth layers and the silhouette proportions. The generators
-// read only from here, so a new palette or shape language is an edit to this
-// file (docs/city/art-direction.md, "Palette" and "Shape language").
+// the fog, the depth staging and the shape language (docs/city/art-direction.md,
+// round 3: "a crooked blue city built as a stage set"). The generators read
+// only from here.
 //
-// Current palette: three colour families. Sky and fog are green-gold toward
-// the moon and teal away from it, everything solid is a dark blue-grey
-// silhouette, and only gaslight, windows, the moon and lanterns shine.
+// Every solid is a blue, and its blue is its depth layer: six steps from ink
+// at the front to cold haze at the back. Warm light (gaslight and windows) is
+// the only warm colour; agent lanterns use black-light colours nothing else
+// may use; the ghost-light is the one uncanny accent.
 
 import { Color } from "three";
 import { hash } from "../../rand";
 
+/** The depth ladder, front to back: ink, midnight, indigo, slate blue, moonlit cobalt, cold haze. */
+export const LADDER = ["#03050c", "#0a1024", "#131c3a", "#1d2c55", "#2c4273", "#44689c"] as const;
+export type Layer = 0 | 1 | 2 | 3 | 4 | 5;
+
+/** A tone within a layer: walls 0.8–1.25, roofs 1.3–1.7, trim 1.9. */
+export function tone(layer: number, k: number): Color {
+  return new Color(LADDER[Math.max(0, Math.min(5, Math.round(layer)))] ?? LADDER[0]).multiplyScalar(k);
+}
+
 export const P = {
-  skyTop: "#07131c",
-  skyMid: "#173a3c",
-  hazeCool: "#2f5a58",
-  hazeWarm: "#b9b56a",
-  moonGlow: "#f1e3a0",
-  moon: "#fff7d6",
-  roofs: ["#1b2931", "#22323a", "#1a262d", "#263338"],
-  walls: ["#1b222b", "#232831", "#2b262c", "#30282a", "#262b2a", "#1f2a2e", "#352b28"],
-  stone: "#3a4648",
-  trim: "#4a5552",
-  iron: "#0b0e11",
-  ground: "#141b1f",
-  street: "#1b2326",
-  quay: "#26302f",
-  pots: "#3b2a26",
+  skyTop: "#040716",
+  skyMid: "#0d1a3f",
+  hazeCool: "#1d3766",
+  hazeWarm: "#7fb6de",
+  moonGlow: "#bfe2f5",
+  moon: "#eef8ff",
+  moonlight: "#a9cbff",
+  fill: "#4468b8",
+  iron: "#03050c",
+  ground: "#0b1226",
+  street: "#0e1630",
+  quay: "#141f3d",
+  stone: "#26365c",
+  trim: "#34497a",
   win: ["#ffb347", "#ff9d3c", "#ffc867", "#ffd98a", "#ff8a2e"],
-  seaGlass: "#7fe6c4",
-  darkGlass: "#1d3238",
-  gaslight: "#ffae45",
+  darkGlass: "#0c1836",
+  gaslight: "#ffb04a",
   furnace: "#ff6a2a",
-  coat: "#07090b",
-  haze: "#4f6a5c",
+  ghost: "#dff4ff",
+  coat: "#020308",
+  mist: "#5f8fc6",
+  sail: ["#6c7fa6", "#6f82ad", "#5d709c"],
+  /** Black-light lantern colours, one per bot. Nothing else in the city may use them. */
+  bots: ["#ff4fa3", "#b6ff3a", "#4df3ff", "#fff04a", "#c08cff"],
+  /** Status marks: waiting on a person, and stuck. */
+  waiting: "#ffb04a",
+  stuck: "#ff3b3b",
 } as const;
 
 export const pickOf = <T>(list: readonly T[], u: number): T => list[Math.min(list.length - 1, Math.floor(u * list.length))] as T;
 
+let botOrder: string[] = [];
+
+/** Fixes which bot gets which lantern colour: the first five (sorted) get the five colours. */
+export function setBots(ids: Iterable<string>): void {
+  botOrder = [...new Set(ids)].sort();
+}
+
 /**
- * A bot's lantern colour: stable per bot id. Hues avoid the gaslight band
- * (orange to gold), so a lantern never reads as a street lamp, and are
- * fully saturated, so it is the most saturated thing near its figure.
+ * A bot's lantern colour. The first five bots get the five black-light
+ * colours; beyond that colours repeat at a different brightness, so two bots
+ * in the same colour still differ.
  */
 export function botColor(bot: string): Color {
-  const h = hash(bot);
-  // 80°..340°: lime, green, sea-glass, cyan, blue, violet, magenta, rose.
-  const hue = 80 + ((h >>> 3) % 260);
-  return new Color().setHSL(hue / 360, 1, 0.6);
+  let i = botOrder.indexOf(bot);
+  if (i < 0) i = hash(bot) % 15;
+  const n = P.bots.length;
+  const c = new Color(P.bots[i % n] ?? P.bots[0]);
+  const round = Math.floor(i / n) % 3;
+  return round === 0 ? c : round === 1 ? c.lerp(new Color("#ffffff"), 0.35) : c.multiplyScalar(0.7);
 }
 
 /** Fog, in world units (see atmo.ts for the model). */
 export const FOG = {
   /** Clear air around the camera. */
-  start: 30,
+  start: 35,
   /** Distance fog per unit. */
-  density: 0.0019,
+  density: 0.0026,
   /** Extra fog at water level, thinning with height. */
-  heightDensity: 0.012,
-  heightFalloff: 0.11,
+  heightDensity: 0.017,
+  heightFalloff: 0.1,
 } as const;
 
 /** Look units per style-frame unit: the city is drawn at half the frames' scale. */
 export const K = 0.5;
 
-/** Silhouette proportions of the houses. */
+/** The shape language, as numbers (art direction, "Shape language"). */
 export const SHAPE = {
   /** Storey height. */
   floor: 3.1 * K,
-  /** Frontage and depth of a terrace house. */
-  width: [5.2 * K, 8.6 * K],
-  depth: [9 * K, 11.5 * K],
-  /** Lean (shear per unit height) and twist, radians. */
-  lean: 0.035,
-  twist: 0.03,
-  /** Share of gable, then mansard; the rest are hipped. */
-  gable: 0.62,
-  mansard: 0.24,
-  /** Roof pitch as a share of the depth. */
-  pitch: [0.55, 0.8],
-  chimney: [1.1, 2.3],
+  /** Frontage and depth of a house: tall and thin. */
+  width: [3.8 * K, 6.6 * K],
+  depth: [7.5 * K, 9.5 * K],
+  floors: [4, 7],
+  /** Walls widen toward the top by up to this share. */
+  topHeavy: [0.92, 1.22],
+  /** Sideways and forward lean (shear per unit height). */
+  lean: 0.1,
+  leanForward: 0.04,
+  twist: 0.05,
+  /** Shares of narrow gable, then witch hat; the rest are mansards. */
+  gable: 0.55,
+  witch: 0.3,
+  /**
+   * Restraint: the curl is a rare accent, not a motif (Ollie, round 3
+   * review). Chance that an ordinary roof carries one: off. Only the Crooked
+   * Hour's hat and one other landmark curl; roofs, chimneys, lamps, trees,
+   * smoke and mist never do.
+   */
+  curl: 0,
+  /** Roof height. */
+  roof: [5.5 * K, 11 * K],
+  /** Chimneys: two sections, kinked. */
+  chimney: [2.5 * K, 5 * K],
+  kink: 0.16,
+  /** Windows: tall, narrow, never straight. */
+  window: [0.85 * K, 1.95 * K],
+  windowTilt: 0.07,
 } as const;
 
 /**
- * The depth structure: the city recedes in layers like flats on a stage,
- * each further one taller (forced perspective), lighter toward the haze, and
- * separated from the next by a bank of fog. `offset` is the distance of a
- * layer's first row from the river's edge; near layers are full houses,
- * far ones are cut-out skyline flats.
+ * Depth staging, in world units from the river's centre line (the frames'
+ * metres times K). Rows step back from the river; each is one layer of the
+ * ladder; mist stands in every gap.
  */
-export const LAYERS = [
-  { offset: 4, rows: 3, spacing: 10.5, floors: [3, 4.8], kind: "houses", haze: 0 },
-  { offset: 37, rows: 2, spacing: 12, floors: [3.4, 5.6], kind: "houses", haze: 0.05 },
-  { offset: 72, rows: 2, spacing: 14, floors: [4, 6.5], kind: "flat", haze: 0.12 },
-  { offset: 118, rows: 2, spacing: 20, floors: [5, 8], kind: "flat", haze: 0.22 },
-  { offset: 175, rows: 2, spacing: 26, floors: [6, 10], kind: "flat", haze: 0.36 },
-  { offset: 250, rows: 1, spacing: 0, floors: [8, 13], kind: "flat", haze: 0.5 },
-] as const;
+export const STAGE = {
+  /** Built rows on the north bank: distance from the river's centre, layer, floors. */
+  rows: [
+    { z: 29, layer: 1, floors: [3, 5] },
+    { z: 40, layer: 1, floors: [3.3, 5.6] },
+    { z: 52, layer: 2, floors: [3.6, 6.2] },
+    { z: 65, layer: 2, floors: [3.9, 6.8] },
+    { z: 79, layer: 3, floors: [4.2, 7.4] },
+    { z: 93, layer: 3, floors: [4.5, 8] },
+  ],
+  /** Far rows: house shapes without windows worth counting. */
+  far: [
+    { z: 111, layer: 4, floors: [5.7, 10.1] },
+    { z: 131, layer: 4, floors: [7, 12] },
+    { z: 155, layer: 4, floors: [8.7, 14.5] },
+  ],
+  /** Painted backdrops. */
+  backdrops: [
+    { z: 186, layer: 4, k: 1.15, height: 42, count: 60 },
+    { z: 235, layer: 5, k: 1.0, height: 56, count: 54 },
+  ],
+  /** Mist scrims: distance, then opacity and tint growing with each step back. */
+  scrims: [34.5, 46, 58.5, 72, 86, 102, 121, 143, 170],
+  /** The Crooked Hour and the vanishing street that runs up to it. */
+  tower: 112,
+  street: { near: 46, far: 102, halfWidth: [8.5, 2.3], scale: [1, 0.5] },
+  /** The south bank: rows facing the river, all ink. */
+  south: [28, 38.5, 49.5],
+} as const;
 
-/** Fog banks between layers: opacity and height of the cards. */
-export const FOG_BANKS = { opacity: [0.08, 0.18], height: [4, 9] } as const;
+/** Mist scrims: base opacity and height, growing with each step back. */
+export const SCRIM = { opacity: [0.06, 0.11], perStep: 0.012, height: [4.5, 8], heightStep: 1.1, tintStep: 0.16 } as const;
+
+/** How many follow spots may stand at once before they merge by neighbourhood. */
+export const MAX_SPOTS = 12;

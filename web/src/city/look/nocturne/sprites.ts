@@ -5,6 +5,9 @@
 
 import {
   AdditiveBlending,
+  ConeGeometry,
+  DoubleSide,
+  Euler,
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
@@ -27,7 +30,8 @@ import {
 } from "three";
 import { RIVER, riverZ } from "../../plan/layout";
 import { ATMO } from "./atmo";
-import type { CardRec, GlowRec, PoolRec } from "./kit";
+import type { CardRec, GlowRec, PoolRec, ShaftRec } from "./kit";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { P } from "./style";
 
 /** A soft round falloff, drawn once (a flat fallback where there is no canvas). */
@@ -295,7 +299,7 @@ export function buildCards(list: readonly CardRec[], seed: () => number): Mesh |
   g.setAttribute("at", new InstancedBufferAttribute(at, 4));
   g.setAttribute("shape", new InstancedBufferAttribute(shape, 4));
   g.instanceCount = list.length;
-  const haze = new Color(P.haze).multiplyScalar(0.5);
+  const haze = new Color(P.mist).multiplyScalar(0.5);
   const mat = new ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -339,4 +343,89 @@ export function buildCards(list: readonly CardRec[], seed: () => number): Mesh |
   m.frustumCulled = false;
   m.renderOrder = 5;
   return m;
+}
+
+const SHAFT_VERTEX = /* glsl */ `
+  attribute vec3 color; attribute float height;
+  varying float vT; varying vec3 vC; varying vec3 vN; varying vec3 vV;
+  void main() {
+    vT = clamp(position.y / max(height, 1e-3), 0.0, 1.0);
+    vC = color;
+    vec4 wp = modelMatrix * vec4(position.x, position.y, position.z, 1.0);
+    vN = normalize(mat3(modelMatrix) * normal);
+    vV = normalize(cameraPosition - wp.xyz);
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }`;
+const SHAFT_FRAGMENT = /* glsl */ `
+  varying float vT; varying vec3 vC; varying vec3 vN; varying vec3 vV;
+  void main() {
+    // Soft at the edges (where the cone's side turns away), fading to nothing at the top.
+    float e = pow(abs(dot(normalize(vN), normalize(vV))), 1.5);
+    gl_FragColor = vec4(vC * e * (1.0 - vT) * (1.0 - 0.6 * vT), 1.0);
+  }`;
+
+function shaftMaterial(): ShaderMaterial {
+  return new ShaderMaterial({ transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, vertexShader: SHAFT_VERTEX, fragmentShader: SHAFT_FRAGMENT });
+}
+
+function coneGeometry(s: ShaftRec): BufferGeometry {
+  const g = new ConeGeometry(s.r, s.h, 20, 1, true).translate(0, s.h / 2, 0);
+  const n = g.getAttribute("position").count;
+  const h = new Float32Array(n).fill(s.h);
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) col.set([s.c.r, s.c.g, s.c.b], i * 3);
+  g.setAttribute("height", new BufferAttribute(h, 1));
+  g.setAttribute("color", new BufferAttribute(col, 3));
+  g.deleteAttribute("uv");
+  g.applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(s.tiltX, 0, s.tiltZ)).setPosition(s.x, s.y, s.z));
+  return g.index ? g.toNonIndexed() : g;
+}
+
+/** The static spot cones (cold spots on set pieces), merged into one draw call. */
+export function buildShafts(list: readonly ShaftRec[]): Mesh | null {
+  if (list.length === 0) return null;
+  const g = mergeGeometries(list.map(coneGeometry));
+  if (!g) return null;
+  // Height is per cone, so the fade is measured in each cone's own frame: store local y.
+  const m = new Mesh(g, shaftMaterial());
+  m.renderOrder = 4;
+  m.frustumCulled = false;
+  m.layers.set(1);
+  return m;
+}
+
+/**
+ * Follow spots for the bots: one cone per active bot in its colour, about
+ * 20 units tall, standing over it. Instanced; capped (style.MAX_SPOTS).
+ */
+export class Spots {
+  readonly mesh: InstancedMesh;
+  readonly #color: InstancedBufferAttribute;
+  readonly #m = new Matrix4();
+  constructor(capacity: number, height = 20, radius = 1.7) {
+    const g = new ConeGeometry(radius, height, 20, 1, true).translate(0, height / 2, 0);
+    g.deleteAttribute("uv");
+    g.setAttribute("height", new BufferAttribute(new Float32Array(g.getAttribute("position").count).fill(height), 1));
+    // Per-instance colour replaces the per-vertex one.
+    const mat = shaftMaterial();
+    mat.vertexShader = SHAFT_VERTEX.replace("attribute vec3 color;", "attribute vec3 spot;").replace("vC = color;", "vC = spot;").replace("vec4 wp = modelMatrix * vec4(position.x, position.y, position.z, 1.0);", "vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);").replace("vN = normalize(mat3(modelMatrix) * normal);", "vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);");
+    this.#color = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+    this.#color.setUsage(DynamicDrawUsage);
+    g.setAttribute("spot", this.#color);
+    this.mesh = new InstancedMesh(g, mat, capacity);
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 4;
+    this.mesh.layers.set(1);
+  }
+  set(i: number, x: number, z: number, c: Color, k: number, scale = 1): void {
+    this.#m.makeScale(scale, scale, scale).setPosition(x, 0, z);
+    this.mesh.setMatrixAt(i, this.#m);
+    this.#color.setXYZ(i, c.r * k, c.g * k, c.b * k);
+  }
+  commit(n: number): void {
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.#color.needsUpdate = true;
+  }
 }

@@ -7,6 +7,9 @@ import type { Agent, Delta, Entities, Event, Snapshot, State } from "./wire";
 type Kind = keyof Entities;
 const KINDS: Kind[] = ["machines", "projects", "bots", "workspaces", "agents"];
 
+/** How long a working agent may stay silent before the city calls it stuck. */
+export const STUCK_MS = 20 * 60_000;
+
 export class World {
   #maps: { [K in Kind]: Map<string, Entities[K][number]> } = {
     machines: new Map(),
@@ -17,6 +20,10 @@ export class World {
   };
   view: "public" | "private" = "public";
   demo = false;
+  /** The feed's clock: the last snapshot's or delta's time, so stuck needs no local clock. */
+  ts = 0;
+  /** The serving Orion's version, when the feed sends one. */
+  version: string | undefined;
 
   constructor(demo = false) {
     this.demo = demo;
@@ -25,6 +32,8 @@ export class World {
   /** Starts over from a snapshot. Returns its events (the recent past). */
   reset(s: Snapshot): Event[] {
     this.view = s.view;
+    this.ts = s.ts;
+    this.version = s.version;
     for (const k of KINDS) {
       const m = this.#maps[k] as Map<string, { id: string }>;
       m.clear();
@@ -35,6 +44,7 @@ export class World {
 
   /** Applies a delta. Returns its new events. */
   apply(d: Delta): Event[] {
+    this.ts = Math.max(this.ts, d.ts);
     for (const k of KINDS) {
       const m = this.#maps[k] as Map<string, { id: string }>;
       for (const e of (d.upsert[k] ?? []) as { id: string }[]) m.set(e.id, e);
@@ -43,7 +53,7 @@ export class World {
     return d.events;
   }
 
-  city(): CitySnapshot {
+  city(now = this.ts): CitySnapshot {
     const { machines, projects, bots, workspaces, agents } = this.#maps;
     const online = (id: string): boolean => machines.get(id)?.online ?? false;
     const state = (s: State, machine: string): AgentState => (online(machine) ? s : "offline");
@@ -61,6 +71,9 @@ export class World {
         role: "worker",
         host: host(a.machine),
         state: state(a.state, a.machine),
+        since: a.since,
+        lastActivity: a.lastActivity,
+        stuck: online(a.machine) && a.state === "working" && a.lastActivity !== undefined && now - a.lastActivity > STUCK_MS,
         projectId: a.project ?? ws?.project ?? null,
         workspace: ws?.private?.name,
         task: privateTask(a),

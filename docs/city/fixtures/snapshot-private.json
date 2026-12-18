@@ -1,7 +1,7 @@
 {
   "type": "snapshot",
   "view": "private",
-  "seq": 81,
+  "seq": 77,
   "ts": 1800000060000,
   "version": "fixture",
   "machines": [
@@ -29,12 +29,12 @@
         "orca"
       ],
       "state": "working",
-      "workspaces": 1,
+      "workspaces": 2,
       "agents": {
         "idle": 0,
         "working": 1,
         "waiting": 0,
-        "finished": 0
+        "finished": 1
       },
       "lastActivity": 1800000058000
     },
@@ -45,13 +45,13 @@
         "git",
         "orca"
       ],
-      "state": "finished",
-      "workspaces": 1,
+      "state": "working",
+      "workspaces": 3,
       "agents": {
         "idle": 0,
-        "working": 0,
+        "working": 3,
         "waiting": 0,
-        "finished": 1
+        "finished": 0
       },
       "lastActivity": 1800000058000
     },
@@ -62,15 +62,15 @@
         "git",
         "orca"
       ],
-      "state": "working",
-      "workspaces": 2,
+      "state": "finished",
+      "workspaces": 1,
       "agents": {
         "idle": 0,
-        "working": 2,
+        "working": 0,
         "waiting": 0,
-        "finished": 0
+        "finished": 1
       },
-      "lastActivity": 1800000058000
+      "lastActivity": 1800000018000
     },
     {
       "id": "p-9ad3945bb05e",
@@ -80,12 +80,12 @@
         "orca"
       ],
       "state": "working",
-      "workspaces": 2,
+      "workspaces": 1,
       "agents": {
         "idle": 0,
         "working": 1,
         "waiting": 0,
-        "finished": 1
+        "finished": 0
       },
       "lastActivity": 1800000058000
     },
@@ -93,16 +93,18 @@
       "id": "p-df802c1566d9",
       "name": "omnibus",
       "sources": [
-        "git"
+        "git",
+        "orca"
       ],
-      "state": "idle",
-      "workspaces": 0,
+      "state": "waiting",
+      "workspaces": 2,
       "agents": {
         "idle": 0,
         "working": 0,
-        "waiting": 0,
-        "finished": 0
-      }
+        "waiting": 1,
+        "finished": 1
+      },
+      "lastActivity": 1800000058000
     },
     {
       "id": "p-f5c5074eded9",
@@ -111,15 +113,15 @@
         "git",
         "orca"
       ],
-      "state": "finished",
+      "state": "waiting",
       "workspaces": 3,
       "agents": {
         "idle": 0,
         "working": 0,
-        "waiting": 0,
-        "finished": 3
+        "waiting": 1,
+        "finished": 2
       },
-      "lastActivity": 1800000058000
+      "lastActivity": 1800000052000
     }
   ],
   "bots": [
@@ -129,15 +131,16 @@
       "machine": "m-81c05a962eff",
       "agentType": "claude",
       "paused": false,
-      "state": "finished",
-      "workspaces": 0,
+      "state": "working",
+      "project": "p-2eeaff5c002a",
+      "workspaces": 2,
       "agents": {
         "idle": 0,
-        "working": 0,
+        "working": 1,
         "waiting": 0,
-        "finished": 1
+        "finished": 2
       },
-      "lastActivity": 1800000036000
+      "lastActivity": 1800000018000
     },
     {
       "id": "b-149ebf05833c",
@@ -145,14 +148,14 @@
       "machine": "m-81c05a962eff",
       "agentType": "claude",
       "paused": false,
-      "state": "working",
-      "project": "p-404fcc583b21",
-      "workspaces": 4,
+      "state": "waiting",
+      "project": "p-f5c5074eded9",
+      "workspaces": 3,
       "agents": {
         "idle": 0,
-        "working": 2,
-        "waiting": 0,
-        "finished": 3
+        "working": 1,
+        "waiting": 1,
+        "finished": 2
       },
       "lastActivity": 1800000058000
     },
@@ -163,13 +166,13 @@
       "agentType": "claude",
       "paused": false,
       "state": "working",
-      "project": "p-9ad3945bb05e",
-      "workspaces": 1,
+      "project": "p-0076ce7b30ab",
+      "workspaces": 4,
       "agents": {
         "idle": 0,
-        "working": 1,
+        "working": 2,
         "waiting": 0,
-        "finished": 1
+        "finished": 3
       },
       "lastActivity": 1800000058000
     },
@@ -179,16 +182,15 @@
       "machine": "m-81c05a962eff",
       "agentType": "claude",
       "paused": false,
-      "state": "working",
-      "project": "p-0076ce7b30ab",
-      "workspaces": 1,
+      "state": "finished",
+      "workspaces": 0,
       "agents": {
         "idle": 0,
-        "working": 1,
+        "working": 0,
         "waiting": 0,
         "finished": 1
       },
-      "lastActivity": 1800000058000
+      "lastActivity": 1800000008000
     },
     {
       "id": "b-4b6a5d005286",
@@ -196,14 +198,14 @@
       "machine": "m-81c05a962eff",
       "agentType": "claude",
       "paused": false,
-      "state": "working",
-      "project": "p-f5c5074eded9",
+      "state": "waiting",
+      "project": "p-df802c1566d9",
       "workspaces": 2,
       "agents": {
         "idle": 0,
         "working": 1,
-        "waiting": 0,
-        "finished": 2
+        "waiting": 1,
+        "finished": 1
       },
       "lastActivity": 1800000058000
     },
@@ -214,7 +216,7 @@
       "agentType": "claude",
       "paused": false,
       "state": "finished",
-      "project": "p-2eeaff5c002a",
+      "project": "p-0076ce7b30ab",
       "workspaces": 1,
       "agents": {
         "idle": 0,
@@ -222,65 +224,74 @@
         "waiting": 0,
         "finished": 2
       },
-      "lastActivity": 1800000058000
+      "lastActivity": 1800000046000
     }
   ],
   "workspaces": [
-    {
-      "id": "w-04c42bc4acc6",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-4b6a5d005286",
-      "home": false,
-      "state": "finished",
-      "agents": 1,
-      "pr": {
-        "number": 122,
-        "state": "open"
-      },
-      "createdAt": 1800000010000,
-      "lastActivity": 1800000058000,
-      "private": {
-        "name": "Synthetic task 11: Survey the clock tower",
-        "branch": "synthetic/task-11",
-        "prTitle": "Synthetic PR: Synthetic task 11: Survey the clock tower",
-        "prUrl": "https://example.invalid/pr"
-      }
-    },
-    {
-      "id": "w-13a3d0075ad3",
-      "machine": "m-81c05a962eff",
-      "project": "p-0076ce7b30ab",
-      "bot": "b-3a8ba902b7d1",
-      "home": false,
-      "state": "working",
-      "agents": 1,
-      "createdAt": 1800000042000,
-      "lastActivity": 1800000058000,
-      "private": {
-        "name": "Synthetic task 20: Chart the fog index",
-        "branch": "synthetic/task-20"
-      }
-    },
     {
       "id": "w-444428a9e5d8",
       "machine": "m-81c05a962eff",
       "project": "p-f5c5074eded9",
       "bot": "b-149ebf05833c",
       "home": false,
+      "state": "waiting",
+      "agents": 1,
+      "createdAt": 1800000018000,
+      "lastActivity": 1800000052000,
+      "private": {
+        "name": "Synthetic task 13: Polish the ferry timetable",
+        "branch": "synthetic/task-13"
+      }
+    },
+    {
+      "id": "w-44790b7fb93e",
+      "machine": "m-81c05a962eff",
+      "project": "p-df802c1566d9",
+      "bot": "b-4b6a5d005286",
+      "home": false,
+      "state": "waiting",
+      "agents": 1,
+      "createdAt": 1800000002000,
+      "lastActivity": 1800000058000,
+      "private": {
+        "name": "Synthetic task 8: Polish the clock tower",
+        "branch": "synthetic/task-8"
+      }
+    },
+    {
+      "id": "w-4c1199fd6515",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
+      "home": false,
       "state": "finished",
       "agents": 1,
       "pr": {
-        "number": 121,
+        "number": 117,
         "state": "open"
       },
       "createdAt": 1800000018000,
-      "lastActivity": 1800000048000,
+      "lastActivity": 1800000038000,
       "private": {
-        "name": "Synthetic task 13: Polish the ferry timetable",
-        "branch": "synthetic/task-13",
-        "prTitle": "Synthetic PR: Synthetic task 13: Polish the ferry timetable",
+        "name": "Synthetic task 14: Repair the harbour wall",
+        "branch": "synthetic/task-14",
+        "prTitle": "Synthetic PR: Synthetic task 14: Repair the harbour wall",
         "prUrl": "https://example.invalid/pr"
+      }
+    },
+    {
+      "id": "w-4ef4561b8640",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-279f8176311a",
+      "home": false,
+      "state": "working",
+      "agents": 1,
+      "createdAt": 1800000050000,
+      "lastActivity": 1800000058000,
+      "private": {
+        "name": "Synthetic task 20: Chart the fog index",
+        "branch": "synthetic/task-20"
       }
     },
     {
@@ -292,11 +303,11 @@
       "state": "finished",
       "agents": 1,
       "pr": {
-        "number": 121,
+        "number": 119,
         "state": "open"
       },
       "createdAt": 1800000012000,
-      "lastActivity": 1800000046000,
+      "lastActivity": 1800000048000,
       "private": {
         "name": "Synthetic task 12: Chart the omnibus routes",
         "branch": "synthetic/task-12",
@@ -312,24 +323,24 @@
       "state": "finished",
       "agents": 1,
       "createdAt": 1799913600000,
-      "lastActivity": 1800000022000,
+      "lastActivity": 1800000050000,
       "private": {
         "name": "Tinker"
       }
     },
     {
-      "id": "w-6f74bc068a9b",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
+      "id": "w-660b2b50d554",
+      "machine": "m-500714291add",
+      "project": "p-df802c1566d9",
+      "bot": "b-279f8176311a",
       "home": false,
-      "state": "working",
+      "state": "finished",
       "agents": 1,
-      "createdAt": 1800000052000,
-      "lastActivity": 1800000058000,
+      "createdAt": 1800000022000,
+      "lastActivity": 1800000056000,
       "private": {
-        "name": "Synthetic task 22: Untangle the omnibus routes",
-        "branch": "synthetic/task-22"
+        "name": "Synthetic task 15: Polish the ferry timetable",
+        "branch": "synthetic/task-15"
       }
     },
     {
@@ -340,24 +351,60 @@
       "state": "finished",
       "agents": 1,
       "createdAt": 1799913600000,
-      "lastActivity": 1800000000000,
+      "lastActivity": 1800000028000,
       "private": {
         "name": "Lamplighter"
       }
     },
     {
-      "id": "w-8fb8a05ccfc8",
+      "id": "w-75377db89dca",
       "machine": "m-81c05a962eff",
       "project": "p-404fcc583b21",
+      "bot": "b-05558a307847",
+      "home": false,
+      "state": "finished",
+      "agents": 1,
+      "pr": {
+        "number": 113,
+        "state": "open"
+      },
+      "createdAt": 1800000006000,
+      "lastActivity": 1800000018000,
+      "private": {
+        "name": "Synthetic task 9: Repair the clock tower",
+        "branch": "synthetic/task-9",
+        "prTitle": "Synthetic PR: Synthetic task 9: Repair the clock tower",
+        "prUrl": "https://example.invalid/pr"
+      }
+    },
+    {
+      "id": "w-8fb8a05ccfc8",
+      "machine": "m-81c05a962eff",
+      "project": "p-2eeaff5c002a",
       "bot": "b-149ebf05833c",
       "home": false,
       "state": "working",
       "agents": 1,
-      "createdAt": 1800000046000,
+      "createdAt": 1800000054000,
       "lastActivity": 1800000058000,
       "private": {
-        "name": "Synthetic task 21: Tune the fog index",
+        "name": "Synthetic task 21: Rebuild the harbour wall",
         "branch": "synthetic/task-21"
+      }
+    },
+    {
+      "id": "w-90a58270966c",
+      "machine": "m-500714291add",
+      "project": "p-2eeaff5c002a",
+      "bot": "b-279f8176311a",
+      "home": false,
+      "state": "working",
+      "agents": 1,
+      "createdAt": 1800000058000,
+      "lastActivity": 1800000058000,
+      "private": {
+        "name": "Synthetic task 22: Polish the clock tower",
+        "branch": "synthetic/task-22"
       }
     },
     {
@@ -368,7 +415,7 @@
       "state": "finished",
       "agents": 1,
       "createdAt": 1799913600000,
-      "lastActivity": 1800000052000,
+      "lastActivity": 1800000008000,
       "private": {
         "name": "Ferryman"
       }
@@ -379,10 +426,10 @@
       "project": "p-9ad3945bb05e",
       "bot": "b-4b6a5d005286",
       "home": false,
-      "state": "finished",
+      "state": "working",
       "agents": 1,
       "createdAt": 1800000000000,
-      "lastActivity": 1800000044000,
+      "lastActivity": 1800000058000,
       "private": {
         "name": "Synthetic task 7: Repair the clock tower",
         "branch": "synthetic/task-7"
@@ -396,7 +443,7 @@
       "state": "finished",
       "agents": 1,
       "createdAt": 1799913600000,
-      "lastActivity": 1800000056000,
+      "lastActivity": 1800000046000,
       "private": {
         "name": "Clockmaker"
       }
@@ -404,22 +451,37 @@
     {
       "id": "w-b98af5c3948d",
       "machine": "m-500714291add",
-      "project": "p-2eeaff5c002a",
-      "bot": "b-88677dd59b91",
+      "project": "p-f5c5074eded9",
+      "bot": "b-279f8176311a",
       "home": false,
       "state": "finished",
       "agents": 1,
       "pr": {
-        "number": 122,
+        "number": 116,
         "state": "open"
       },
-      "createdAt": 1800000020000,
-      "lastActivity": 1800000058000,
+      "createdAt": 1800000030000,
+      "lastActivity": 1800000034000,
       "private": {
-        "name": "Synthetic task 16: Tune the clock tower",
+        "name": "Synthetic task 16: Rebuild the harbour wall",
         "branch": "synthetic/task-16",
-        "prTitle": "Synthetic PR: Synthetic task 16: Tune the clock tower",
+        "prTitle": "Synthetic PR: Synthetic task 16: Rebuild the harbour wall",
         "prUrl": "https://example.invalid/pr"
+      }
+    },
+    {
+      "id": "w-d13f5dc676bf",
+      "machine": "m-81c05a962eff",
+      "project": "p-2eeaff5c002a",
+      "bot": "b-05558a307847",
+      "home": false,
+      "state": "working",
+      "agents": 1,
+      "createdAt": 1799996400000,
+      "lastActivity": 1799998200000,
+      "private": {
+        "name": "Synthetic task: Reindex the tide tables",
+        "branch": "synthetic/stalled"
       }
     },
     {
@@ -427,10 +489,10 @@
       "machine": "m-81c05a962eff",
       "bot": "b-4b6a5d005286",
       "home": true,
-      "state": "working",
+      "state": "finished",
       "agents": 1,
       "createdAt": 1799913600000,
-      "lastActivity": 1800000058000,
+      "lastActivity": 1800000000000,
       "private": {
         "name": "Cartographer"
       }
@@ -443,24 +505,9 @@
       "state": "finished",
       "agents": 1,
       "createdAt": 1799913600000,
-      "lastActivity": 1800000036000,
+      "lastActivity": 1800000018000,
       "private": {
         "name": "Archivist"
-      }
-    },
-    {
-      "id": "w-f910693a2567",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "home": false,
-      "state": "working",
-      "agents": 1,
-      "createdAt": 1800000034000,
-      "lastActivity": 1800000058000,
-      "private": {
-        "name": "Synthetic task 19: Survey the printing press",
-        "branch": "synthetic/task-19"
       }
     }
   ],
@@ -474,8 +521,8 @@
       "agentType": "claude",
       "name": "Tinker",
       "state": "finished",
-      "since": 1800000022000,
-      "lastActivity": 1800000022000,
+      "since": 1800000050000,
+      "lastActivity": 1800000050000,
       "private": {
         "title": "Tinker home chat",
         "task": "Synthetic owner message to Tinker",
@@ -491,33 +538,31 @@
       "role": "worker",
       "agentType": "claude",
       "name": "Lamplighter",
-      "state": "finished",
-      "since": 1800000036000,
-      "lastActivity": 1800000036000,
+      "state": "waiting",
+      "since": 1800000052000,
+      "lastActivity": 1800000052000,
       "private": {
         "title": "Synthetic task 13: Polish the ferry timetable",
         "task": "Synthetic task 13: Polish the ferry timetable. Make it shine.",
-        "lastSaid": "Synthetic summary: done, tests pass.",
         "branch": "synthetic/task-13"
       }
     },
     {
-      "id": "a-26ea85dc35b8",
+      "id": "a-221978c97534",
       "machine": "m-81c05a962eff",
-      "workspace": "w-04c42bc4acc6",
-      "project": "p-f5c5074eded9",
-      "bot": "b-4b6a5d005286",
+      "workspace": "w-d13f5dc676bf",
+      "project": "p-2eeaff5c002a",
+      "bot": "b-05558a307847",
       "role": "worker",
       "agentType": "claude",
-      "name": "Cartographer",
-      "state": "finished",
-      "since": 1800000054000,
-      "lastActivity": 1800000054000,
+      "name": "Archivist",
+      "state": "working",
+      "since": 1799997000000,
+      "lastActivity": 1799998200000,
       "private": {
-        "title": "Synthetic task 11: Survey the clock tower",
-        "task": "Synthetic task 11: Survey the clock tower. Make it shine.",
-        "lastSaid": "Synthetic summary: done, tests pass.",
-        "branch": "synthetic/task-11"
+        "title": "Synthetic task: Reindex the tide tables",
+        "task": "Synthetic task: Reindex the tide tables.",
+        "branch": "synthetic/stalled"
       }
     },
     {
@@ -529,8 +574,8 @@
       "agentType": "claude",
       "name": "Lamplighter",
       "state": "finished",
-      "since": 1799999940000,
-      "lastActivity": 1799999940000,
+      "since": 1800000028000,
+      "lastActivity": 1800000028000,
       "private": {
         "title": "Lamplighter home chat",
         "task": "Synthetic owner message to Lamplighter",
@@ -545,9 +590,9 @@
       "role": "chat",
       "agentType": "claude",
       "name": "Cartographer",
-      "state": "working",
-      "since": 1800000058000,
-      "lastActivity": 1800000058000,
+      "state": "finished",
+      "since": 1799999940000,
+      "lastActivity": 1799999940000,
       "private": {
         "title": "Cartographer home chat",
         "task": "Synthetic owner message to Cartographer",
@@ -555,39 +600,22 @@
       }
     },
     {
-      "id": "a-60294c90c0ea",
-      "machine": "m-81c05a962eff",
-      "workspace": "w-6f74bc068a9b",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
+      "id": "a-721ff0278c52",
+      "machine": "m-500714291add",
+      "workspace": "w-660b2b50d554",
+      "project": "p-df802c1566d9",
+      "bot": "b-279f8176311a",
       "role": "worker",
       "agentType": "claude",
-      "name": "Lamplighter",
-      "state": "working",
-      "since": 1800000052000,
-      "lastActivity": 1800000058000,
+      "name": "Tinker",
+      "state": "finished",
+      "since": 1800000056000,
+      "lastActivity": 1800000056000,
       "private": {
-        "title": "Synthetic task 22: Untangle the omnibus routes",
-        "task": "Synthetic task 22: Untangle the omnibus routes. Make it shine.",
-        "branch": "synthetic/task-22"
-      }
-    },
-    {
-      "id": "a-6aa424479437",
-      "machine": "m-81c05a962eff",
-      "workspace": "w-13a3d0075ad3",
-      "project": "p-0076ce7b30ab",
-      "bot": "b-3a8ba902b7d1",
-      "role": "worker",
-      "agentType": "claude",
-      "name": "Ferryman",
-      "state": "working",
-      "since": 1800000044000,
-      "lastActivity": 1800000058000,
-      "private": {
-        "title": "Synthetic task 20: Chart the fog index",
-        "task": "Synthetic task 20: Chart the fog index. Make it shine.",
-        "branch": "synthetic/task-20"
+        "title": "Synthetic task 15: Polish the ferry timetable",
+        "task": "Synthetic task 15: Polish the ferry timetable. Make it shine.",
+        "lastSaid": "Synthetic summary: done, tests pass.",
+        "branch": "synthetic/task-15"
       }
     },
     {
@@ -599,8 +627,8 @@
       "agentType": "claude",
       "name": "Ferryman",
       "state": "finished",
-      "since": 1800000052000,
-      "lastActivity": 1800000052000,
+      "since": 1800000008000,
+      "lastActivity": 1800000008000,
       "private": {
         "title": "Ferryman home chat",
         "task": "Synthetic owner message to Ferryman",
@@ -616,8 +644,8 @@
       "agentType": "claude",
       "name": "Archivist",
       "state": "finished",
-      "since": 1800000036000,
-      "lastActivity": 1800000036000,
+      "since": 1800000018000,
+      "lastActivity": 1800000018000,
       "private": {
         "title": "Archivist home chat",
         "task": "Synthetic owner message to Archivist",
@@ -625,21 +653,57 @@
       }
     },
     {
+      "id": "a-874860e82fe6",
+      "machine": "m-81c05a962eff",
+      "workspace": "w-44790b7fb93e",
+      "project": "p-df802c1566d9",
+      "bot": "b-4b6a5d005286",
+      "role": "worker",
+      "agentType": "claude",
+      "name": "Cartographer",
+      "state": "waiting",
+      "since": 1800000058000,
+      "lastActivity": 1800000058000,
+      "private": {
+        "title": "Synthetic task 8: Polish the clock tower",
+        "task": "Synthetic task 8: Polish the clock tower. Make it shine.",
+        "branch": "synthetic/task-8"
+      }
+    },
+    {
       "id": "a-8abe7cba256b",
       "machine": "m-81c05a962eff",
       "workspace": "w-8fb8a05ccfc8",
-      "project": "p-404fcc583b21",
+      "project": "p-2eeaff5c002a",
       "bot": "b-149ebf05833c",
       "role": "worker",
       "agentType": "claude",
       "name": "Lamplighter",
       "state": "working",
-      "since": 1800000046000,
+      "since": 1800000054000,
       "lastActivity": 1800000058000,
       "private": {
-        "title": "Synthetic task 21: Tune the fog index",
-        "task": "Synthetic task 21: Tune the fog index. Make it shine.",
+        "title": "Synthetic task 21: Rebuild the harbour wall",
+        "task": "Synthetic task 21: Rebuild the harbour wall. Make it shine.",
         "branch": "synthetic/task-21"
+      }
+    },
+    {
+      "id": "a-90c3020f910b",
+      "machine": "m-500714291add",
+      "workspace": "w-4ef4561b8640",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-279f8176311a",
+      "role": "worker",
+      "agentType": "claude",
+      "name": "Tinker",
+      "state": "working",
+      "since": 1800000050000,
+      "lastActivity": 1800000058000,
+      "private": {
+        "title": "Synthetic task 20: Chart the fog index",
+        "task": "Synthetic task 20: Chart the fog index. Make it shine.",
+        "branch": "synthetic/task-20"
       }
     },
     {
@@ -651,14 +715,32 @@
       "role": "worker",
       "agentType": "claude",
       "name": "Cartographer",
-      "state": "finished",
+      "state": "working",
       "since": 1800000044000,
-      "lastActivity": 1800000044000,
+      "lastActivity": 1800000058000,
       "private": {
         "title": "Synthetic task 7: Repair the clock tower",
         "task": "Synthetic task 7: Repair the clock tower. Make it shine.",
-        "lastSaid": "Synthetic summary: done, tests pass.",
         "branch": "synthetic/task-7"
+      }
+    },
+    {
+      "id": "a-afbeeb560885",
+      "machine": "m-81c05a962eff",
+      "workspace": "w-75377db89dca",
+      "project": "p-404fcc583b21",
+      "bot": "b-05558a307847",
+      "role": "worker",
+      "agentType": "claude",
+      "name": "Archivist",
+      "state": "finished",
+      "since": 1800000016000,
+      "lastActivity": 1800000016000,
+      "private": {
+        "title": "Synthetic task 9: Repair the clock tower",
+        "task": "Synthetic task 9: Repair the clock tower. Make it shine.",
+        "lastSaid": "Synthetic summary: done, tests pass.",
+        "branch": "synthetic/task-9"
       }
     },
     {
@@ -670,8 +752,8 @@
       "agentType": "claude",
       "name": "Clockmaker",
       "state": "finished",
-      "since": 1800000056000,
-      "lastActivity": 1800000056000,
+      "since": 1800000046000,
+      "lastActivity": 1800000046000,
       "private": {
         "title": "Clockmaker home chat",
         "task": "Synthetic owner message to Clockmaker",
@@ -679,40 +761,40 @@
       }
     },
     {
-      "id": "a-b309e608d2a2",
+      "id": "a-c3ba54cef15f",
       "machine": "m-500714291add",
-      "workspace": "w-f910693a2567",
-      "project": "p-9ad3945bb05e",
+      "workspace": "w-b98af5c3948d",
+      "project": "p-f5c5074eded9",
+      "bot": "b-279f8176311a",
+      "role": "worker",
+      "agentType": "claude",
+      "name": "Tinker",
+      "state": "finished",
+      "since": 1800000032000,
+      "lastActivity": 1800000032000,
+      "private": {
+        "title": "Synthetic task 16: Rebuild the harbour wall",
+        "task": "Synthetic task 16: Rebuild the harbour wall. Make it shine.",
+        "lastSaid": "Synthetic summary: done, tests pass.",
+        "branch": "synthetic/task-16"
+      }
+    },
+    {
+      "id": "a-dbbff0072cf4",
+      "machine": "m-500714291add",
+      "workspace": "w-90a58270966c",
+      "project": "p-2eeaff5c002a",
       "bot": "b-279f8176311a",
       "role": "worker",
       "agentType": "claude",
       "name": "Tinker",
       "state": "working",
-      "since": 1800000052000,
+      "since": 1800000058000,
       "lastActivity": 1800000058000,
       "private": {
-        "title": "Synthetic task 19: Survey the printing press",
-        "task": "Synthetic task 19: Survey the printing press. Make it shine.",
-        "branch": "synthetic/task-19"
-      }
-    },
-    {
-      "id": "a-c3ba54cef15f",
-      "machine": "m-500714291add",
-      "workspace": "w-b98af5c3948d",
-      "project": "p-2eeaff5c002a",
-      "bot": "b-88677dd59b91",
-      "role": "worker",
-      "agentType": "claude",
-      "name": "Clockmaker",
-      "state": "finished",
-      "since": 1800000054000,
-      "lastActivity": 1800000054000,
-      "private": {
-        "title": "Synthetic task 16: Tune the clock tower",
-        "task": "Synthetic task 16: Tune the clock tower. Make it shine.",
-        "lastSaid": "Synthetic summary: done, tests pass.",
-        "branch": "synthetic/task-16"
+        "title": "Synthetic task 22: Polish the clock tower",
+        "task": "Synthetic task 22: Polish the clock tower. Make it shine.",
+        "branch": "synthetic/task-22"
       }
     },
     {
@@ -725,21 +807,40 @@
       "agentType": "claude",
       "name": "Lamplighter",
       "state": "finished",
-      "since": 1800000042000,
-      "lastActivity": 1800000042000,
+      "since": 1800000044000,
+      "lastActivity": 1800000044000,
       "private": {
         "title": "Synthetic task 12: Chart the omnibus routes",
         "task": "Synthetic task 12: Chart the omnibus routes. Make it shine.",
         "lastSaid": "Synthetic summary: done, tests pass.",
         "branch": "synthetic/task-12"
       }
+    },
+    {
+      "id": "a-f83ee149c6ca",
+      "machine": "m-500714291add",
+      "workspace": "w-4c1199fd6515",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
+      "role": "worker",
+      "agentType": "claude",
+      "name": "Clockmaker",
+      "state": "finished",
+      "since": 1800000036000,
+      "lastActivity": 1800000036000,
+      "private": {
+        "title": "Synthetic task 14: Repair the harbour wall",
+        "task": "Synthetic task 14: Repair the harbour wall. Make it shine.",
+        "lastSaid": "Synthetic summary: done, tests pass.",
+        "branch": "synthetic/task-14"
+      }
     }
   ],
   "totals": {
     "idle": 0,
     "working": 5,
-    "waiting": 0,
-    "finished": 10
+    "waiting": 2,
+    "finished": 11
   },
   "events": [
     {
@@ -1236,47 +1337,31 @@
     {
       "id": 38,
       "ts": 1800000020000,
-      "kind": "workspace.opened",
+      "kind": "agent.started",
       "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-444428a9e5d8",
+      "agent": "a-15f5e64a0dba",
       "private": {
-        "text": "Synthetic task 15: Tune the lamp posts",
-        "branch": "synthetic/task-15"
+        "text": "Synthetic task 13: Polish the ferry timetable",
+        "branch": "synthetic/task-13"
       }
     },
     {
       "id": 39,
       "ts": 1800000020000,
-      "kind": "pr.merged",
+      "kind": "agent.started",
       "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-05558a307847",
-      "workspace": "w-75377db89dca",
-      "pr": 113,
+      "bot": "b-149ebf05833c",
+      "workspace": "w-74a1210d7e5e",
+      "agent": "a-280fab6ae7c9",
       "private": {
-        "text": "Synthetic PR: Synthetic task 9: Repair the clock tower",
-        "branch": "synthetic/task-9",
-        "url": "https://example.invalid/pr"
+        "text": "Lamplighter home chat"
       }
     },
     {
       "id": 40,
-      "ts": 1800000020000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "agent": "a-64a03a26104e",
-      "private": {
-        "text": "Synthetic task 15: Tune the lamp posts",
-        "branch": "synthetic/task-15"
-      }
-    },
-    {
-      "id": 41,
       "ts": 1800000020000,
       "kind": "agent.started",
       "machine": "m-81c05a962eff",
@@ -1290,110 +1375,135 @@
       }
     },
     {
-      "id": 42,
-      "ts": 1800000020000,
-      "kind": "workspace.opened",
-      "machine": "m-500714291add",
-      "project": "p-2eeaff5c002a",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-b98af5c3948d",
+      "id": 41,
+      "ts": 1800000022000,
+      "kind": "agent.waiting",
+      "machine": "m-81c05a962eff",
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-444428a9e5d8",
+      "agent": "a-15f5e64a0dba",
       "private": {
-        "text": "Synthetic task 16: Tune the clock tower",
-        "branch": "synthetic/task-16"
+        "text": "Synthetic task 13: Polish the ferry timetable",
+        "branch": "synthetic/task-13"
+      }
+    },
+    {
+      "id": 42,
+      "ts": 1800000022000,
+      "kind": "agent.started",
+      "machine": "m-81c05a962eff",
+      "project": "p-df802c1566d9",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-44790b7fb93e",
+      "agent": "a-874860e82fe6",
+      "private": {
+        "text": "Synthetic task 8: Polish the clock tower",
+        "branch": "synthetic/task-8"
       }
     },
     {
       "id": 43,
-      "ts": 1800000020000,
-      "kind": "agent.started",
-      "machine": "m-500714291add",
-      "bot": "b-279f8176311a",
-      "workspace": "w-5c7303345979",
-      "agent": "a-0bb0950820f5",
+      "ts": 1800000022000,
+      "kind": "agent.waiting",
+      "machine": "m-81c05a962eff",
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-5bc3c4845cd2",
+      "agent": "a-e1ab06cf2172",
       "private": {
-        "text": "Tinker home chat"
+        "text": "Synthetic task 12: Chart the omnibus routes",
+        "branch": "synthetic/task-12"
       }
     },
     {
       "id": 44,
-      "ts": 1800000020000,
-      "kind": "agent.waiting",
+      "ts": 1800000022000,
+      "kind": "workspace.opened",
       "machine": "m-500714291add",
-      "project": "p-2eeaff5c002a",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-b98af5c3948d",
-      "agent": "a-c3ba54cef15f",
+      "project": "p-df802c1566d9",
+      "bot": "b-279f8176311a",
+      "workspace": "w-660b2b50d554",
       "private": {
-        "text": "Synthetic task 16: Tune the clock tower",
-        "branch": "synthetic/task-16"
+        "text": "Synthetic task 15: Polish the ferry timetable",
+        "branch": "synthetic/task-15"
       }
     },
     {
       "id": 45,
-      "ts": 1800000020000,
-      "kind": "agent.waiting",
+      "ts": 1800000022000,
+      "kind": "agent.started",
       "machine": "m-500714291add",
-      "project": "p-0076ce7b30ab",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-4c1199fd6515",
-      "agent": "a-f83ee149c6ca",
+      "project": "p-df802c1566d9",
+      "bot": "b-279f8176311a",
+      "workspace": "w-660b2b50d554",
+      "agent": "a-721ff0278c52",
       "private": {
-        "text": "Synthetic task 14: Repair the harbour wall",
-        "branch": "synthetic/task-14"
+        "text": "Synthetic task 15: Polish the ferry timetable",
+        "branch": "synthetic/task-15"
       }
     },
     {
       "id": 46,
-      "ts": 1800000020000,
-      "kind": "merge",
-      "project": "p-404fcc583b21",
-      "files": 9,
+      "ts": 1800000022000,
+      "kind": "commit",
+      "machine": "m-81c05a962eff",
+      "project": "p-f5c5074eded9",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-04c42bc4acc6",
+      "files": 3,
       "private": {
-        "branch": "main"
+        "text": "Synthetic commit on Synthetic task 11: Survey the clock tower",
+        "branch": "synthetic/task-11",
+        "sha": "a7a03e2"
       }
     },
     {
       "id": 47,
-      "ts": 1800000022000,
-      "kind": "workspace.opened",
+      "ts": 1800000024000,
+      "kind": "agent.started",
       "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7",
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-5bc3c4845cd2",
+      "agent": "a-e1ab06cf2172",
       "private": {
-        "text": "Synthetic task 17: Polish the ferry timetable",
-        "branch": "synthetic/task-17"
+        "text": "Synthetic task 12: Chart the omnibus routes",
+        "branch": "synthetic/task-12"
       }
     },
     {
       "id": 48,
-      "ts": 1800000022000,
-      "kind": "agent.started",
+      "ts": 1800000026000,
+      "kind": "agent.finished",
       "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
+      "project": "p-f5c5074eded9",
       "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7",
-      "agent": "a-34caeca50ae4",
+      "workspace": "w-04c42bc4acc6",
+      "agent": "a-26ea85dc35b8",
       "private": {
-        "text": "Synthetic task 17: Polish the ferry timetable",
-        "branch": "synthetic/task-17"
+        "text": "Synthetic task 11: Survey the clock tower",
+        "branch": "synthetic/task-11"
       }
     },
     {
       "id": 49,
-      "ts": 1800000022000,
-      "kind": "agent.finished",
-      "machine": "m-500714291add",
-      "bot": "b-279f8176311a",
-      "workspace": "w-5c7303345979",
-      "agent": "a-0bb0950820f5",
+      "ts": 1800000026000,
+      "kind": "commit",
+      "machine": "m-81c05a962eff",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-b41c9901e1c4",
+      "files": 6,
       "private": {
-        "text": "Tinker home chat"
+        "text": "Synthetic commit on Synthetic task 7: Repair the clock tower",
+        "branch": "synthetic/task-7",
+        "sha": "f91e015"
       }
     },
     {
       "id": 50,
-      "ts": 1800000024000,
+      "ts": 1800000028000,
       "kind": "agent.started",
       "machine": "m-81c05a962eff",
       "project": "p-f5c5074eded9",
@@ -1407,203 +1517,75 @@
     },
     {
       "id": 51,
-      "ts": 1800000024000,
-      "kind": "agent.waiting",
+      "ts": 1800000028000,
+      "kind": "agent.finished",
       "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-04c42bc4acc6",
-      "agent": "a-26ea85dc35b8",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-74a1210d7e5e",
+      "agent": "a-280fab6ae7c9",
       "private": {
-        "text": "Synthetic task 11: Survey the clock tower",
-        "branch": "synthetic/task-11"
+        "text": "Lamplighter home chat"
       }
     },
     {
       "id": 52,
-      "ts": 1800000024000,
-      "kind": "workspace.opened",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-d56577e61af3",
+      "ts": 1800000030000,
+      "kind": "agent.waiting",
+      "machine": "m-81c05a962eff",
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-5bc3c4845cd2",
+      "agent": "a-e1ab06cf2172",
       "private": {
-        "text": "Synthetic task 18: Repair the omnibus routes",
-        "branch": "synthetic/task-18"
+        "text": "Synthetic task 12: Chart the omnibus routes",
+        "branch": "synthetic/task-12"
       }
     },
     {
       "id": 53,
-      "ts": 1800000024000,
-      "kind": "agent.started",
+      "ts": 1800000030000,
+      "kind": "workspace.opened",
       "machine": "m-500714291add",
-      "project": "p-2eeaff5c002a",
-      "bot": "b-88677dd59b91",
+      "project": "p-f5c5074eded9",
+      "bot": "b-279f8176311a",
       "workspace": "w-b98af5c3948d",
-      "agent": "a-c3ba54cef15f",
       "private": {
-        "text": "Synthetic task 16: Tune the clock tower",
+        "text": "Synthetic task 16: Rebuild the harbour wall",
         "branch": "synthetic/task-16"
       }
     },
     {
       "id": 54,
-      "ts": 1800000024000,
+      "ts": 1800000030000,
       "kind": "agent.started",
       "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
+      "project": "p-f5c5074eded9",
       "bot": "b-279f8176311a",
-      "workspace": "w-d56577e61af3",
-      "agent": "a-ebded76fb0ee",
+      "workspace": "w-b98af5c3948d",
+      "agent": "a-c3ba54cef15f",
       "private": {
-        "text": "Synthetic task 18: Repair the omnibus routes",
-        "branch": "synthetic/task-18"
+        "text": "Synthetic task 16: Rebuild the harbour wall",
+        "branch": "synthetic/task-16"
       }
     },
     {
       "id": 55,
-      "ts": 1800000024000,
-      "kind": "commit",
+      "ts": 1800000032000,
+      "kind": "pr.opened",
       "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
+      "project": "p-f5c5074eded9",
       "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7",
-      "files": 3,
+      "workspace": "w-04c42bc4acc6",
+      "pr": 116,
       "private": {
-        "text": "Synthetic commit on Synthetic task 17: Polish the ferry timetable",
-        "branch": "synthetic/task-17",
-        "sha": "37aec3c"
+        "text": "Synthetic PR: Synthetic task 11: Survey the clock tower",
+        "branch": "synthetic/task-11",
+        "url": "https://example.invalid/pr"
       }
     },
     {
       "id": 56,
-      "ts": 1800000026000,
-      "kind": "agent.waiting",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-444428a9e5d8",
-      "agent": "a-15f5e64a0dba",
-      "private": {
-        "text": "Synthetic task 13: Polish the ferry timetable",
-        "branch": "synthetic/task-13"
-      }
-    },
-    {
-      "id": 57,
-      "ts": 1800000026000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-04c42bc4acc6",
-      "agent": "a-26ea85dc35b8",
-      "private": {
-        "text": "Synthetic task 11: Survey the clock tower",
-        "branch": "synthetic/task-11"
-      }
-    },
-    {
-      "id": 58,
-      "ts": 1800000026000,
-      "kind": "agent.waiting",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7",
-      "agent": "a-34caeca50ae4",
-      "private": {
-        "text": "Synthetic task 17: Polish the ferry timetable",
-        "branch": "synthetic/task-17"
-      }
-    },
-    {
-      "id": 59,
-      "ts": 1800000028000,
-      "kind": "workspace.closed",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-05558a307847",
-      "workspace": "w-75377db89dca",
-      "private": {
-        "text": "Synthetic task 9: Repair the clock tower",
-        "branch": "synthetic/task-9"
-      }
-    },
-    {
-      "id": 60,
-      "ts": 1800000028000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-444428a9e5d8",
-      "agent": "a-15f5e64a0dba",
-      "private": {
-        "text": "Synthetic task 13: Polish the ferry timetable",
-        "branch": "synthetic/task-13"
-      }
-    },
-    {
-      "id": 61,
-      "ts": 1800000028000,
-      "kind": "agent.waiting",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-04c42bc4acc6",
-      "agent": "a-26ea85dc35b8",
-      "private": {
-        "text": "Synthetic task 11: Survey the clock tower",
-        "branch": "synthetic/task-11"
-      }
-    },
-    {
-      "id": 62,
-      "ts": 1800000028000,
-      "kind": "agent.closed",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-05558a307847",
-      "workspace": "w-75377db89dca",
-      "agent": "a-afbeeb560885",
-      "private": {
-        "text": "Synthetic task 9: Repair the clock tower",
-        "branch": "synthetic/task-9"
-      }
-    },
-    {
-      "id": 63,
-      "ts": 1800000028000,
-      "kind": "commit",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "files": 4,
-      "private": {
-        "text": "Synthetic commit on Synthetic task 15: Tune the lamp posts",
-        "branch": "synthetic/task-15",
-        "sha": "a20e46b"
-      }
-    },
-    {
-      "id": 64,
-      "ts": 1800000030000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7",
-      "agent": "a-34caeca50ae4",
-      "private": {
-        "text": "Synthetic task 17: Polish the ferry timetable",
-        "branch": "synthetic/task-17"
-      }
-    },
-    {
-      "id": 65,
-      "ts": 1800000030000,
+      "ts": 1800000032000,
       "kind": "pr.merged",
       "machine": "m-500714291add",
       "project": "p-df802c1566d9",
@@ -1617,9 +1599,120 @@
       }
     },
     {
-      "id": 66,
-      "ts": 1800000030000,
+      "id": 57,
+      "ts": 1800000032000,
+      "kind": "agent.finished",
+      "machine": "m-500714291add",
+      "project": "p-f5c5074eded9",
+      "bot": "b-279f8176311a",
+      "workspace": "w-b98af5c3948d",
+      "agent": "a-c3ba54cef15f",
+      "private": {
+        "text": "Synthetic task 16: Rebuild the harbour wall",
+        "branch": "synthetic/task-16"
+      }
+    },
+    {
+      "id": 58,
+      "ts": 1800000032000,
+      "kind": "merge",
+      "project": "p-df802c1566d9",
+      "files": 8,
+      "private": {
+        "branch": "main"
+      }
+    },
+    {
+      "id": 59,
+      "ts": 1800000032000,
+      "kind": "commit",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-4c1199fd6515",
+      "files": 1,
+      "private": {
+        "text": "Synthetic commit on Synthetic task 14: Repair the harbour wall",
+        "branch": "synthetic/task-14",
+        "sha": "444c219"
+      }
+    },
+    {
+      "id": 60,
+      "ts": 1800000034000,
+      "kind": "agent.waiting",
+      "machine": "m-81c05a962eff",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-b41c9901e1c4",
+      "agent": "a-a21ad58a9ecd",
+      "private": {
+        "text": "Synthetic task 7: Repair the clock tower",
+        "branch": "synthetic/task-7"
+      }
+    },
+    {
+      "id": 61,
+      "ts": 1800000034000,
+      "kind": "pr.opened",
+      "machine": "m-500714291add",
+      "project": "p-f5c5074eded9",
+      "bot": "b-279f8176311a",
+      "workspace": "w-b98af5c3948d",
+      "pr": 116,
+      "private": {
+        "text": "Synthetic PR: Synthetic task 16: Rebuild the harbour wall",
+        "branch": "synthetic/task-16",
+        "url": "https://example.invalid/pr"
+      }
+    },
+    {
+      "id": 62,
+      "ts": 1800000034000,
+      "kind": "commit",
+      "machine": "m-500714291add",
+      "project": "p-df802c1566d9",
+      "bot": "b-279f8176311a",
+      "workspace": "w-660b2b50d554",
+      "files": 6,
+      "private": {
+        "text": "Synthetic commit on Synthetic task 15: Polish the ferry timetable",
+        "branch": "synthetic/task-15",
+        "sha": "5db08c1"
+      }
+    },
+    {
+      "id": 63,
+      "ts": 1800000036000,
       "kind": "agent.started",
+      "machine": "m-81c05a962eff",
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-5bc3c4845cd2",
+      "agent": "a-e1ab06cf2172",
+      "private": {
+        "text": "Synthetic task 12: Chart the omnibus routes",
+        "branch": "synthetic/task-12"
+      }
+    },
+    {
+      "id": 64,
+      "ts": 1800000036000,
+      "kind": "agent.waiting",
+      "machine": "m-500714291add",
+      "project": "p-df802c1566d9",
+      "bot": "b-279f8176311a",
+      "workspace": "w-660b2b50d554",
+      "agent": "a-721ff0278c52",
+      "private": {
+        "text": "Synthetic task 15: Polish the ferry timetable",
+        "branch": "synthetic/task-15"
+      }
+    },
+    {
+      "id": 65,
+      "ts": 1800000036000,
+      "kind": "agent.finished",
       "machine": "m-500714291add",
       "project": "p-0076ce7b30ab",
       "bot": "b-88677dd59b91",
@@ -1631,242 +1724,64 @@
       }
     },
     {
-      "id": 67,
-      "ts": 1800000030000,
-      "kind": "commit",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "files": 2,
-      "private": {
-        "text": "Synthetic commit on Synthetic task 15: Tune the lamp posts",
-        "branch": "synthetic/task-15",
-        "sha": "dd9eea3"
-      }
-    },
-    {
-      "id": 68,
-      "ts": 1800000030000,
-      "kind": "merge",
-      "project": "p-df802c1566d9",
-      "files": 5,
-      "private": {
-        "branch": "main"
-      }
-    },
-    {
-      "id": 69,
-      "ts": 1800000032000,
-      "kind": "agent.finished",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7",
-      "agent": "a-34caeca50ae4",
-      "private": {
-        "text": "Synthetic task 17: Polish the ferry timetable",
-        "branch": "synthetic/task-17"
-      }
-    },
-    {
-      "id": 70,
-      "ts": 1800000032000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "bot": "b-05558a307847",
-      "workspace": "w-f2f99acc7123",
-      "agent": "a-8572cdb39950",
-      "private": {
-        "text": "Archivist home chat"
-      }
-    },
-    {
-      "id": 71,
-      "ts": 1800000032000,
-      "kind": "agent.finished",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-d56577e61af3",
-      "agent": "a-ebded76fb0ee",
-      "private": {
-        "text": "Synthetic task 18: Repair the omnibus routes",
-        "branch": "synthetic/task-18"
-      }
-    },
-    {
-      "id": 72,
-      "ts": 1800000032000,
-      "kind": "commit",
-      "machine": "m-500714291add",
-      "project": "p-2eeaff5c002a",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-b98af5c3948d",
-      "files": 3,
-      "private": {
-        "text": "Synthetic commit on Synthetic task 16: Tune the clock tower",
-        "branch": "synthetic/task-16",
-        "sha": "c111e08"
-      }
-    },
-    {
-      "id": 73,
-      "ts": 1800000034000,
-      "kind": "agent.waiting",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "agent": "a-64a03a26104e",
-      "private": {
-        "text": "Synthetic task 15: Tune the lamp posts",
-        "branch": "synthetic/task-15"
-      }
-    },
-    {
-      "id": 74,
-      "ts": 1800000034000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-44790b7fb93e",
-      "agent": "a-874860e82fe6",
-      "private": {
-        "text": "Synthetic task 8: Polish the clock tower",
-        "branch": "synthetic/task-8"
-      }
-    },
-    {
-      "id": 75,
-      "ts": 1800000034000,
+      "id": 66,
+      "ts": 1800000038000,
       "kind": "pr.opened",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-d56577e61af3",
-      "pr": 119,
-      "private": {
-        "text": "Synthetic PR: Synthetic task 18: Repair the omnibus routes",
-        "branch": "synthetic/task-18",
-        "url": "https://example.invalid/pr"
-      }
-    },
-    {
-      "id": 76,
-      "ts": 1800000034000,
-      "kind": "workspace.opened",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-f910693a2567",
-      "private": {
-        "text": "Synthetic task 19: Survey the printing press",
-        "branch": "synthetic/task-19"
-      }
-    },
-    {
-      "id": 77,
-      "ts": 1800000034000,
-      "kind": "agent.started",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-f910693a2567",
-      "agent": "a-b309e608d2a2",
-      "private": {
-        "text": "Synthetic task 19: Survey the printing press",
-        "branch": "synthetic/task-19"
-      }
-    },
-    {
-      "id": 78,
-      "ts": 1800000034000,
-      "kind": "commit",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-444428a9e5d8",
-      "files": 4,
-      "private": {
-        "text": "Synthetic commit on Synthetic task 13: Polish the ferry timetable",
-        "branch": "synthetic/task-13",
-        "sha": "f28466c"
-      }
-    },
-    {
-      "id": 79,
-      "ts": 1800000034000,
-      "kind": "commit",
       "machine": "m-500714291add",
       "project": "p-0076ce7b30ab",
       "bot": "b-88677dd59b91",
       "workspace": "w-4c1199fd6515",
+      "pr": 117,
+      "private": {
+        "text": "Synthetic PR: Synthetic task 14: Repair the harbour wall",
+        "branch": "synthetic/task-14",
+        "url": "https://example.invalid/pr"
+      }
+    },
+    {
+      "id": 67,
+      "ts": 1800000038000,
+      "kind": "workspace.opened",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-e1464893ed87",
+      "private": {
+        "text": "Synthetic task 17: Chart the clock tower",
+        "branch": "synthetic/task-17"
+      }
+    },
+    {
+      "id": 68,
+      "ts": 1800000038000,
+      "kind": "commit",
+      "machine": "m-81c05a962eff",
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-5bc3c4845cd2",
       "files": 6,
       "private": {
-        "text": "Synthetic commit on Synthetic task 14: Repair the harbour wall",
-        "branch": "synthetic/task-14",
+        "text": "Synthetic commit on Synthetic task 12: Chart the omnibus routes",
+        "branch": "synthetic/task-12",
         "sha": "83fb1ae"
       }
     },
     {
-      "id": 80,
-      "ts": 1800000036000,
-      "kind": "agent.finished",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-444428a9e5d8",
-      "agent": "a-15f5e64a0dba",
+      "id": 69,
+      "ts": 1800000040000,
+      "kind": "workspace.opened",
+      "machine": "m-500714291add",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-d56577e61af3",
       "private": {
-        "text": "Synthetic task 13: Polish the ferry timetable",
-        "branch": "synthetic/task-13"
+        "text": "Synthetic task 18: Rebuild the ferry timetable",
+        "branch": "synthetic/task-18"
       }
     },
     {
-      "id": 81,
-      "ts": 1800000036000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "agent": "a-64a03a26104e",
-      "private": {
-        "text": "Synthetic task 15: Tune the lamp posts",
-        "branch": "synthetic/task-15"
-      }
-    },
-    {
-      "id": 82,
-      "ts": 1800000036000,
-      "kind": "agent.finished",
-      "machine": "m-81c05a962eff",
-      "bot": "b-05558a307847",
-      "workspace": "w-f2f99acc7123",
-      "agent": "a-8572cdb39950",
-      "private": {
-        "text": "Archivist home chat"
-      }
-    },
-    {
-      "id": 83,
-      "ts": 1800000036000,
-      "kind": "agent.finished",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-44790b7fb93e",
-      "agent": "a-874860e82fe6",
-      "private": {
-        "text": "Synthetic task 8: Polish the clock tower",
-        "branch": "synthetic/task-8"
-      }
-    },
-    {
-      "id": 84,
-      "ts": 1800000038000,
+      "id": 70,
+      "ts": 1800000040000,
       "kind": "workspace.closed",
       "machine": "m-500714291add",
       "project": "p-df802c1566d9",
@@ -1878,22 +1793,34 @@
       }
     },
     {
-      "id": 85,
-      "ts": 1800000038000,
-      "kind": "agent.waiting",
+      "id": 71,
+      "ts": 1800000040000,
+      "kind": "agent.started",
       "machine": "m-500714291add",
-      "project": "p-2eeaff5c002a",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-b98af5c3948d",
-      "agent": "a-c3ba54cef15f",
+      "bot": "b-279f8176311a",
+      "workspace": "w-5c7303345979",
+      "agent": "a-0bb0950820f5",
       "private": {
-        "text": "Synthetic task 16: Tune the clock tower",
-        "branch": "synthetic/task-16"
+        "text": "Tinker home chat"
       }
     },
     {
-      "id": 86,
-      "ts": 1800000038000,
+      "id": 72,
+      "ts": 1800000040000,
+      "kind": "agent.started",
+      "machine": "m-500714291add",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-d56577e61af3",
+      "agent": "a-ebded76fb0ee",
+      "private": {
+        "text": "Synthetic task 18: Rebuild the ferry timetable",
+        "branch": "synthetic/task-18"
+      }
+    },
+    {
+      "id": 73,
+      "ts": 1800000040000,
       "kind": "agent.closed",
       "machine": "m-500714291add",
       "project": "p-df802c1566d9",
@@ -1906,203 +1833,93 @@
       }
     },
     {
-      "id": 87,
-      "ts": 1800000038000,
-      "kind": "commit",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-f910693a2567",
-      "files": 1,
-      "private": {
-        "text": "Synthetic commit on Synthetic task 19: Survey the printing press",
-        "branch": "synthetic/task-19",
-        "sha": "dc9ab1d"
-      }
-    },
-    {
-      "id": 88,
-      "ts": 1800000040000,
-      "kind": "pr.opened",
+      "id": 74,
+      "ts": 1800000042000,
+      "kind": "agent.waiting",
       "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7",
-      "pr": 119,
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-444428a9e5d8",
+      "agent": "a-15f5e64a0dba",
       "private": {
-        "text": "Synthetic PR: Synthetic task 17: Polish the ferry timetable",
-        "branch": "synthetic/task-17",
-        "url": "https://example.invalid/pr"
+        "text": "Synthetic task 13: Polish the ferry timetable",
+        "branch": "synthetic/task-13"
       }
     },
     {
-      "id": 89,
-      "ts": 1800000040000,
-      "kind": "pr.opened",
+      "id": 75,
+      "ts": 1800000042000,
+      "kind": "agent.waiting",
       "machine": "m-81c05a962eff",
       "project": "p-df802c1566d9",
       "bot": "b-4b6a5d005286",
       "workspace": "w-44790b7fb93e",
-      "pr": 119,
-      "private": {
-        "text": "Synthetic PR: Synthetic task 8: Polish the clock tower",
-        "branch": "synthetic/task-8",
-        "url": "https://example.invalid/pr"
-      }
-    },
-    {
-      "id": 90,
-      "ts": 1800000040000,
-      "kind": "agent.finished",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "agent": "a-64a03a26104e",
-      "private": {
-        "text": "Synthetic task 15: Tune the lamp posts",
-        "branch": "synthetic/task-15"
-      }
-    },
-    {
-      "id": 91,
-      "ts": 1800000040000,
-      "kind": "pr.merged",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-d56577e61af3",
-      "pr": 119,
-      "private": {
-        "text": "Synthetic PR: Synthetic task 18: Repair the omnibus routes",
-        "branch": "synthetic/task-18",
-        "url": "https://example.invalid/pr"
-      }
-    },
-    {
-      "id": 92,
-      "ts": 1800000040000,
-      "kind": "agent.started",
-      "machine": "m-500714291add",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-b8ec29fe4e88",
-      "agent": "a-b22599b1d3ed",
-      "private": {
-        "text": "Clockmaker home chat"
-      }
-    },
-    {
-      "id": 93,
-      "ts": 1800000040000,
-      "kind": "agent.finished",
-      "machine": "m-500714291add",
-      "project": "p-0076ce7b30ab",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-4c1199fd6515",
-      "agent": "a-f83ee149c6ca",
-      "private": {
-        "text": "Synthetic task 14: Repair the harbour wall",
-        "branch": "synthetic/task-14"
-      }
-    },
-    {
-      "id": 94,
-      "ts": 1800000040000,
-      "kind": "commit",
-      "machine": "m-81c05a962eff",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-b41c9901e1c4",
-      "files": 6,
-      "private": {
-        "text": "Synthetic commit on Synthetic task 7: Repair the clock tower",
-        "branch": "synthetic/task-7",
-        "sha": "1f7e642"
-      }
-    },
-    {
-      "id": 95,
-      "ts": 1800000040000,
-      "kind": "merge",
-      "project": "p-9ad3945bb05e",
-      "files": 8,
-      "private": {
-        "branch": "main"
-      }
-    },
-    {
-      "id": 96,
-      "ts": 1800000040000,
-      "kind": "commit",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-f910693a2567",
-      "files": 6,
-      "private": {
-        "text": "Synthetic commit on Synthetic task 19: Survey the printing press",
-        "branch": "synthetic/task-19",
-        "sha": "f8693f8"
-      }
-    },
-    {
-      "id": 97,
-      "ts": 1800000042000,
-      "kind": "workspace.opened",
-      "machine": "m-81c05a962eff",
-      "project": "p-0076ce7b30ab",
-      "bot": "b-3a8ba902b7d1",
-      "workspace": "w-13a3d0075ad3",
-      "private": {
-        "text": "Synthetic task 20: Chart the fog index",
-        "branch": "synthetic/task-20"
-      }
-    },
-    {
-      "id": 98,
-      "ts": 1800000042000,
-      "kind": "pr.opened",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "pr": 120,
-      "private": {
-        "text": "Synthetic PR: Synthetic task 15: Tune the lamp posts",
-        "branch": "synthetic/task-15",
-        "url": "https://example.invalid/pr"
-      }
-    },
-    {
-      "id": 99,
-      "ts": 1800000042000,
-      "kind": "workspace.closed",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-44790b7fb93e",
+      "agent": "a-874860e82fe6",
       "private": {
         "text": "Synthetic task 8: Polish the clock tower",
         "branch": "synthetic/task-8"
       }
     },
     {
-      "id": 100,
+      "id": 76,
       "ts": 1800000042000,
-      "kind": "agent.waiting",
-      "machine": "m-81c05a962eff",
-      "project": "p-0076ce7b30ab",
-      "bot": "b-3a8ba902b7d1",
-      "workspace": "w-13a3d0075ad3",
-      "agent": "a-6aa424479437",
+      "kind": "agent.started",
+      "machine": "m-500714291add",
+      "project": "p-df802c1566d9",
+      "bot": "b-279f8176311a",
+      "workspace": "w-660b2b50d554",
+      "agent": "a-721ff0278c52",
       "private": {
-        "text": "Synthetic task 20: Chart the fog index",
-        "branch": "synthetic/task-20"
+        "text": "Synthetic task 15: Polish the ferry timetable",
+        "branch": "synthetic/task-15"
       }
     },
     {
-      "id": 101,
+      "id": 77,
       "ts": 1800000042000,
+      "kind": "agent.finished",
+      "machine": "m-500714291add",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-d56577e61af3",
+      "agent": "a-ebded76fb0ee",
+      "private": {
+        "text": "Synthetic task 18: Rebuild the ferry timetable",
+        "branch": "synthetic/task-18"
+      }
+    },
+    {
+      "id": 78,
+      "ts": 1800000044000,
+      "kind": "pr.merged",
+      "machine": "m-81c05a962eff",
+      "project": "p-f5c5074eded9",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-04c42bc4acc6",
+      "pr": 116,
+      "private": {
+        "text": "Synthetic PR: Synthetic task 11: Survey the clock tower",
+        "branch": "synthetic/task-11",
+        "url": "https://example.invalid/pr"
+      }
+    },
+    {
+      "id": 79,
+      "ts": 1800000044000,
+      "kind": "agent.started",
+      "machine": "m-81c05a962eff",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-b41c9901e1c4",
+      "agent": "a-a21ad58a9ecd",
+      "private": {
+        "text": "Synthetic task 7: Repair the clock tower",
+        "branch": "synthetic/task-7"
+      }
+    },
+    {
+      "id": 80,
+      "ts": 1800000044000,
       "kind": "agent.finished",
       "machine": "m-81c05a962eff",
       "project": "p-f5c5074eded9",
@@ -2115,9 +1932,185 @@
       }
     },
     {
-      "id": 102,
-      "ts": 1800000042000,
+      "id": 81,
+      "ts": 1800000044000,
+      "kind": "pr.opened",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-e1464893ed87",
+      "pr": 119,
+      "private": {
+        "text": "Synthetic PR: Synthetic task 17: Chart the clock tower",
+        "branch": "synthetic/task-17",
+        "url": "https://example.invalid/pr"
+      }
+    },
+    {
+      "id": 82,
+      "ts": 1800000044000,
+      "kind": "workspace.opened",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-f910693a2567",
+      "private": {
+        "text": "Synthetic task 19: Rebuild the fog index",
+        "branch": "synthetic/task-19"
+      }
+    },
+    {
+      "id": 83,
+      "ts": 1800000044000,
+      "kind": "agent.started",
+      "machine": "m-500714291add",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-b8ec29fe4e88",
+      "agent": "a-b22599b1d3ed",
+      "private": {
+        "text": "Clockmaker home chat"
+      }
+    },
+    {
+      "id": 84,
+      "ts": 1800000044000,
+      "kind": "agent.started",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-f910693a2567",
+      "agent": "a-b309e608d2a2",
+      "private": {
+        "text": "Synthetic task 19: Rebuild the fog index",
+        "branch": "synthetic/task-19"
+      }
+    },
+    {
+      "id": 85,
+      "ts": 1800000044000,
+      "kind": "merge",
+      "project": "p-f5c5074eded9",
+      "files": 8,
+      "private": {
+        "branch": "main"
+      }
+    },
+    {
+      "id": 86,
+      "ts": 1800000046000,
+      "kind": "agent.started",
+      "machine": "m-81c05a962eff",
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-444428a9e5d8",
+      "agent": "a-15f5e64a0dba",
+      "private": {
+        "text": "Synthetic task 13: Polish the ferry timetable",
+        "branch": "synthetic/task-13"
+      }
+    },
+    {
+      "id": 87,
+      "ts": 1800000046000,
+      "kind": "pr.opened",
+      "machine": "m-500714291add",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-d56577e61af3",
+      "pr": 119,
+      "private": {
+        "text": "Synthetic PR: Synthetic task 18: Rebuild the ferry timetable",
+        "branch": "synthetic/task-18",
+        "url": "https://example.invalid/pr"
+      }
+    },
+    {
+      "id": 88,
+      "ts": 1800000046000,
+      "kind": "workspace.closed",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-e1464893ed87",
+      "private": {
+        "text": "Synthetic task 17: Chart the clock tower",
+        "branch": "synthetic/task-17"
+      }
+    },
+    {
+      "id": 89,
+      "ts": 1800000046000,
+      "kind": "agent.finished",
+      "machine": "m-500714291add",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-b8ec29fe4e88",
+      "agent": "a-b22599b1d3ed",
+      "private": {
+        "text": "Clockmaker home chat"
+      }
+    },
+    {
+      "id": 90,
+      "ts": 1800000046000,
+      "kind": "agent.finished",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-f910693a2567",
+      "agent": "a-b309e608d2a2",
+      "private": {
+        "text": "Synthetic task 19: Rebuild the fog index",
+        "branch": "synthetic/task-19"
+      }
+    },
+    {
+      "id": 91,
+      "ts": 1800000046000,
       "kind": "agent.closed",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-e1464893ed87",
+      "agent": "a-43b2f6e076da",
+      "private": {
+        "text": "Synthetic task 17: Chart the clock tower",
+        "branch": "synthetic/task-17"
+      }
+    },
+    {
+      "id": 92,
+      "ts": 1800000046000,
+      "kind": "commit",
+      "machine": "m-81c05a962eff",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-b41c9901e1c4",
+      "files": 4,
+      "private": {
+        "text": "Synthetic commit on Synthetic task 7: Repair the clock tower",
+        "branch": "synthetic/task-7",
+        "sha": "6fce669"
+      }
+    },
+    {
+      "id": 93,
+      "ts": 1800000048000,
+      "kind": "pr.opened",
+      "machine": "m-81c05a962eff",
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-5bc3c4845cd2",
+      "pr": 119,
+      "private": {
+        "text": "Synthetic PR: Synthetic task 12: Chart the omnibus routes",
+        "branch": "synthetic/task-12",
+        "url": "https://example.invalid/pr"
+      }
+    },
+    {
+      "id": 94,
+      "ts": 1800000048000,
+      "kind": "agent.started",
       "machine": "m-81c05a962eff",
       "project": "p-df802c1566d9",
       "bot": "b-4b6a5d005286",
@@ -2129,216 +2122,115 @@
       }
     },
     {
-      "id": 103,
-      "ts": 1800000042000,
-      "kind": "agent.waiting",
+      "id": 95,
+      "ts": 1800000048000,
+      "kind": "pr.merged",
       "machine": "m-500714291add",
       "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-f910693a2567",
-      "agent": "a-b309e608d2a2",
-      "private": {
-        "text": "Synthetic task 19: Survey the printing press",
-        "branch": "synthetic/task-19"
-      }
-    },
-    {
-      "id": 104,
-      "ts": 1800000044000,
-      "kind": "pr.merged",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-d56577e61af3",
       "pr": 119,
       "private": {
-        "text": "Synthetic PR: Synthetic task 17: Polish the ferry timetable",
-        "branch": "synthetic/task-17",
+        "text": "Synthetic PR: Synthetic task 18: Rebuild the ferry timetable",
+        "branch": "synthetic/task-18",
         "url": "https://example.invalid/pr"
       }
     },
     {
-      "id": 105,
-      "ts": 1800000044000,
-      "kind": "pr.merged",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "pr": 120,
+      "id": 96,
+      "ts": 1800000048000,
+      "kind": "merge",
+      "project": "p-9ad3945bb05e",
+      "files": 6,
       "private": {
-        "text": "Synthetic PR: Synthetic task 15: Tune the lamp posts",
-        "branch": "synthetic/task-15",
-        "url": "https://example.invalid/pr"
+        "branch": "main"
       }
     },
     {
-      "id": 106,
-      "ts": 1800000044000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-04c42bc4acc6",
-      "agent": "a-26ea85dc35b8",
-      "private": {
-        "text": "Synthetic task 11: Survey the clock tower",
-        "branch": "synthetic/task-11"
-      }
-    },
-    {
-      "id": 107,
-      "ts": 1800000044000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
+      "id": 97,
+      "ts": 1800000050000,
+      "kind": "workspace.opened",
+      "machine": "m-500714291add",
       "project": "p-0076ce7b30ab",
-      "bot": "b-3a8ba902b7d1",
-      "workspace": "w-13a3d0075ad3",
-      "agent": "a-6aa424479437",
+      "bot": "b-279f8176311a",
+      "workspace": "w-4ef4561b8640",
       "private": {
         "text": "Synthetic task 20: Chart the fog index",
         "branch": "synthetic/task-20"
       }
     },
     {
-      "id": 108,
-      "ts": 1800000044000,
+      "id": 98,
+      "ts": 1800000050000,
       "kind": "agent.finished",
+      "machine": "m-500714291add",
+      "bot": "b-279f8176311a",
+      "workspace": "w-5c7303345979",
+      "agent": "a-0bb0950820f5",
+      "private": {
+        "text": "Tinker home chat"
+      }
+    },
+    {
+      "id": 99,
+      "ts": 1800000050000,
+      "kind": "agent.started",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-279f8176311a",
+      "workspace": "w-4ef4561b8640",
+      "agent": "a-90c3020f910b",
+      "private": {
+        "text": "Synthetic task 20: Chart the fog index",
+        "branch": "synthetic/task-20"
+      }
+    },
+    {
+      "id": 100,
+      "ts": 1800000050000,
+      "kind": "commit",
       "machine": "m-81c05a962eff",
-      "project": "p-9ad3945bb05e",
+      "project": "p-df802c1566d9",
       "bot": "b-4b6a5d005286",
-      "workspace": "w-b41c9901e1c4",
-      "agent": "a-a21ad58a9ecd",
+      "workspace": "w-44790b7fb93e",
+      "files": 6,
       "private": {
-        "text": "Synthetic task 7: Repair the clock tower",
-        "branch": "synthetic/task-7"
+        "text": "Synthetic commit on Synthetic task 8: Polish the clock tower",
+        "branch": "synthetic/task-8",
+        "sha": "0ac01ca"
       }
     },
     {
-      "id": 109,
-      "ts": 1800000044000,
-      "kind": "merge",
-      "project": "p-df802c1566d9",
-      "files": 4,
-      "private": {
-        "branch": "main"
-      }
-    },
-    {
-      "id": 110,
-      "ts": 1800000044000,
-      "kind": "merge",
-      "project": "p-df802c1566d9",
-      "files": 2,
-      "private": {
-        "branch": "main"
-      }
-    },
-    {
-      "id": 111,
-      "ts": 1800000046000,
-      "kind": "pr.opened",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-5bc3c4845cd2",
-      "pr": 121,
-      "private": {
-        "text": "Synthetic PR: Synthetic task 12: Chart the omnibus routes",
-        "branch": "synthetic/task-12",
-        "url": "https://example.invalid/pr"
-      }
-    },
-    {
-      "id": 112,
-      "ts": 1800000046000,
-      "kind": "workspace.opened",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-8fb8a05ccfc8",
-      "private": {
-        "text": "Synthetic task 21: Tune the fog index",
-        "branch": "synthetic/task-21"
-      }
-    },
-    {
-      "id": 113,
-      "ts": 1800000046000,
-      "kind": "agent.waiting",
+      "id": 101,
+      "ts": 1800000052000,
+      "kind": "workspace.closed",
       "machine": "m-81c05a962eff",
       "project": "p-f5c5074eded9",
       "bot": "b-4b6a5d005286",
       "workspace": "w-04c42bc4acc6",
-      "agent": "a-26ea85dc35b8",
       "private": {
         "text": "Synthetic task 11: Survey the clock tower",
         "branch": "synthetic/task-11"
       }
     },
     {
-      "id": 114,
-      "ts": 1800000046000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-8fb8a05ccfc8",
-      "agent": "a-8abe7cba256b",
-      "private": {
-        "text": "Synthetic task 21: Tune the fog index",
-        "branch": "synthetic/task-21"
-      }
-    },
-    {
-      "id": 115,
-      "ts": 1800000046000,
-      "kind": "pr.opened",
-      "machine": "m-500714291add",
-      "project": "p-0076ce7b30ab",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-4c1199fd6515",
-      "pr": 121,
-      "private": {
-        "text": "Synthetic PR: Synthetic task 14: Repair the harbour wall",
-        "branch": "synthetic/task-14",
-        "url": "https://example.invalid/pr"
-      }
-    },
-    {
-      "id": 116,
-      "ts": 1800000046000,
-      "kind": "commit",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-8fb8a05ccfc8",
-      "files": 1,
-      "private": {
-        "text": "Synthetic commit on Synthetic task 21: Tune the fog index",
-        "branch": "synthetic/task-21",
-        "sha": "96d2d41"
-      }
-    },
-    {
-      "id": 117,
-      "ts": 1800000048000,
-      "kind": "pr.opened",
+      "id": 102,
+      "ts": 1800000052000,
+      "kind": "agent.waiting",
       "machine": "m-81c05a962eff",
       "project": "p-f5c5074eded9",
       "bot": "b-149ebf05833c",
       "workspace": "w-444428a9e5d8",
-      "pr": 121,
+      "agent": "a-15f5e64a0dba",
       "private": {
-        "text": "Synthetic PR: Synthetic task 13: Polish the ferry timetable",
-        "branch": "synthetic/task-13",
-        "url": "https://example.invalid/pr"
+        "text": "Synthetic task 13: Polish the ferry timetable",
+        "branch": "synthetic/task-13"
       }
     },
     {
-      "id": 118,
-      "ts": 1800000048000,
-      "kind": "agent.started",
+      "id": 103,
+      "ts": 1800000052000,
+      "kind": "agent.closed",
       "machine": "m-81c05a962eff",
       "project": "p-f5c5074eded9",
       "bot": "b-4b6a5d005286",
@@ -2350,417 +2242,244 @@
       }
     },
     {
-      "id": 119,
-      "ts": 1800000048000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "bot": "b-3a8ba902b7d1",
-      "workspace": "w-91edb3b6265f",
-      "agent": "a-72c94064e9fa",
-      "private": {
-        "text": "Ferryman home chat"
-      }
-    },
-    {
-      "id": 120,
-      "ts": 1800000048000,
-      "kind": "pr.merged",
+      "id": 104,
+      "ts": 1800000052000,
+      "kind": "pr.opened",
       "machine": "m-500714291add",
       "project": "p-0076ce7b30ab",
       "bot": "b-88677dd59b91",
-      "workspace": "w-4c1199fd6515",
-      "pr": 121,
+      "workspace": "w-f910693a2567",
+      "pr": 120,
       "private": {
-        "text": "Synthetic PR: Synthetic task 14: Repair the harbour wall",
-        "branch": "synthetic/task-14",
+        "text": "Synthetic PR: Synthetic task 19: Rebuild the fog index",
+        "branch": "synthetic/task-19",
         "url": "https://example.invalid/pr"
       }
     },
     {
-      "id": 121,
-      "ts": 1800000048000,
-      "kind": "workspace.closed",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-d56577e61af3",
-      "private": {
-        "text": "Synthetic task 18: Repair the omnibus routes",
-        "branch": "synthetic/task-18"
-      }
-    },
-    {
-      "id": 122,
-      "ts": 1800000048000,
-      "kind": "agent.started",
-      "machine": "m-500714291add",
-      "project": "p-2eeaff5c002a",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-b98af5c3948d",
-      "agent": "a-c3ba54cef15f",
-      "private": {
-        "text": "Synthetic task 16: Tune the clock tower",
-        "branch": "synthetic/task-16"
-      }
-    },
-    {
-      "id": 123,
-      "ts": 1800000048000,
-      "kind": "agent.closed",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-d56577e61af3",
-      "agent": "a-ebded76fb0ee",
-      "private": {
-        "text": "Synthetic task 18: Repair the omnibus routes",
-        "branch": "synthetic/task-18"
-      }
-    },
-    {
-      "id": 124,
-      "ts": 1800000048000,
+      "id": 105,
+      "ts": 1800000052000,
       "kind": "commit",
       "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-8fb8a05ccfc8",
-      "files": 3,
-      "private": {
-        "text": "Synthetic commit on Synthetic task 21: Tune the fog index",
-        "branch": "synthetic/task-21",
-        "sha": "bfaa0a9"
-      }
-    },
-    {
-      "id": 125,
-      "ts": 1800000048000,
-      "kind": "merge",
-      "project": "p-0076ce7b30ab",
-      "files": 8,
-      "private": {
-        "branch": "main"
-      }
-    },
-    {
-      "id": 126,
-      "ts": 1800000050000,
-      "kind": "commit",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
+      "project": "p-9ad3945bb05e",
       "bot": "b-4b6a5d005286",
-      "workspace": "w-04c42bc4acc6",
+      "workspace": "w-b41c9901e1c4",
       "files": 4,
       "private": {
-        "text": "Synthetic commit on Synthetic task 11: Survey the clock tower",
-        "branch": "synthetic/task-11",
-        "sha": "392190c"
+        "text": "Synthetic commit on Synthetic task 7: Repair the clock tower",
+        "branch": "synthetic/task-7",
+        "sha": "f7da1d7"
       }
     },
     {
-      "id": 127,
-      "ts": 1800000052000,
-      "kind": "workspace.opened",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-6f74bc068a9b",
-      "private": {
-        "text": "Synthetic task 22: Untangle the omnibus routes",
-        "branch": "synthetic/task-22"
-      }
-    },
-    {
-      "id": 128,
-      "ts": 1800000052000,
-      "kind": "workspace.closed",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7",
-      "private": {
-        "text": "Synthetic task 17: Polish the ferry timetable",
-        "branch": "synthetic/task-17"
-      }
-    },
-    {
-      "id": 129,
-      "ts": 1800000052000,
-      "kind": "workspace.closed",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "private": {
-        "text": "Synthetic task 15: Tune the lamp posts",
-        "branch": "synthetic/task-15"
-      }
-    },
-    {
-      "id": 130,
-      "ts": 1800000052000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-6f74bc068a9b",
-      "agent": "a-60294c90c0ea",
-      "private": {
-        "text": "Synthetic task 22: Untangle the omnibus routes",
-        "branch": "synthetic/task-22"
-      }
-    },
-    {
-      "id": 131,
-      "ts": 1800000052000,
-      "kind": "agent.finished",
-      "machine": "m-81c05a962eff",
-      "bot": "b-3a8ba902b7d1",
-      "workspace": "w-91edb3b6265f",
-      "agent": "a-72c94064e9fa",
-      "private": {
-        "text": "Ferryman home chat"
-      }
-    },
-    {
-      "id": 132,
-      "ts": 1800000052000,
-      "kind": "agent.closed",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7",
-      "agent": "a-34caeca50ae4",
-      "private": {
-        "text": "Synthetic task 17: Polish the ferry timetable",
-        "branch": "synthetic/task-17"
-      }
-    },
-    {
-      "id": 133,
-      "ts": 1800000052000,
-      "kind": "agent.closed",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "agent": "a-64a03a26104e",
-      "private": {
-        "text": "Synthetic task 15: Tune the lamp posts",
-        "branch": "synthetic/task-15"
-      }
-    },
-    {
-      "id": 134,
-      "ts": 1800000052000,
-      "kind": "agent.started",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-f910693a2567",
-      "agent": "a-b309e608d2a2",
-      "private": {
-        "text": "Synthetic task 19: Survey the printing press",
-        "branch": "synthetic/task-19"
-      }
-    },
-    {
-      "id": 135,
+      "id": 106,
       "ts": 1800000052000,
       "kind": "commit",
       "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-6f74bc068a9b",
-      "files": 1,
-      "private": {
-        "text": "Synthetic commit on Synthetic task 22: Untangle the omnibus routes",
-        "branch": "synthetic/task-22",
-        "sha": "6fb085f"
-      }
-    },
-    {
-      "id": 136,
-      "ts": 1800000054000,
-      "kind": "agent.finished",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
+      "project": "p-df802c1566d9",
       "bot": "b-4b6a5d005286",
-      "workspace": "w-04c42bc4acc6",
-      "agent": "a-26ea85dc35b8",
+      "workspace": "w-44790b7fb93e",
+      "files": 6,
       "private": {
-        "text": "Synthetic task 11: Survey the clock tower",
-        "branch": "synthetic/task-11"
+        "text": "Synthetic commit on Synthetic task 8: Polish the clock tower",
+        "branch": "synthetic/task-8",
+        "sha": "5e6ad6b"
       }
     },
     {
-      "id": 137,
-      "ts": 1800000054000,
-      "kind": "agent.finished",
-      "machine": "m-500714291add",
-      "project": "p-2eeaff5c002a",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-b98af5c3948d",
-      "agent": "a-c3ba54cef15f",
-      "private": {
-        "text": "Synthetic task 16: Tune the clock tower",
-        "branch": "synthetic/task-16"
-      }
-    },
-    {
-      "id": 138,
-      "ts": 1800000054000,
+      "id": 107,
+      "ts": 1800000052000,
       "kind": "commit",
-      "machine": "m-81c05a962eff",
+      "machine": "m-500714291add",
       "project": "p-0076ce7b30ab",
-      "bot": "b-3a8ba902b7d1",
-      "workspace": "w-13a3d0075ad3",
+      "bot": "b-279f8176311a",
+      "workspace": "w-4ef4561b8640",
       "files": 1,
       "private": {
         "text": "Synthetic commit on Synthetic task 20: Chart the fog index",
         "branch": "synthetic/task-20",
-        "sha": "bbbd5d1"
+        "sha": "72d6b15"
       }
     },
     {
-      "id": 139,
+      "id": 108,
       "ts": 1800000054000,
-      "kind": "commit",
+      "kind": "workspace.opened",
       "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
+      "project": "p-2eeaff5c002a",
       "bot": "b-149ebf05833c",
       "workspace": "w-8fb8a05ccfc8",
-      "files": 1,
       "private": {
-        "text": "Synthetic commit on Synthetic task 21: Tune the fog index",
-        "branch": "synthetic/task-21",
-        "sha": "129c25b"
+        "text": "Synthetic task 21: Rebuild the harbour wall",
+        "branch": "synthetic/task-21"
       }
     },
     {
-      "id": 140,
+      "id": 109,
       "ts": 1800000054000,
-      "kind": "commit",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-f910693a2567",
-      "files": 2,
+      "kind": "agent.started",
+      "machine": "m-81c05a962eff",
+      "project": "p-2eeaff5c002a",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-8fb8a05ccfc8",
+      "agent": "a-8abe7cba256b",
       "private": {
-        "text": "Synthetic commit on Synthetic task 19: Survey the printing press",
-        "branch": "synthetic/task-19",
-        "sha": "5a7cbeb"
+        "text": "Synthetic task 21: Rebuild the harbour wall",
+        "branch": "synthetic/task-21"
       }
     },
     {
-      "id": 141,
-      "ts": 1800000056000,
+      "id": 110,
+      "ts": 1800000054000,
       "kind": "workspace.closed",
       "machine": "m-500714291add",
       "project": "p-0076ce7b30ab",
       "bot": "b-88677dd59b91",
-      "workspace": "w-4c1199fd6515",
+      "workspace": "w-f910693a2567",
       "private": {
-        "text": "Synthetic task 14: Repair the harbour wall",
-        "branch": "synthetic/task-14"
+        "text": "Synthetic task 19: Rebuild the fog index",
+        "branch": "synthetic/task-19"
       }
     },
     {
-      "id": 142,
-      "ts": 1800000056000,
-      "kind": "agent.finished",
-      "machine": "m-500714291add",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-b8ec29fe4e88",
-      "agent": "a-b22599b1d3ed",
-      "private": {
-        "text": "Clockmaker home chat"
-      }
-    },
-    {
-      "id": 143,
-      "ts": 1800000056000,
+      "id": 111,
+      "ts": 1800000054000,
       "kind": "agent.closed",
       "machine": "m-500714291add",
       "project": "p-0076ce7b30ab",
       "bot": "b-88677dd59b91",
-      "workspace": "w-4c1199fd6515",
-      "agent": "a-f83ee149c6ca",
+      "workspace": "w-f910693a2567",
+      "agent": "a-b309e608d2a2",
       "private": {
-        "text": "Synthetic task 14: Repair the harbour wall",
-        "branch": "synthetic/task-14"
+        "text": "Synthetic task 19: Rebuild the fog index",
+        "branch": "synthetic/task-19"
       }
     },
     {
-      "id": 144,
+      "id": 112,
+      "ts": 1800000054000,
+      "kind": "commit",
+      "machine": "m-81c05a962eff",
+      "project": "p-2eeaff5c002a",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-8fb8a05ccfc8",
+      "files": 2,
+      "private": {
+        "text": "Synthetic commit on Synthetic task 21: Rebuild the harbour wall",
+        "branch": "synthetic/task-21",
+        "sha": "c0e1ec9"
+      }
+    },
+    {
+      "id": 113,
+      "ts": 1800000056000,
+      "kind": "workspace.closed",
+      "machine": "m-500714291add",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-d56577e61af3",
+      "private": {
+        "text": "Synthetic task 18: Rebuild the ferry timetable",
+        "branch": "synthetic/task-18"
+      }
+    },
+    {
+      "id": 114,
+      "ts": 1800000056000,
+      "kind": "agent.finished",
+      "machine": "m-500714291add",
+      "project": "p-df802c1566d9",
+      "bot": "b-279f8176311a",
+      "workspace": "w-660b2b50d554",
+      "agent": "a-721ff0278c52",
+      "private": {
+        "text": "Synthetic task 15: Polish the ferry timetable",
+        "branch": "synthetic/task-15"
+      }
+    },
+    {
+      "id": 115,
+      "ts": 1800000056000,
+      "kind": "agent.closed",
+      "machine": "m-500714291add",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-d56577e61af3",
+      "agent": "a-ebded76fb0ee",
+      "private": {
+        "text": "Synthetic task 18: Rebuild the ferry timetable",
+        "branch": "synthetic/task-18"
+      }
+    },
+    {
+      "id": 116,
       "ts": 1800000056000,
       "kind": "commit",
       "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-b41c9901e1c4",
+      "files": 1,
+      "private": {
+        "text": "Synthetic commit on Synthetic task 7: Repair the clock tower",
+        "branch": "synthetic/task-7",
+        "sha": "6fb085f"
+      }
+    },
+    {
+      "id": 117,
+      "ts": 1800000056000,
+      "kind": "commit",
+      "machine": "m-81c05a962eff",
+      "project": "p-2eeaff5c002a",
       "bot": "b-149ebf05833c",
       "workspace": "w-8fb8a05ccfc8",
-      "files": 3,
+      "files": 2,
       "private": {
-        "text": "Synthetic commit on Synthetic task 21: Tune the fog index",
+        "text": "Synthetic commit on Synthetic task 21: Rebuild the harbour wall",
         "branch": "synthetic/task-21",
-        "sha": "1cc82c5"
+        "sha": "407a0d6"
       }
     },
     {
-      "id": 145,
+      "id": 118,
       "ts": 1800000058000,
-      "kind": "pr.opened",
+      "kind": "agent.waiting",
       "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
+      "project": "p-df802c1566d9",
       "bot": "b-4b6a5d005286",
-      "workspace": "w-04c42bc4acc6",
-      "pr": 122,
+      "workspace": "w-44790b7fb93e",
+      "agent": "a-874860e82fe6",
       "private": {
-        "text": "Synthetic PR: Synthetic task 11: Survey the clock tower",
-        "branch": "synthetic/task-11",
-        "url": "https://example.invalid/pr"
+        "text": "Synthetic task 8: Polish the clock tower",
+        "branch": "synthetic/task-8"
       }
     },
     {
-      "id": 146,
+      "id": 119,
       "ts": 1800000058000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-d23fbc7ad44f",
-      "agent": "a-5afd244ebeb9",
-      "private": {
-        "text": "Cartographer home chat"
-      }
-    },
-    {
-      "id": 147,
-      "ts": 1800000058000,
-      "kind": "pr.opened",
+      "kind": "workspace.opened",
       "machine": "m-500714291add",
       "project": "p-2eeaff5c002a",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-b98af5c3948d",
-      "pr": 122,
+      "bot": "b-279f8176311a",
+      "workspace": "w-90a58270966c",
       "private": {
-        "text": "Synthetic PR: Synthetic task 16: Tune the clock tower",
-        "branch": "synthetic/task-16",
-        "url": "https://example.invalid/pr"
+        "text": "Synthetic task 22: Polish the clock tower",
+        "branch": "synthetic/task-22"
       }
     },
     {
-      "id": 148,
+      "id": 120,
       "ts": 1800000058000,
-      "kind": "commit",
+      "kind": "agent.started",
       "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
+      "project": "p-2eeaff5c002a",
       "bot": "b-279f8176311a",
-      "workspace": "w-f910693a2567",
-      "files": 4,
+      "workspace": "w-90a58270966c",
+      "agent": "a-dbbff0072cf4",
       "private": {
-        "text": "Synthetic commit on Synthetic task 19: Survey the printing press",
-        "branch": "synthetic/task-19",
-        "sha": "5af326d"
+        "text": "Synthetic task 22: Polish the clock tower",
+        "branch": "synthetic/task-22"
       }
     }
   ]
