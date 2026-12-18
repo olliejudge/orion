@@ -38,7 +38,8 @@ export class Snow {
   #layout: CityLayout | null = null;
   #tier: Tier = "low";
   #patchedRoot: Object3D | null = null;
-  #lampLayout: CityLayout | null = null;
+  #lamps: readonly { x: number; z: number }[] | undefined;
+  #lampKey: object | null = null;
 
   constructor(setting: SnowSetting, opts: SnowOptions = {}) {
     this.#opts = opts;
@@ -60,9 +61,13 @@ export class Snow {
     return this.#amount;
   }
 
-  /** After each look build: the look's materials are new, so patch them (when snow is or was on). */
-  attach(root: Object3D, layout: CityLayout, tier: Tier): void {
+  /**
+   * After each look build: the look's materials are new, so patch them (when
+   * snow is or was on). `lamps` is the look's lamp feet (CityScene.lampFeet).
+   */
+  attach(root: Object3D, layout: CityLayout, tier: Tier, lamps?: readonly { x: number; z: number }[]): void {
     this.#root = root;
+    this.#lamps = lamps;
     this.#layout = layout;
     this.#tier = tier;
     this.#flakes.setTier(tier);
@@ -90,9 +95,10 @@ export class Snow {
     const layout = this.#layout;
     if (!root || !layout || this.#patchedRoot === root) return;
     this.#patchedRoot = root;
-    if (this.#lampLayout !== layout) {
-      this.#lampLayout = layout;
-      const { texture, rect } = lampMap(layout);
+    const lampKey = this.#lamps ?? layout;
+    if (this.#lampKey !== lampKey) {
+      this.#lampKey = lampKey;
+      const { texture, rect } = lampMap(layout, 5.5, this.#lamps);
       snowUniforms.uSnowLamps.value.dispose();
       snowUniforms.uSnowLamps.value = texture;
       snowUniforms.uSnowLampRect.value.copy(rect);

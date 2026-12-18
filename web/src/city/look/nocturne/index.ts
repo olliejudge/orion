@@ -201,6 +201,8 @@ export const nocturneLook: CityLook = {
 
     // Solids, chunked for culling.
     const solidMat = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    // Settled snow (look/snow, patchLook) patches this material and the ground's
+    // the first time snow is switched on, so a snowless city compiles nothing extra.
     for (const [key, g] of kit.merged()) {
       const mesh = new Mesh(g, solidMat);
       // The far flats are too distant to throw a shadow anyone sees.
@@ -318,6 +320,7 @@ export const nocturneLook: CityLook = {
     const scene: CityScene = {
       root,
       moonLight: moon,
+      lampFeet,
       lanternOf: figures.lanternOf,
       landmarkTop: top,
       setBots(ids) {

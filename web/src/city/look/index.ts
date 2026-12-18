@@ -30,6 +30,8 @@ export interface Moment {
 export interface CityScene {
   root: Object3D;
   moonLight: DirectionalLight;
+  /** Every lamp's foot in the city (world x, z), for the snow's gaslight map. */
+  lampFeet?: readonly { x: number; z: number }[];
   update(t: number, dt: number, camera: Camera, figures: Iterable<Figure>, viewportHeight: number): void;
   /** Runs before each render (planar reflections). */
   beforeRender?(renderer: WebGLRenderer, scene: Scene, camera: Camera): void;

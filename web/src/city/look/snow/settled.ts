@@ -165,9 +165,12 @@ export function lampFeet(layout: CityLayout): { x: number; z: number }[] {
   return out;
 }
 
-/** A small map of where gaslight falls (0..1), one texel per world unit, for warming the snow. */
-export function lampMap(layout: CityLayout, radius = 5.5): { texture: DataTexture; rect: Vector4 } {
-  const feet = lampFeet(layout);
+/**
+ * A small map of where gaslight falls (0..1), one texel per world unit, for
+ * warming the snow. `feet` is the look's own list when it gives one
+ * (CityScene.lampFeet), which also has the lamps along the side streets.
+ */
+export function lampMap(layout: CityLayout, radius = 5.5, feet: readonly { x: number; z: number }[] = lampFeet(layout)): { texture: DataTexture; rect: Vector4 } {
   const L = layout.plan.halfLength + 90;
   const minX = -L;
   const minZ = -150;
