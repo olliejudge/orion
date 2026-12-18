@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { openCityFeed, session } from "../feed/adapter";
   import type { Session } from "../feed/wire";
-  import type { CitySnapshot } from "../feed/types";
+  import type { CityFeed, CitySnapshot } from "../feed/types";
   import { SHOT_NAMES, type ShotName } from "../view/camera";
   import { CityView, type Pick } from "../view/CityView";
   import { pickTier, type Tier } from "../view/tier";
@@ -10,6 +10,10 @@
   import Login from "./Login.svelte";
   import SnowToggle from "./SnowToggle.svelte";
 
+  // `feed` replaces Orion's feed, and `standalone` drops everything that
+  // needs Orion (the session, login and the star-map link): the static
+  // city demo (src/city/demo) passes both.
+  let { feed = null, standalone = false }: { feed?: CityFeed | null; standalone?: boolean } = $props();
   let el: HTMLDivElement;
   let pick = $state.raw<Pick | null>(null);
   let snap = $state.raw<CitySnapshot | null>(null);
@@ -25,7 +29,7 @@
   const offline = $derived(snap ? snap.machines.filter((m) => !m.online).map((m) => m.name) : []);
 
   onMount(() => {
-    if (!shot) void session().then((s) => (sess = s));
+    if (!shot && !standalone) void session().then((s) => (sess = s));
     let view: CityView;
     try {
       const picked = pickTier(search);
@@ -44,7 +48,7 @@
       return;
     }
     let ready = false;
-    const stop = openCityFeed({ search }).subscribe(
+    const stop = (feed ?? openCityFeed({ search })).subscribe(
       (s) => {
         snap = s;
         view.setSnapshot(s);
@@ -86,7 +90,7 @@
 <div class="city" data-testid="city" bind:this={el} role="img" aria-label="Orion city: every project as a neighbourhood, every agent as a lantern"></div>
 
 {#if failed}
-  <div class="note" role="alert">This browser couldn’t start WebGL, so the city can’t be drawn. <a href="/stars">Open the star map</a></div>
+  <div class="note" role="alert">This browser couldn’t start WebGL, so the city can’t be drawn.{#if !standalone} <a href="/stars">Open the star map</a>{/if}</div>
 {/if}
 
 {#if !shot}
@@ -109,12 +113,12 @@
     {/if}
     <SnowToggle />
     {#if tier}<span class="tier" title="Rendering quality, picked from this machine's frame times">{tier}</span>{/if}
-    <a href="/stars" data-testid="stars-link">star map</a>
+    {#if !standalone}<a href="/stars" data-testid="stars-link">star map</a>{/if}
   </nav>
 {/if}
 
 {#if pick}
-  <LabelCard {pick} privateView={sess?.private === true || snap?.demo === true} onClose={() => (pick = null)} />
+  <LabelCard {pick} privateView={!standalone && (sess?.private === true || snap?.demo === true)} onClose={() => (pick = null)} />
 {/if}
 
 <style>
