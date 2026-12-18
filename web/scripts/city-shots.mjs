@@ -8,6 +8,7 @@
 //   pnpm -C web city:shots -- --url URL    # a running orion (e.g. --city-replay synthetic), live feed
 //   options: --tier high|mid|low (default high), --out DIR, --width 1600 --height 900,
 //            --only 01,04 (just those shots)
+//   pnpm -C web city:shots -- --ride 8     # instead: 8 frames evenly along the attract ride's track (ride-00.png ...)
 //
 // Headless Chromium renders with SwiftShader here, so each high-tier shot
 // takes a few seconds: that is the software path, not the city's frame time.
@@ -35,6 +36,11 @@ const shots = [
   ["tower", "05-tower.png", tier],
   ["street", "06-street.png", tier],
 ].filter(([, file]) => !only || only.has(file.slice(0, 2)));
+if (args.ride) {
+  const n = Math.max(1, Number(args.ride));
+  shots.length = 0;
+  for (let i = 0; i < n; i++) shots.push([`ride:${i / n}`, `ride-${String(i).padStart(2, "0")}.png`, tier]);
+}
 
 let server = null;
 let base = args.url;
@@ -58,7 +64,9 @@ try {
   }
   for (const [shot, file, shotTier] of shots) {
     const url = new URL(base);
-    url.searchParams.set("shot", shot);
+    const [shotName, rideAt] = shot.split(":");
+    url.searchParams.set("shot", shotName);
+    if (rideAt) url.searchParams.set("ride", rideAt);
     url.searchParams.set("tier", shotTier);
     if (args.url) url.searchParams.set("feed", "live");
     const started = Date.now();

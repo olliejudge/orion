@@ -73,6 +73,7 @@
         fixedTier: picked.forced,
         ceiling: picked.ceiling,
         shot,
+        rideAt: Number(new URLSearchParams(search).get("ride") ?? 0) || 0,
         reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
       });
       tier = v.tier;
