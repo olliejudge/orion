@@ -39,6 +39,16 @@ export const mul = (...ms: Matrix4[]): Matrix4 => ms.reduce((a, b) => a.clone().
 export const shearXY = (kx: number, kz: number): Matrix4 => M4().set(1, kx, 0, 0, 0, 1, 0, 0, 0, kz, 1, 0, 0, 0, 0, 1);
 
 export const BOX = new BoxGeometry(1, 1, 1);
+/** A chimney stack section: a unit four-sided prism without caps (8 triangles), base at y = 0. */
+export const STACK = new CylinderGeometry(Math.SQRT1_2, Math.SQRT1_2, 1, 4, 1, true).rotateY(Math.PI / 4).translate(0, 0.5, 0);
+/** A box without its bottom face (10 triangles), for things standing on something. */
+export const LID = (() => {
+  const g = new BoxGeometry(1, 1, 1);
+  const idx = g.getIndex();
+  // BoxGeometry's groups go +x, -x, +y, -y, +z, -z; drop -y.
+  if (idx) g.setIndex([...Array.from(idx.array).slice(0, 18), ...Array.from(idx.array).slice(24)]);
+  return g;
+})();
 /** A chimney pot: a short tapered prism. */
 export const POT = new CylinderGeometry(0.13 * K, 0.17 * K, 0.75 * K, 3, 1, true);
 
@@ -94,9 +104,9 @@ export function curlGeo(h: number, r0: number, cr: number, turns = 1.15, bend = 
   return g;
 }
 
-/** A four-sided frustum (mansard, hip, spire base), base w × d at y = 0. */
-export function frustum(w: number, d: number, h: number, top: number): Geo {
-  const g = new CylinderGeometry(top * Math.SQRT1_2, Math.SQRT1_2, h, 4, 1);
+/** A four-sided frustum (mansard, hip, spire base), base w × d at y = 0; `open` drops both caps (8 triangles, for walls under a roof). */
+export function frustum(w: number, d: number, h: number, top: number, open = false): Geo {
+  const g = new CylinderGeometry(top * Math.SQRT1_2, Math.SQRT1_2, h, 4, 1, open);
   g.rotateY(Math.PI / 4);
   g.translate(0, h / 2, 0);
   g.scale(w, 1, d);

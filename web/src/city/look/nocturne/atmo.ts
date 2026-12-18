@@ -9,7 +9,9 @@ import { RIVER } from "../../plan/layout";
 import { FOG, P } from "./style";
 
 /** Where the moon is: low, behind the city (north is -z), a little east. */
-export const MOON_DIR = new Vector3(0.27, 0.165, -1).normalize();
+// Aimed so that from the overview (view/camera.ts) it stands directly behind
+// the Crooked Hour's hat, as in frame 01.
+export const MOON_DIR = new Vector3(0.012, 0.15, -1).normalize();
 
 export const lin = (hex: string): string => {
   const c = new Color(hex);
@@ -100,7 +102,7 @@ export function buildSky(): Mesh {
         float md = max(dot(d, MOON_DIR), 0.0);
         vec3 glowC = ${lin(P.moonGlow)};
         col += glowC * (pow(md, 900.0) * 0.9 + pow(md, 90.0) * 0.42 + pow(md, 9.0) * 0.16);
-        float ring = smoothstep(0.012, 0.0, abs(acos(md) - 0.21));
+        float ring = smoothstep(0.012, 0.0, abs(acos(md) - 0.26));
         col += glowC * ring * 0.035;
         vec2 cp = d.xz / (h + 0.22) * vec2(0.9, 3.2) + vec2(time * 0.004, 0.0);
         float n1 = fbm(cp * 1.1 + 3.0), n2 = fbm(cp * 2.3 + 11.0);
@@ -113,9 +115,11 @@ export function buildSky(): Mesh {
         vec2 sp = d.xz / (abs(h) + 0.3) * 190.0;
         float st = step(0.9965, hash21(floor(sp))) * smoothstep(0.12, 0.5, h) * (1.0 - c1) * (1.0 - c2);
         col += vec3(0.8, 0.9, 1.0) * st * (0.25 + 0.6 * hash21(floor(sp) + 7.0));
-        float disc = smoothstep(0.99865, 0.99885, dot(d, MOON_DIR));
-        float mare = fbm(d.xy * 60.0 + 4.0);
-        col = mix(col, ${lin(P.moon)} * (2.6 - 0.9 * smoothstep(0.45, 0.6, mare)), disc);
+        // A big pale disc (about 4 degrees across) with soft grey seas: bright,
+        // but not so bright that the seas burn out.
+        float disc = smoothstep(0.99738, 0.99762, dot(d, MOON_DIR));
+        float mare = fbm(d.xy * 38.0 + 4.0);
+        col = mix(col, ${lin(P.moon)} * (1.05 - 0.22 * smoothstep(0.42, 0.62, mare)), disc);
         if (h < 0.0) col = haze;
         // Written without tone mapping or sRGB encoding, as in the style
         // frames: the sky stays darker than the fogged buildings against it.

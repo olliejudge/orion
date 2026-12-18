@@ -5,7 +5,7 @@
 // own: walls, roof and trim are tones of its depth layer.
 
 import { CylinderGeometry, Vector3 } from "three";
-import { curlGeo, FH, frustum, gable, K, Kit, mul, POT, RY, RZ, S, shearXY, T } from "./kit";
+import { curlGeo, FH, frustum, gable, K, Kit, LID, mul, POT, RY, RZ, S, shearXY, STACK, T } from "./kit";
 import { SHAPE, tone } from "./style";
 
 export interface HouseOpts {
@@ -43,12 +43,12 @@ export function house(kit: Kit, x: number, z: number, yaw: number, w: number, d:
   const top = opt.far ? 1 : kit.rr(SHAPE.topHeavy[0], SHAPE.topHeavy[1]);
   const lean = opt.lean ?? [kit.rr(-SHAPE.lean, SHAPE.lean), kit.rr(-SHAPE.leanForward, SHAPE.leanForward)];
   const hm = mul(kit.origin ?? T(0, 0, 0), T(x, 0, z), RY(yaw + kit.rr(-SHAPE.twist, SHAPE.twist)), shearXY(lean[0], lean[1]), S(sc, sc, sc));
-  kit.add(frustum(w, d, h, top), hm, wall);
+  kit.add(frustum(w, d, h, top, true), hm, wall);
   const wt = w * top;
   const dt = d * top;
   if (!opt.far) {
-    kit.box(mul(hm, T(0, 0.22, 0)), w + 0.12, 0.45, d + 0.12, tone(L, 1.45), 0);
-    kit.box(mul(hm, T(0, h - 0.08, 0)), wt + 0.25, 0.15, dt + 0.25, trim, 0);
+    if (L < 3) kit.add(LID, mul(hm, T(0, 0.22, 0), S(w + 0.12, 0.45, d + 0.12)), tone(L, 1.45), 0);
+    kit.add(LID, mul(hm, T(0, h - 0.08, 0), S(wt + 0.25, 0.15, dt + 0.25)), trim, 0);
   }
   const kind = r();
   const rh = kit.rr(SHAPE.roof[0], SHAPE.roof[1]);
@@ -61,17 +61,17 @@ export function house(kit: Kit, x: number, z: number, yaw: number, w: number, d:
     // No curl: that ornament is kept for the Crooked Hour (SHAPE.curl).
     const hh = rh * 1.35;
     const hat = mul(hm, T(0, h, 0));
-    kit.add(frustum(wt + 0.3, dt + 0.3, hh * 0.8, 0.3), hat, roofC, 0);
-    kit.add(new CylinderGeometry(0.02, 0.3 * Math.SQRT1_2, hh * 0.45, 4).rotateY(Math.PI / 4).translate(0, hh * 0.225, 0).scale(wt + 0.3, 1, dt + 0.3), mul(hat, T(0, hh * 0.8 - 0.02, 0), RZ(kit.rr(-0.35, 0.35))), roofC, 0);
+    kit.add(frustum(wt + 0.3, dt + 0.3, hh * 0.8, 0.3, true), hat, roofC, 0);
+    kit.add(new CylinderGeometry(0.02, 0.3 * Math.SQRT1_2, hh * 0.45, 4, 1, true).rotateY(Math.PI / 4).translate(0, hh * 0.225, 0).scale(wt + 0.3, 1, dt + 0.3), mul(hat, T(0, hh * 0.8 - 0.02, 0), RZ(kit.rr(-0.35, 0.35))), roofC, 0);
     if (!opt.far && SHAPE.curl > 0 && r() < SHAPE.curl) kit.add(curlGeo(kit.rr(1.5, 3.2), 0.1, kit.rr(0.45, 0.95)), mul(hat, T(0, hh * 1.2, 0)), roofC, 0);
     tip = h + hh * 1.25;
   } else {
-    kit.add(frustum(wt + 0.25, dt + 0.25, 1.7, 0.62), mul(hm, T(0, h, 0)), roofC, 0);
+    kit.add(frustum(wt + 0.25, dt + 0.25, 1.7, 0.62, true), mul(hm, T(0, h, 0)), roofC, 0);
     kit.box(mul(hm, T(0, h + 1.75, 0)), wt * 0.62, 0.1, dt * 0.62, wall, 0);
     tip = h + 1.8;
   }
   // Chimneys: too tall, too thin, kinked halfway up.
-  const nst = opt.far ? (r() < 0.6 ? 1 : 0) : 1 + Math.floor(r() * 2.2);
+  const nst = opt.far ? (r() < 0.6 ? 1 : 0) : r() < 0.3 ? 2 : 1;
   for (let i = 0; i < nst; i++) {
     const cx = (i === 0 ? -1 : 1) * (wt / 2 - 0.35);
     const c1 = kit.rr(SHAPE.chimney[0], SHAPE.chimney[1]);
@@ -81,10 +81,10 @@ export function house(kit: Kit, x: number, z: number, yaw: number, w: number, d:
     const a = kit.rr(-SHAPE.kink, SHAPE.kink);
     const m1 = mul(hm, T(cx, cy, cz), RZ(a));
     const m2 = mul(m1, T(0, c1, 0), RZ(-a * 2.2));
-    kit.box(mul(m1, T(0, c1 / 2, 0)), 0.42, c1 + 0.1, 0.38, wall, 0);
-    kit.box(mul(m2, T(0, c2 / 2, 0)), 0.35, c2, 0.31, wall, 0);
-    if (!opt.far) {
-      kit.box(mul(m2, T(0, c2 + 0.04, 0)), 0.58, 0.1, 0.48, trim, 0);
+    kit.add(STACK, mul(m1, S(0.42, c1 + 0.1, 0.38)), wall, 0);
+    kit.add(STACK, mul(m2, S(0.35, c2, 0.31)), wall, 0);
+    if (!opt.far && L < 3) {
+      kit.add(LID, mul(m2, T(0, c2 + 0.04, 0), S(0.58, 0.1, 0.48)), trim, 0);
       kit.add(POT, mul(m2, T(0, c2 + 0.27, 0)), tone(L, 1.2), 0);
     }
     if (r() < (opt.smoke ?? (opt.far ? 0.08 : 0.12))) kit.smokes.push(new Vector3(0, c2 + 0.5, 0).applyMatrix4(m2));
