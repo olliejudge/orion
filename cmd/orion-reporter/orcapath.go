@@ -4,22 +4,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"github.com/olliejudge/orion/internal/city"
 )
 
-// orcaUserData is where Orca keeps its data on goos, the same rule the orca
-// CLI uses: $ORCA_USER_DATA_PATH if set, else ~/Library/Application
-// Support/orca on macOS and $XDG_CONFIG_HOME/orca (~/.config/orca) elsewhere.
+// orcaUserData is where Orca keeps its data on goos (see city.OrcaUserData):
+// the CLI lives under it, and so do the stores the reporter reads.
 func orcaUserData(goos, home string, getenv func(string) string) string {
-	if p := getenv("ORCA_USER_DATA_PATH"); p != "" {
-		return p
-	}
-	if goos == "darwin" {
-		return filepath.Join(home, "Library", "Application Support", "orca")
-	}
-	if x := getenv("XDG_CONFIG_HOME"); x != "" {
-		return filepath.Join(x, "orca")
-	}
-	return filepath.Join(home, ".config", "orca")
+	return city.OrcaUserData(goos, home, getenv)
 }
 
 // orcaCandidates lists, in order, where the orca CLI may be when it is not on

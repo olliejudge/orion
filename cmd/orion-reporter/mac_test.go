@@ -171,6 +171,10 @@ func tokenFile(t *testing.T, token string) string {
 
 func runOnce(t *testing.T, args ...string) (code int, stderr string) {
 	t.Helper()
+	// Never read the stores of the machine the tests run on.
+	if os.Getenv("ORCA_USER_DATA_PATH") == "" {
+		t.Setenv("ORCA_USER_DATA_PATH", t.TempDir())
+	}
 	var out, errb bytes.Buffer
 	code = run(append(args, "--once"), &out, &errb)
 	return code, errb.String()
@@ -198,6 +202,73 @@ func TestOnceFromMacOrca(t *testing.T) {
 	}
 	if len(r.Bots) != 1 || len(r.Peers) != 1 {
 		t.Errorf("bots %d peers %d, want 1 and 1", len(r.Bots), len(r.Peers))
+	}
+}
+
+// macOrcaData makes Orca's stores in a Mac-shaped home, from SQL per store.
+func macOrcaData(t *testing.T, sql map[string]string) string {
+	t.Helper()
+	if _, err := exec.LookPath("sqlite3"); err != nil {
+		t.Skip("no sqlite3 CLI")
+	}
+	dir := orcaUserData("darwin", filepath.Join(t.TempDir(), "Users", "test"), func(string) string { return "" })
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for file, q := range sql {
+		if b, err := exec.Command("sqlite3", filepath.Join(dir, file), q).CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v: %s", file, err, b)
+		}
+	}
+	return dir
+}
+
+const macOrchestration = `
+create table runs (id text, coordinator_orca_session_id text);
+create table dispatch_contexts (id text, run_id text, assignee_handle text, assignee_orca_session_id text, creator_orca_session_id text, status text, progress_note text, created_at text);
+create table worker_dispatches (dispatch_id text, state text);
+create table messages (id text, type text, from_handle text, to_handle text, subject text, payload text, reply_to text, created_at text);
+insert into dispatch_contexts values ('ctx_1','run_1','structworker_1','s-1',null,'dispatched','reading the docs',datetime('now'));
+insert into worker_dispatches values ('ctx_1','ready');`
+
+func TestOnceReadsMacStores(t *testing.T) {
+	dir := macOrcaData(t, map[string]string{"orchestration.db": macOrchestration})
+	srv := newFakeServer(t, "mac-store-token")
+	code, stderr := runOnce(t, "--url", srv.URL, "--token-file", tokenFile(t, "mac-store-token"), "--orca", fakeOrca(t), "--orca-data", dir)
+	if code != 0 || stderr != "" {
+		t.Fatalf("exit %d: %q", code, stderr)
+	}
+	reps := srv.got()
+	if len(reps) != 1 {
+		t.Fatalf("%d reports", len(reps))
+	}
+	if a := reps[0].Workspaces[0].Agents[0]; a.Status != "reading the docs" {
+		t.Errorf("agent = %+v, want the dispatch's progress note as its status", a)
+	}
+}
+
+func TestOnceWithBrokenMacStores(t *testing.T) {
+	dir := macOrcaData(t, map[string]string{
+		"orchestration.db": macOrchestration,
+		"bot-items.sqlite": "create table items (renamed text);",
+	})
+	if err := os.WriteFile(filepath.Join(dir, "agent-session-domain.db"), []byte("not a database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	srv := newFakeServer(t, "tok")
+	code, stderr := runOnce(t, "--url", srv.URL, "--token-file", tokenFile(t, "tok"), "--orca", fakeOrca(t), "--orca-data", dir)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if !strings.Contains(stderr, "unreadable") {
+		t.Errorf("stderr does not say what is missing: %q", stderr)
+	}
+	reps := srv.got()
+	if len(reps) != 1 || len(reps[0].Workspaces) != 2 {
+		t.Fatalf("reports = %+v, want one with every workspace", reps)
+	}
+	if a := reps[0].Workspaces[0].Agents[0]; a.Status != "reading the docs" {
+		t.Errorf("agent = %+v: the readable store was dropped too", a)
 	}
 }
 

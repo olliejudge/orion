@@ -400,38 +400,8 @@ func TestReadOrcaData(t *testing.T) {
 		t.Skip("no sqlite3 CLI")
 	}
 	dir := t.TempDir()
-	sql := map[string]string{
-		"bot-items.sqlite": `
-create table items (uid text, chat_id text, status text, title text, last_activity_at integer, question_event integer, wait_event integer, snoozed_until integer);
-create table item_events (id integer primary key, data text);
-insert into item_events values (1, '{"text":"Which colour?"}'), (2, '{"note":"waiting on CI"}');
-insert into items values ('i1','chat-1','needs_you','Pick a colour',5,1,null,null), ('i2','chat-1','waiting','Ship it',6,null,2,null),
-  ('i3','chat-1','needs_you','Snoozed',7,null,null,99999999999999), ('i4','chat-1','done','Old',8,null,null,null);`,
-		"orchestration.db": `
-create table runs (id text, coordinator_orca_session_id text);
-create table dispatch_contexts (id text, run_id text, assignee_handle text, assignee_orca_session_id text, creator_orca_session_id text, status text, progress_note text, created_at text);
-create table worker_dispatches (dispatch_id text, state text);
-create table messages (id text, type text, from_handle text, to_handle text, subject text, payload text, reply_to text, created_at text);
-insert into runs values ('run_1', 'lead-1');
-insert into dispatch_contexts values ('ctx_1','run_1','structworker_1','worker-1',null,'dispatched','reading the docs',datetime('now'));
-insert into worker_dispatches values ('ctx_1','ready');
-insert into messages values ('m1','worker_done','structworker_1','run:run_1','done','{"dispatchId":"ctx_1"}',null,datetime('now')),
-  ('m2','handoff','orca_session_id:lead-2','run:run_1','yours','{"botRequest":{"from":"Ferryman"}}',null,datetime('now')),
-  ('m3','question','structworker_1','run:run_1','Which branch?',null,null,datetime('now')),
-  ('m4','question','structworker_1','run:run_1','Answered?',null,null,datetime('now')),
-  ('m5','status','orca_session_id:lead-1','dispatch:ctx_1','yes',null,'m4',datetime('now')),
-  ('m6','worker_done','structworker_1','run:run_1','old','{"dispatchId":"ctx_1"}',null,datetime('now','-1 hour'));`,
-		"agent-session-domain.db": `
-create table agent_session_records (session_id text, record_json text);
-insert into agent_session_records values ('worker-1','{"usageLimitContinueCancel":{"resetsAt":1900000000000},"lastTurn":{"outcome":"failure","at":5}}'),
-  ('fine','{"lastTurn":{"outcome":"success"}}');`,
-	}
-	for file, q := range sql {
-		cmd := exec.Command("sqlite3", filepath.Join(dir, file), q)
-		if b, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("%s: %v: %s", file, err, b)
-		}
-	}
+	sql := testStores()
+	writeStores(t, dir, sql)
 	before := map[string]string{}
 	for file := range sql {
 		b, err := os.ReadFile(filepath.Join(dir, file))
@@ -474,9 +444,51 @@ insert into agent_session_records values ('worker-1','{"usageLimitContinueCancel
 			t.Errorf("%s changed: reading must not write", file)
 		}
 	}
-	// A folder without Orca's stores: no data, and an error that says so.
-	if _, err := ReadOrcaData(context.Background(), "", t.TempDir()); err == nil {
-		t.Error("no error for a folder without stores")
+	// A folder that is not there: no data, and an error that says so.
+	if _, err := ReadOrcaData(context.Background(), "", filepath.Join(dir, "nowhere")); err == nil {
+		t.Error("no error for a missing folder")
+	}
+}
+
+// testStores is SQL for tiny copies of Orca's three stores.
+func testStores() map[string]string {
+	return map[string]string{
+		"bot-items.sqlite": `
+create table items (uid text, chat_id text, status text, title text, last_activity_at integer, question_event integer, wait_event integer, snoozed_until integer);
+create table item_events (id integer primary key, data text);
+insert into item_events values (1, '{"text":"Which colour?"}'), (2, '{"note":"waiting on CI"}');
+insert into items values ('i1','chat-1','needs_you','Pick a colour',5,1,null,null), ('i2','chat-1','waiting','Ship it',6,null,2,null),
+  ('i3','chat-1','needs_you','Snoozed',7,null,null,99999999999999), ('i4','chat-1','done','Old',8,null,null,null);`,
+		"orchestration.db": `
+create table runs (id text, coordinator_orca_session_id text);
+create table dispatch_contexts (id text, run_id text, assignee_handle text, assignee_orca_session_id text, creator_orca_session_id text, status text, progress_note text, created_at text);
+create table worker_dispatches (dispatch_id text, state text);
+create table messages (id text, type text, from_handle text, to_handle text, subject text, payload text, reply_to text, created_at text);
+insert into runs values ('run_1', 'lead-1');
+insert into dispatch_contexts values ('ctx_1','run_1','structworker_1','worker-1',null,'dispatched','reading the docs',datetime('now'));
+insert into worker_dispatches values ('ctx_1','ready');
+insert into messages values ('m1','worker_done','structworker_1','run:run_1','done','{"dispatchId":"ctx_1"}',null,datetime('now')),
+  ('m2','handoff','orca_session_id:lead-2','run:run_1','yours','{"botRequest":{"from":"Ferryman"}}',null,datetime('now')),
+  ('m3','question','structworker_1','run:run_1','Which branch?',null,null,datetime('now')),
+  ('m4','question','structworker_1','run:run_1','Answered?',null,null,datetime('now')),
+  ('m5','status','orca_session_id:lead-1','dispatch:ctx_1','yes',null,'m4',datetime('now')),
+  ('m6','worker_done','structworker_1','run:run_1','old','{"dispatchId":"ctx_1"}',null,datetime('now','-1 hour'));`,
+		"agent-session-domain.db": `
+create table agent_session_records (session_id text, record_json text);
+insert into agent_session_records values ('worker-1','{"usageLimitContinueCancel":{"resetsAt":1900000000000},"lastTurn":{"outcome":"failure","at":5}}'),
+  ('fine','{"lastTurn":{"outcome":"success"}}');`,
+	}
+}
+
+// writeStores creates each store in dir from its SQL with the sqlite3 CLI.
+func writeStores(t *testing.T, dir string, sql map[string]string) {
+	t.Helper()
+	must(t, os.MkdirAll(dir, 0o755))
+	for file, q := range sql {
+		cmd := exec.Command("sqlite3", filepath.Join(dir, file), q)
+		if b, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v: %s", file, err, b)
+		}
 	}
 }
 

@@ -83,6 +83,7 @@ Alternatively, `--city-orca /path/to/orca` makes Orion poll the local Orca itsel
 
 On a Mac the reporter runs as a launchd user agent in the logged-in session. Orca keeps its data in `~/Library/Application Support/orca`; the reporter finds the `orca` CLI itself (launchd's `PATH` has none of the places it is installed), and reads its token from the login Keychain. The scripts are in [`scripts/macos`](../../scripts/macos).
 
+The reporter also reads Orca's stores there (`bot-items.sqlite`, `orchestration.db`, `agent-session-domain.db`) for who needs you, stuck workers, leads and hand-offs, with the `sqlite3` the Mac ships (`/usr/bin/sqlite3`, macOS 12 or later; a `sqlite3` earlier on `PATH` wins). It opens them read-only and never writes. Paths with spaces are fine. A store Orca has not made yet is skipped silently; one that stays locked for 2 s, is not a database, or has a shape this reporter does not know (a newer Orca) is left out of that report and the log says so once. Either way the agents are still reported, just without that detail. `ORCA_USER_DATA_PATH` moves the folder, as it does for Orca; `--orca-data -` skips the stores.
 
 ### Install
 
@@ -112,7 +113,7 @@ launchctl print gui/$(id -u)/io.github.olliejudge.orion-reporter | grep -E 'stat
 curl -s https://<box>.<tailnet>.ts.net/api/city/public/snapshot | head -c 400   # the Mac's machine, online
 ```
 
-The log says when Orca is not running (the Mac is then reported up with no agents), when the server cannot be reached, and when reports get through again. A laptop that sleeps or leaves the tailnet goes offline in the city within 15 s; the reporter retries with backoff and reports again within seconds of waking. That is the normal state for an away laptop, not an error.
+The log says when Orca is not running (the Mac is then reported up with no agents), when some of Orca's data is unreadable (reported without it), when the server cannot be reached, and when reports get through again. A laptop that sleeps or leaves the tailnet goes offline in the city within 15 s; the reporter retries with backoff and reports again within seconds of waking. That is the normal state for an away laptop, not an error.
 
 The machine name is Orca's own (`orca host list --json`, the `local` row's `machineName`). The server's Orca also lists the Mac as a paired computer, under the name in `orca bot list --json`'s `clients`; if the two names differ, the city shows two machines. Install with `--name` set to the name the server shows, or give the Mac a per-machine token.
 
