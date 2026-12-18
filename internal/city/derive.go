@@ -65,6 +65,44 @@ func agentState(orca string, updated int64, now time.Time, online bool) State {
 	return Idle
 }
 
+// setState sets a's state and the codes that go with it from its report.
+// Orca's own state comes first: a working agent is working (stuck or
+// waiting notes are stale then), and Orca's blocked and waiting mean a
+// person must answer. Otherwise a wait on the owner makes it waiting, then
+// a stuck code makes it stuck, then any other wait it reports (an item, an
+// open question, a background check) makes it waiting.
+func setState(a *Agent, ra ReportAgent, now time.Time, online bool) {
+	a.State = agentState(ra.State, ra.UpdatedAt, now, online)
+	if !online {
+		return
+	}
+	switch {
+	case a.State == Working:
+		a.Activity = ra.Activity
+		if a.Activity == "" {
+			a.Activity = ActThinking
+		}
+		return
+	case a.State == Waiting:
+		a.NeedsOwner, a.WaitCode = true, WaitOwner
+		if ra.Wait != nil && ra.Wait.Question != "" {
+			a.Private.Question = ra.Wait.Question
+		}
+		return
+	case ra.Wait != nil && ra.Wait.Owner:
+		a.State, a.NeedsOwner, a.WaitCode = Waiting, true, WaitOwner
+		a.Private.Question = ra.Wait.Question
+	case ra.Stuck != "":
+		a.State, a.Stuck = Stuck, ra.Stuck
+	case ra.Wait != nil:
+		a.State, a.NeedsOwner, a.WaitCode = Waiting, ra.Wait.Owner, ra.Wait.Code
+		if a.WaitCode == "" {
+			a.WaitCode = WaitOther
+		}
+		a.Private.Question = ra.Wait.Question
+	}
+}
+
 func trimRef(b string) string { return strings.TrimPrefix(b, "refs/heads/") }
 
 func prState(s string) string {
@@ -177,9 +215,8 @@ func build(now time.Time, reports map[string]*received, gitProjects []string) En
 				a := Agent{
 					ID: id("a-", key(r.Machine.Name), ra.ID), Machine: mid, Workspace: w.ID,
 					Project: w.Project, Bot: w.Bot, Role: "worker", AgentType: ra.Type,
-					State: agentState(ra.State, ra.UpdatedAt, now, online),
 					Since: ra.StateSince, LastActivity: ra.UpdatedAt,
-					Private: &AgentPrivate{Title: ra.Title, Task: ra.Task, LastSaid: ra.LastSaid, Branch: w.Private.Branch},
+					Private: &AgentPrivate{Title: ra.Title, Task: ra.Task, LastSaid: ra.LastSaid, Branch: w.Private.Branch, Status: ra.Status},
 				}
 				if ra.Parent != "" {
 					a.Parent = id("a-", key(r.Machine.Name), ra.Parent)
@@ -187,6 +224,10 @@ func build(now time.Time, reports map[string]*received, gitProjects []string) En
 				if w.Home {
 					a.Role = "chat"
 				}
+				if ra.Lead != "" {
+					a.Lead = addBot(r.Machine.Name, ReportBot{Name: ra.Lead}).ID
+				}
+				setState(&a, ra, now, online)
 				switch {
 				case b != nil:
 					a.Name = b.Name
@@ -199,10 +240,10 @@ func build(now time.Time, reports map[string]*received, gitProjects []string) En
 				w.LastActivity = max(w.LastActivity, a.LastActivity)
 				w.Agents++
 				if b != nil {
-					b.Agents.add(a.State)
+					b.Agents.add(&a)
 				}
 				if p != nil {
-					p.Agents.add(a.State)
+					p.Agents.add(&a)
 				}
 				e.Agents = append(e.Agents, a)
 			}
@@ -264,8 +305,8 @@ func sortEntities(e *Entities) {
 
 func totals(e Entities) Counts {
 	var c Counts
-	for _, a := range e.Agents {
-		c.add(a.State)
+	for i := range e.Agents {
+		c.add(&e.Agents[i])
 	}
 	return c
 }
@@ -400,18 +441,31 @@ func diffEvents(prev, next Entities) []Event {
 		if !live(a.Machine) {
 			continue
 		}
+		o, existed := pa[a.ID]
 		was := Idle
-		if o, ok := pa[a.ID]; ok {
+		if existed {
 			was = o.State
 		}
-		if a.State == was {
+		if a.State == was && (a.State != Waiting || o.WaitCode == a.WaitCode) &&
+			(a.State != Stuck || o.Stuck == a.Stuck) {
 			continue
 		}
 		switch a.State {
 		case Working:
-			evs = append(evs, agentEvent(EvAgentStarted, a))
+			if was != Working {
+				evs = append(evs, agentEvent(EvAgentStarted, a))
+			}
 		case Waiting:
-			evs = append(evs, agentEvent(EvAgentWaiting, a))
+			ev := agentEvent(EvAgentWaiting, a)
+			ev.Code = a.WaitCode
+			if ev.Private != nil && a.Private.Question != "" {
+				ev.Private.Text = a.Private.Question
+			}
+			evs = append(evs, ev)
+		case Stuck:
+			ev := agentEvent(EvAgentStuck, a)
+			ev.Code = a.Stuck
+			evs = append(evs, ev)
 		case Finished:
 			if was == Working || was == Waiting {
 				evs = append(evs, agentEvent(EvAgentFinished, a))
