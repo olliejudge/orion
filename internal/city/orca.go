@@ -57,7 +57,10 @@ type orcaPS struct {
 		DisplayName    string `json:"displayName"`
 		LastActivityAt int64  `json:"lastActivityAt"`
 		CreatedAt      int64  `json:"createdAt"`
-		LinkedPR       *struct {
+		Lineage        *struct {
+			ParentWorkspaceKey string `json:"parentWorkspaceKey"`
+		} `json:"workspaceLineage"`
+		LinkedPR *struct {
 			Number int    `json:"number"`
 			State  string `json:"state"`
 			Title  string `json:"title"`
@@ -76,6 +79,18 @@ type orcaPS struct {
 			LastAssistantMessage *string `json:"lastAssistantMessage"`
 			StateStartedAt       int64   `json:"stateStartedAt"`
 			UpdatedAt            int64   `json:"updatedAt"`
+			ToolName             string  `json:"toolName"`
+			ToolInput            any     `json:"toolInput"`
+			Interrupted          bool    `json:"interrupted"`
+			MainAgent            *struct {
+				Outcome string `json:"outcome"`
+			} `json:"mainAgent"`
+			Children []struct {
+				Kind        string `json:"kind"`
+				State       string `json:"state"`
+				Membership  string `json:"membership"`
+				Description string `json:"description"`
+			} `json:"children"`
 		} `json:"agents"`
 	} `json:"worktrees"`
 }
@@ -103,6 +118,9 @@ type OrcaOutput struct {
 	Hosts []byte // orca host list --json
 	Bots  []byte // orca bot list --json
 	PS    []byte // orca worktree ps --json --limit N
+	// Data is what Orca's stores add (items, dispatches, mail, sessions);
+	// nil leaves those report fields out.
+	Data *OrcaData
 }
 
 // BuildReport turns Orca's CLI output into a Report. name, if not empty,
@@ -140,6 +158,98 @@ func BuildReport(out OrcaOutput, name string, interval time.Duration, now time.T
 	if err := unwrap(out.PS, &ps); err != nil {
 		return r, fmt.Errorf("worktree ps: %w", err)
 	}
+	// Who is who: each agent session's pane and bot, and each bot's home.
+	type who struct{ pane, bot string }
+	sessions := map[string]who{}
+	homes := map[string]string{} // home worktree id → bot
+	var botNames []string
+	for _, b := range r.Bots {
+		botNames = append(botNames, b.Name)
+	}
+	for _, w := range ps.Worktrees {
+		if w.BotHome && w.Bot != "" {
+			homes[w.WorktreeID] = w.Bot
+		}
+		for _, a := range w.Agents {
+			if a.OrcaSessionID != "" {
+				sessions[a.OrcaSessionID] = who{a.PaneKey, w.Bot}
+			}
+		}
+	}
+	d := out.Data
+	if d == nil {
+		d = &OrcaData{}
+	}
+	dispatchBySession := map[string]OrcaDispatch{}
+	dispatchByID := map[string]OrcaDispatch{}
+	for _, x := range d.Dispatches {
+		dispatchByID[x.ID] = x
+		// The newest dispatch of a session wins: a follow-up reuses its worker.
+		if _, ok := dispatchBySession[x.Assignee]; !ok || x.ID > dispatchBySession[x.Assignee].ID {
+			dispatchBySession[x.Assignee] = x
+		}
+	}
+	itemsByChat := map[string][]OrcaItem{}
+	for _, it := range d.Items {
+		itemsByChat[it.Chat] = append(itemsByChat[it.Chat], it)
+	}
+	questionBySession := map[string]OrcaQuestion{}
+	for _, q := range d.Questions {
+		if o, ok := questionBySession[q.Session]; !ok || q.At > o.At {
+			questionBySession[q.Session] = q
+		}
+	}
+	sessionRec := map[string]OrcaSession{}
+	for _, s := range d.Sessions {
+		sessionRec[s.ID] = s
+	}
+	leadOf := func(d OrcaDispatch) string {
+		for _, s := range []string{d.Creator, d.Coordinator} {
+			if w, ok := sessions[s]; ok && w.bot != "" {
+				return w.bot
+			}
+		}
+		return ""
+	}
+	for _, m := range d.Mail {
+		rm := ReportMail{ID: m.ID, At: m.At}
+		switch m.Type {
+		case "worker_done":
+			x, ok := dispatchByID[m.Dispatch]
+			if !ok {
+				continue
+			}
+			rm.Kind = "report"
+			w := sessions[x.Assignee]
+			rm.Agent, rm.Bot = w.pane, w.bot
+			rm.ToBot = leadOf(x)
+			for _, s := range []string{x.Creator, x.Coordinator} {
+				if l, ok := sessions[s]; ok {
+					rm.ToAgent = l.pane
+					break
+				}
+			}
+		case "handoff":
+			rm.Kind = "handoff"
+			rm.Bot = m.FromBot
+			if rm.Bot == "" {
+				rm.Bot = sessions[m.FromSession].bot
+			}
+			to := m.ToSession
+			if to == "" {
+				to = m.ToAssignee
+			}
+			rm.ToBot = sessions[to].bot
+			if rm.Bot == "" || rm.ToBot == "" || strings.EqualFold(rm.Bot, rm.ToBot) {
+				continue // a bot's own run, or one end unknown: not a hand-off between bots
+			}
+		default:
+			continue
+		}
+		r.Mail = append(r.Mail, rm)
+	}
+	nowMs := now.UnixMilli()
+
 	for _, w := range ps.Worktrees {
 		// Rows on another host (an SSH target of this Orca) are that
 		// host's; this report covers this machine only.
@@ -171,11 +281,92 @@ func BuildReport(out OrcaOutput, name string, interval time.Duration, now time.T
 			if title == "" {
 				title = str(a.ConversationName)
 			}
-			rw.Agents = append(rw.Agents, ReportAgent{
+			ra := ReportAgent{
 				ID: aid, Parent: str(a.ParentPaneKey), Type: a.AgentType, State: a.State,
 				Title: title, Task: a.Prompt, LastSaid: str(a.LastAssistantMessage),
 				StateSince: a.StateStartedAt, UpdatedAt: a.UpdatedAt,
-			})
+			}
+			working := strings.EqualFold(a.State, "working")
+			if working {
+				input, _ := a.ToolInput.(string)
+				ra.Activity = ActivityFor(a.ToolName, input)
+			}
+			home := w.BotHome && w.Bot != ""
+			x, dispatched := dispatchBySession[a.OrcaSessionID]
+			if !home {
+				if dispatched {
+					ra.Lead = leadOf(x)
+					ra.Status = x.Progress
+				}
+				if ra.Lead == "" && w.Lineage != nil {
+					ra.Lead = homes[w.Lineage.ParentWorkspaceKey]
+				}
+			}
+			// Stuck: the worst of what Orca knows about how it ended.
+			rec := sessionRec[a.OrcaSessionID]
+			outcome := rec.LastOutcome
+			if a.MainAgent != nil && a.MainAgent.Outcome != "" {
+				outcome = a.MainAgent.Outcome
+			}
+			switch {
+			case rec.UsageResetsAt > nowMs:
+				ra.Stuck = StuckUsageLimit
+			case dispatched && (x.WorkerState == "failed" || x.Status == "failed" || x.Status == "circuit_broken") && x.Reported == 0:
+				ra.Stuck = StuckFailed
+			case outcome == "failure":
+				ra.Stuck = StuckError
+			case home:
+				// A chat the owner stopped is just idle.
+			case a.Interrupted || outcome == "interruption" || outcome == "cancellation" ||
+				(dispatched && (x.WorkerState == "stopped" || x.WorkerState == "abandoned") && x.Reported == 0):
+				ra.Stuck = StuckStopped
+			}
+			// Waiting: on the owner first, then on anything else.
+			var needs, waits []OrcaItem
+			for _, it := range itemsByChat[a.OrcaSessionID] {
+				if it.Status == "needs_you" {
+					needs = append(needs, it)
+				} else {
+					waits = append(waits, it)
+				}
+			}
+			latest := func(its []OrcaItem) OrcaItem {
+				best := its[0]
+				for _, it := range its[1:] {
+					if it.Updated > best.Updated {
+						best = it
+					}
+				}
+				return best
+			}
+			switch {
+			case len(needs) > 0:
+				it := latest(needs)
+				q := it.Question
+				if q == "" {
+					q = it.Title
+				}
+				ra.Wait = &ReportWait{Owner: true, Code: WaitOwner, Question: q}
+			case questionBySession[a.OrcaSessionID].ID != "":
+				ra.Wait = &ReportWait{Code: WaitBot, Question: questionBySession[a.OrcaSessionID].Subject}
+			case len(waits) > 0:
+				it := latest(waits)
+				ra.Wait = &ReportWait{Code: classifyWait(it.Note, botNames, w.Bot), Question: it.Note}
+			default:
+				for _, c := range a.Children {
+					if c.Membership == "live" && c.State == "working" {
+						ra.Wait = &ReportWait{Code: classifyWait(c.Description, nil, ""), Question: ""}
+						if ra.Wait.Code == WaitPaused || ra.Wait.Code == WaitBot {
+							ra.Wait.Code = WaitOther
+						}
+						break
+					}
+				}
+			}
+			if working {
+				ra.Stuck, ra.Wait = "", nil // what it waited on or how it ended is stale now
+			}
+			rw.Agents = append(rw.Agents, ra)
 		}
 		r.Workspaces = append(r.Workspaces, rw)
 	}
@@ -188,6 +379,11 @@ type Collector struct {
 	Name     string        // machine name override
 	Interval time.Duration // how often reports are sent, stated in each
 	Limit    int           // worktree ps --limit; 0 means 2000
+	// Data is the folder of Orca's stores, read read-only with SQLite;
+	// "" means DefaultOrcaDataDir, "-" means do not read them.
+	Data string
+	// SQLite is the sqlite3 CLI; "" means "sqlite3" on PATH.
+	SQLite string
 }
 
 const orcaTimeout = 20 * time.Second
@@ -230,8 +426,34 @@ func (c Collector) Collect(ctx context.Context) (Report, error) {
 	if out.PS, err = c.run(ctx, "worktree", "ps", "--limit", fmt.Sprint(limit)); err != nil {
 		return Report{}, err
 	}
-	return BuildReport(out, c.Name, c.Interval, time.Now())
+	var dataErr error
+	if dir := c.dataDir(); dir != "" {
+		out.Data, dataErr = ReadOrcaData(ctx, c.SQLite, dir)
+	}
+	r, err := BuildReport(out, c.Name, c.Interval, time.Now())
+	if err == nil && dataErr != nil {
+		// The report is still good without them; say what is missing.
+		return r, &PartialError{dataErr}
+	}
+	return r, err
 }
+
+func (c Collector) dataDir() string {
+	switch c.Data {
+	case "-":
+		return ""
+	case "":
+		return DefaultOrcaDataDir()
+	}
+	return c.Data
+}
+
+// PartialError is a Collect error that still returned a usable report:
+// what Orca's stores add could not all be read.
+type PartialError struct{ Err error }
+
+func (e *PartialError) Error() string { return e.Err.Error() }
+func (e *PartialError) Unwrap() error { return e.Err }
 
 // Poll collects a report every interval and hands it to send, until ctx is
 // done. Errors go to logf; a failed poll is retried at the next tick.
@@ -246,8 +468,11 @@ func (c Collector) Poll(ctx context.Context, send func(Report) error, logf func(
 	var lastErr string
 	for {
 		r, err := c.Collect(ctx)
-		if err == nil {
-			err = send(r)
+		var partial *PartialError
+		if err == nil || errors.As(err, &partial) {
+			if serr := send(r); serr != nil {
+				err = serr
+			}
 		}
 		if ctx.Err() != nil {
 			return

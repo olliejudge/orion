@@ -19,12 +19,48 @@ const (
 	Working  State = "working"  // an agent is taking a turn
 	Waiting  State = "waiting"  // an agent needs a person (Orca's blocked or waiting)
 	Finished State = "finished" // an agent finished a turn in the last FinishedFor
+	Stuck    State = "stuck"    // an agent failed, was stopped, errored or is held by a usage limit
 )
 
-// rank orders states for aggregation: a workspace is as busy as its busiest agent.
+// Stuck reasons: the public code for why an agent is stuck. Never text.
+const (
+	StuckFailed     = "failed"      // its dispatch failed (it could not start or was lost)
+	StuckStopped    = "stopped"     // a worker stopped before it reported back
+	StuckUsageLimit = "usage-limit" // held by a provider usage limit until it resets
+	StuckError      = "error"       // its last turn ended in an error
+)
+
+// Wait codes: what a waiting agent waits on. WaitOwner means the owner (a
+// person) must act; every other code means something else will move it.
+const (
+	WaitOwner  = "owner"  // Orca's Needs you, a question to the owner, a permission prompt
+	WaitCI     = "ci"     // checks on a pull request or build
+	WaitReview = "review" // a code review
+	WaitBot    = "bot"    // another bot or agent: an answer, a hand-off, a worker
+	WaitDeploy = "deploy" // a deploy or release
+	WaitPaused = "paused" // the owner paused it; it resumes when told
+	WaitOther  = "other"  // anything else
+)
+
+// Activities: what a working agent is doing right now, from the tool it is
+// using (never from text).
+const (
+	ActReading   = "reading"
+	ActEditing   = "editing"
+	ActRunning   = "running"
+	ActTesting   = "testing"
+	ActReviewing = "reviewing"
+	ActTalking   = "talking"
+	ActThinking  = "thinking"
+)
+
+// rank orders states for aggregation: a workspace is as busy as its busiest
+// agent, and what needs a person (waiting, then stuck) outranks the rest.
 func (s State) rank() int {
 	switch s {
 	case Waiting:
+		return 4
+	case Stuck:
 		return 3
 	case Working:
 		return 2
@@ -41,20 +77,29 @@ func busiest(a, b State) State {
 	return a
 }
 
-// Counts is a number of agents per state.
+// Counts is a number of agents per state. Every agent is in exactly one of
+// idle, working, waiting, finished and stuck; NeedsOwner counts the waiting
+// ones that wait on the owner, so it is part of Waiting, not beside it.
 type Counts struct {
-	Idle     int `json:"idle"`
-	Working  int `json:"working"`
-	Waiting  int `json:"waiting"`
-	Finished int `json:"finished"`
+	Idle       int `json:"idle"`
+	Working    int `json:"working"`
+	Waiting    int `json:"waiting"`
+	Finished   int `json:"finished"`
+	Stuck      int `json:"stuck"`
+	NeedsOwner int `json:"needsOwner"`
 }
 
-func (c *Counts) add(s State) {
-	switch s {
+func (c *Counts) add(a *Agent) {
+	switch a.State {
 	case Working:
 		c.Working++
+	case Stuck:
+		c.Stuck++
 	case Waiting:
 		c.Waiting++
+		if a.NeedsOwner {
+			c.NeedsOwner++
+		}
 	case Finished:
 		c.Finished++
 	default:
@@ -137,11 +182,16 @@ type Agent struct {
 	Project      string        `json:"project,omitempty"`
 	Bot          string        `json:"bot,omitempty"`
 	Parent       string        `json:"parent,omitempty"` // the agent that started it, when known
+	Lead         string        `json:"lead,omitempty"`   // the bot that dispatched it (a worker), when known
 	Role         string        `json:"role"`             // chat (in a bot's home) or worker
 	AgentType    string        `json:"agentType,omitempty"`
 	Name         string        `json:"name"` // the bot's name, else the agent type
 	State        State         `json:"state"`
-	Since        int64         `json:"since,omitempty"` // unix ms it entered its Orca state
+	Stuck        string        `json:"stuck,omitempty"`      // a Stuck* code, when State is stuck
+	NeedsOwner   bool          `json:"needsOwner,omitempty"` // waiting on the owner (State is waiting)
+	WaitCode     string        `json:"waitCode,omitempty"`   // a Wait* code, when State is waiting
+	Activity     string        `json:"activity,omitempty"`   // an Act* verb, when State is working
+	Since        int64         `json:"since,omitempty"`      // unix ms it entered its Orca state
 	LastActivity int64         `json:"lastActivity,omitempty"`
 	Private      *AgentPrivate `json:"private,omitempty"`
 }
@@ -152,6 +202,8 @@ type AgentPrivate struct {
 	Task     string `json:"task,omitempty"`     // what it was last asked
 	LastSaid string `json:"lastSaid,omitempty"` // the start of its last reply
 	Branch   string `json:"branch,omitempty"`
+	Status   string `json:"status,omitempty"`   // one line on what it is doing
+	Question string `json:"question,omitempty"` // what it waits on: the question to the owner, or the wait note
 }
 
 // Event kinds. See docs/city/feed.md.
@@ -168,6 +220,10 @@ const (
 	EvAgentWaiting     = "agent.waiting"
 	EvAgentFinished    = "agent.finished"
 	EvAgentClosed      = "agent.closed"
+	EvAgentStuck       = "agent.stuck"
+	EvAgentReported    = "agent.reported" // a worker reported back to its lead
+	EvBotHandoff       = "bot.handoff"    // a bot handed work to another bot
+	EvVersion          = "version"        // the serving Orion's version changed
 	EvPROpened         = "pr.opened"
 	EvPRMerged         = "pr.merged"
 	EvPRClosed         = "pr.closed"
@@ -188,8 +244,12 @@ type Event struct {
 	Bot       string        `json:"bot,omitempty"`
 	Workspace string        `json:"workspace,omitempty"`
 	Agent     string        `json:"agent,omitempty"`
+	ToBot     string        `json:"toBot,omitempty"`   // agent.reported: the lead bot; bot.handoff: the bot it went to
+	ToAgent   string        `json:"toAgent,omitempty"` // agent.reported: the lead's agent, when known
+	Code      string        `json:"code,omitempty"`    // agent.stuck: a Stuck* code; agent.waiting: a Wait* code
 	PR        int           `json:"pr,omitempty"`
-	Files     int           `json:"files,omitempty"` // commit, merge
+	Files     int           `json:"files,omitempty"`   // commit, merge
+	Version   string        `json:"version,omitempty"` // version
 	Private   *EventPrivate `json:"private,omitempty"`
 }
 
@@ -245,14 +305,15 @@ type Snapshot struct {
 // Delta is a change to the world: entities to add or replace whole, ids to
 // drop, and new events. Totals is the new total.
 type Delta struct {
-	Type   string   `json:"type"` // "delta"
-	View   string   `json:"view"`
-	Seq    uint64   `json:"seq"`
-	TS     int64    `json:"ts"`
-	Upsert Entities `json:"upsert"`
-	Remove Removed  `json:"remove"`
-	Events []Event  `json:"events"`
-	Totals Counts   `json:"totals"`
+	Type    string   `json:"type"` // "delta"
+	View    string   `json:"view"`
+	Seq     uint64   `json:"seq"`
+	TS      int64    `json:"ts"`
+	Version string   `json:"version,omitempty"`
+	Upsert  Entities `json:"upsert"`
+	Remove  Removed  `json:"remove"`
+	Events  []Event  `json:"events"`
+	Totals  Counts   `json:"totals"`
 }
 
 func (d *Delta) empty() bool {
