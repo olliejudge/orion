@@ -84,3 +84,35 @@ export function archetypeFor(kind: string): Archetype | null {
   for (const [re, a] of KINDS) if (re.test(k)) return a;
   return null;
 }
+
+/**
+ * Each landmark's ground footprint in its own frame (local +z faces the
+ * river): half width along x, and how far it reaches forward (to its door)
+ * and back from its foot. Streets, houses and walking figures keep out of it,
+ * and its door is the middle of the front face. The look draws within it.
+ * The tall ship stands in the water, so it has none on land.
+ */
+export interface Footprint {
+  halfWidth: number;
+  front: number;
+  back: number;
+}
+
+export const FOOTPRINT: Record<Archetype, Footprint | null> = {
+  clockTower: { halfWidth: 3.9, front: 2.9, back: 2.9 },
+  tallShip: null,
+  lighthouse: { halfWidth: 5.1, front: 4.3, back: 4.3 },
+  observatory: { halfWidth: 5.6, front: 5.6, back: 5.6 },
+  foundry: { halfWidth: 8.1, front: 4.1, back: 5.4 },
+  gasworks: { halfWidth: 7.8, front: 7.8, back: 7.8 },
+  bookshop: { halfWidth: 3.8, front: 3.5, back: 3.4 },
+  printingHouse: { halfWidth: 4.6, front: 4.0, back: 4.0 },
+  telegraphOffice: { halfWidth: 4.4, front: 3.3, back: 3.3 },
+  bank: { halfWidth: 5.8, front: 4.1, back: 4.1 },
+  clockmaker: { halfWidth: 4.1, front: 3.7, back: 2.9 },
+  guildhall: { halfWidth: 4.2, front: 7.0, back: 7.0 },
+  customsHouse: { halfWidth: 11.3, front: 4.7, back: 3.8 },
+  glasshouse: { halfWidth: 11.3, front: 3.7, back: 3.7 },
+  theatre: { halfWidth: 8.1, front: 4.1, back: 6.6 },
+  townhouse: { halfWidth: 1.9, front: 2.3, back: 2.3 },
+};
