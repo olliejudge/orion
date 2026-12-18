@@ -100,9 +100,7 @@ const BUILDERS: Record<Archetype, Builder> = {
     kit.add(frustum(4.2, 3.6, 7.5, 1.35), hm, c(1.05));
     kit.slab(mul(hm, T(0, 7.6, 0)), 6.2, 0.35, 5.2, c(1.9), 0);
     kit.add(disc(4.3, 0.5, 13), mul(hm, T(0, 4.6, 2.2)), c(1.9), 0, SMOOTH);
-    kit.addLit(new CircleGeometry(3.9, 13), mul(hm, T(0, 4.6, 2.48)), new Color(1.0, 0.9, 0.68));
-    kit.box(mul(hm, T(0.9, 5.4, 2.56), RZ(-0.9)), 0.35, 2.6, 0.04, P.iron, 0);
-    kit.box(mul(hm, T(-0.4, 5.9, 2.58), RZ(0.3)), 0.25, 3.2, 0.04, P.iron, 0);
+    dialFace(kit, mul(hm, T(0, 4.6, 2.45)), 3.3, 0.9, 5.98, c(1.9), 0.3);
     hat(kit, mul(hm, T(0, 7.8, 0)), 5, 4.2, 10, 0.32);
     kit.glow(...at(hm, 0, 4.6, 3.4), P.win[3], 5, 0.3, 0.1);
     coldSpots(kit, m, 40, 6);
@@ -213,7 +211,7 @@ const BUILDERS: Record<Archetype, Builder> = {
     const tg = new ExtrudeGeometry(tooth, { depth: len, bevelEnabled: false }).translate(0, 0, -len / 2);
     const tilt = Math.atan(lean / th);
     const run = Math.hypot(lean, th);
-    const cols = 6;
+    const cols = 9;
     const span = len - 0.5;
     const rows: [number, number, number][] = [[0.13, 0.58, 1], [0.66, 0.9, 0.7]];
     for (let i = 0; i < 4; i++) {
@@ -225,7 +223,7 @@ const BUILDERS: Record<Archetype, Builder> = {
       for (let j = 0; j < cols; j++)
         for (const [v0, v1, k] of rows) {
           const u = noise(i * 31 + j * 7 + v0 * 13);
-          const glass = u < 0.12 ? new Color(P.darkGlass).multiplyScalar(1.6) : new Color(pickOf(P.win, noise(u * 91))).lerp(new Color(P.furnace), 0.4).multiplyScalar((0.5 + 0.55 * u) * k);
+          const glass = u < 0.16 ? new Color(P.darkGlass).multiplyScalar(1.6) : new Color(pickOf(P.win, noise(u * 91))).lerp(new Color(P.furnace), 0.5).multiplyScalar((0.28 + 0.4 * u) * k);
           kit.addLit(QUAD, mul(gm, T(-span / 2 + ((j + 0.5) * span) / cols, ((v0 + v1) / 2) * run, 0.03), S(span / cols, (v1 - v0 + 0.08) * run, 1)), glass);
         }
       for (const v of [0.08, 0.62, 0.95]) kit.box(mul(gm, T(0, v * run, 0.07)), span + 0.2, v === 0.62 ? 0.1 : 0.16, 0.14, c(1.9), 0);
