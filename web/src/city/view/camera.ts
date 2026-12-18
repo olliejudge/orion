@@ -4,11 +4,12 @@
 
 import { PerspectiveCamera, Spherical, Vector3 } from "three";
 import { MapControls } from "three/examples/jsm/controls/MapControls.js";
+import { MOON_DIR } from "../look/nocturne/atmo";
 import { riverZ } from "../plan/layout";
 import type { CityLayout } from "../plan/streets";
 
 /** Azimuth (OrbitControls' theta) that looks straight at the moon. */
-const MOON_THETA = Math.atan2(0.32, 1);
+const MOON_THETA = Math.atan2(-MOON_DIR.x, -MOON_DIR.z);
 const ATTRACT_AFTER_MS = 60_000;
 
 export type ShotName = "overview" | "river" | "neighbourhood";
@@ -16,6 +17,7 @@ export type ShotName = "overview" | "river" | "neighbourhood";
 export interface Shot {
   position: Vector3;
   target: Vector3;
+  fov?: number;
 }
 
 function fromSpherical(target: Vector3, radius: number, phi: number, theta: number): Vector3 {
@@ -29,23 +31,22 @@ export function polarFor(distance: number): number {
   return 1.36 + (0.68 - 1.36) * s;
 }
 
+/** The fixed shots, framed like the art direction's frames. */
 export function shotFor(name: ShotName, layout: CityLayout, busiest: number): Shot {
-  const L = layout.plan.halfLength;
   switch (name) {
-    case "overview": {
-      const target = new Vector3(0, 0, -20);
-      return { target, position: fromSpherical(target, L * 1.45, 1.36, MOON_THETA + 0.3) };
-    }
+    case "overview":
+      // Frame 01/04: from above the south bank, across the river to the moon.
+      return { position: new Vector3(-5, 31, 124), target: new Vector3(17, 17, -45), fov: 34 };
     case "river": {
-      const x = L * 0.42;
-      const position = new Vector3(x, 3.6, riverZ(x) + 6);
-      const target = position.clone().add(new Vector3(-0.8, 0.07, -0.6).multiplyScalar(90));
-      return { position, target };
+      // Frame 02: at the water's edge, looking upstream along the north bank.
+      const x = -layout.plan.halfLength * 0.3;
+      const position = new Vector3(x, 2.4, riverZ(x) + 16);
+      return { position, target: new Vector3(x + 17, 8.5, riverZ(x) - 34), fov: 48 };
     }
     case "neighbourhood": {
       const h = layout.hoods[busiest] ?? layout.hoods[0];
       const target = new Vector3(h?.plot.x ?? 0, 3, h?.plot.z ?? 0);
-      return { target, position: fromSpherical(target, 62, 1.05, MOON_THETA + 0.45) };
+      return { target, position: fromSpherical(target, 62, 0.92, MOON_THETA + 0.9), fov: 40 };
     }
   }
 }
@@ -60,6 +61,8 @@ export class CameraRig {
 
   constructor(dom: HTMLElement, aspect: number, layout: CityLayout) {
     this.camera = new PerspectiveCamera(34, aspect, 0.5, 4000);
+    // Layer 1 holds what the planar reflections leave out (the water, the ground).
+    this.camera.layers.enable(1);
     this.#layout = layout;
     this.controls = new MapControls(this.camera, dom);
     const c = this.controls;
@@ -86,8 +89,14 @@ export class CameraRig {
 
   /** Jumps to a shot (or the default working view). */
   jump(s: Shot): void {
+    if (s.fov && s.fov !== this.camera.fov) {
+      this.camera.fov = s.fov;
+      this.camera.updateProjectionMatrix();
+    }
     this.camera.position.copy(s.position);
     this.controls.target.copy(s.target);
+    this.controls.minPolarAngle = 0;
+    this.controls.maxPolarAngle = Math.PI / 2;
     this.camera.lookAt(s.target);
     this.controls.update();
     this.#changed = true;

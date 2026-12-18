@@ -1,18 +1,20 @@
-// The post-processing chain, loaded only when a tier needs it so the first
-// frame does not wait for it: ambient occlusion and depth of field in high,
-// bloom on emissives in mid and high, then tone mapping and colour output.
+// The post-processing chain for the mid and high tiers, loaded after the
+// first frame so it never delays it: bloom on what shines, then tone mapping,
+// a print-like grade (teal shadows, gold highlights, lifted blacks), a
+// vignette and grain, and SMAA on high. The low tier gets its vignette and
+// grain from CSS instead (ui/CityApp.svelte).
 
-import { HalfFloatType, type Object3D, Vector2, WebGLRenderTarget, type PerspectiveCamera, type Scene, type WebGLRenderer } from "three";
-import { BokehPass } from "three/examples/jsm/postprocessing/BokehPass.js";
+import { HalfFloatType, Vector2, WebGLRenderTarget, type PerspectiveCamera, type Scene, type WebGLRenderer } from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import { SMAAPass } from "three/examples/jsm/postprocessing/SMAAPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import type { TierSettings } from "./tier";
 
 export interface Post {
-  render(dt: number, focus: number): void;
+  render(dt: number): void;
   /** CSS pixels; the composer applies the renderer's pixel ratio. */
   setSize(w: number, h: number): void;
   setPixelRatio(r: number): void;
@@ -20,35 +22,48 @@ export interface Post {
   dispose(): void;
 }
 
+const GradeShader = {
+  name: "OrionGrade",
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, grain: { value: 0.05 }, vignette: { value: 0.62 } },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse; uniform float time; uniform float grain; uniform float vignette;
+    varying vec2 vUv;
+    float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main() {
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c = mix(vec3(l), c, 1.12);
+      c = mix(c, c * vec3(0.86, 1.02, 1.06), 1.0 - smoothstep(0.0, 0.35, l));
+      c = mix(c, c * vec3(1.08, 1.02, 0.86), smoothstep(0.45, 1.0, l));
+      c = c * 0.97 + 0.012;
+      vec2 d = vUv - 0.5;
+      c *= 1.0 - vignette * smoothstep(0.28, 0.85, length(d * vec2(1.25, 1.0)) * 1.3);
+      float n = h(vUv * 1000.0 + fract(time) * 100.0) - 0.5;
+      c += n * grain * (0.4 + l);
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+};
+
 export function makePost(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, w: number, h: number): Post {
-  const target = new WebGLRenderTarget(w, h, { type: HalfFloatType, samples: 4 });
+  const target = new WebGLRenderTarget(w, h, { type: HalfFloatType, samples: 0 });
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
-  const ao = new GTAOPass(scene, camera, w, h);
-  // AO sees only solid geometry: not the sky, glows, fog banks or pools.
-  const aoAny = ao as unknown as { _overrideVisibility: () => void; _visibilityCache: Object3D[] };
-  aoAny._overrideVisibility = () => {
-    scene.traverse((o) => {
-      const mat = (o as Object3D & { material?: { transparent?: boolean; depthWrite?: boolean } }).material;
-      const skip = (o as Object3D & { isPoints?: boolean }).isPoints || o.userData.noAO || (mat && (mat.transparent || mat.depthWrite === false));
-      if (skip && o.visible) {
-        o.visible = false;
-        aoAny._visibilityCache.push(o);
-      }
-    });
-  };
-  ao.updateGtaoMaterial({ radius: 1.4, distanceExponent: 1.4, thickness: 1.5, scale: 1.2 });
-  ao.blendIntensity = 0.75;
-  composer.addPass(ao);
-  const bloom = new UnrealBloomPass(new Vector2(w, h), 0.75, 0.55, 0.82);
+  const bloom = new UnrealBloomPass(new Vector2(w, h), 1.0, 0.72, 0.85);
   composer.addPass(bloom);
-  const dof = new BokehPass(scene, camera, { focus: 150, aperture: 0.00003, maxblur: 0.004 });
-  composer.addPass(dof);
   composer.addPass(new OutputPass());
+  const grade = new ShaderPass(GradeShader);
+  composer.addPass(grade);
+  const smaa = new SMAAPass();
+  composer.addPass(smaa);
+  let t = 0;
   return {
-    render(dt, focus) {
-      const u = dof.uniforms as unknown as Record<string, { value: number }>;
-      if (u.focus) u.focus.value = focus;
+    render(dt) {
+      t += dt;
+      const u = grade.uniforms as Record<string, { value: number }>;
+      if (u.time) u.time.value = t;
       composer.render(dt);
     },
     setSize(width, height) {
@@ -57,10 +72,10 @@ export function makePost(renderer: WebGLRenderer, scene: Scene, camera: Perspect
     setPixelRatio(r) {
       composer.setPixelRatio(r);
     },
-    configure(t) {
-      ao.enabled = t.ao;
-      bloom.enabled = t.bloom;
-      dof.enabled = t.dof;
+    configure(s) {
+      bloom.enabled = s.bloom;
+      grade.enabled = s.grade;
+      smaa.enabled = s.smaa;
     },
     dispose() {
       composer.dispose();

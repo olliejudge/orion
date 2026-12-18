@@ -1,0 +1,342 @@
+// Painted light, no real lights: additive glow points, light pools on the
+// ground, streaks of reflected light on the water, and billboard cards for
+// fog banks and chimney smoke. Each kind is one draw call; flicker, drift
+// and the smoke's rise run in the shaders.
+
+import {
+  AdditiveBlending,
+  BufferAttribute,
+  BufferGeometry,
+  CanvasTexture,
+  Color,
+  DataTexture,
+  DynamicDrawUsage,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  InstancedMesh,
+  LinearFilter,
+  Matrix4,
+  Mesh,
+  NormalBlending,
+  PlaneGeometry,
+  Points,
+  RGBAFormat,
+  ShaderMaterial,
+  SRGBColorSpace,
+  type Texture,
+} from "three";
+import { RIVER, riverZ } from "../../plan/layout";
+import { ATMO } from "./atmo";
+import type { CardRec, GlowRec, PoolRec } from "./kit";
+import { P } from "./style";
+
+/** A soft round falloff, drawn once (a flat fallback where there is no canvas). */
+export function radialTexture(stops: [number, number][], size = 64): Texture {
+  const c = typeof document !== "undefined" ? document.createElement("canvas") : null;
+  const x = c?.getContext("2d") ?? null;
+  if (!c || !x) {
+    const t = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, RGBAFormat);
+    t.needsUpdate = true;
+    return t;
+  }
+  c.width = c.height = size;
+  const g = x.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  for (const [o, a] of stops) g.addColorStop(o, `rgba(255,255,255,${a})`);
+  x.fillStyle = g;
+  x.fillRect(0, 0, size, size);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
+/** A soft cloud of blobs, for fog banks and smoke. */
+function blobTexture(seed: () => number): Texture {
+  const c = typeof document !== "undefined" ? document.createElement("canvas") : null;
+  const x = c?.getContext("2d") ?? null;
+  if (!c || !x) return radialTexture([[0, 0.3], [1, 0]]);
+  c.width = 256;
+  c.height = 128;
+  for (let i = 0; i < 26; i++) {
+    const px = 40 + seed() * 176;
+    const py = 44 + seed() * 40;
+    const r = 22 + seed() * 34;
+    const g = x.createRadialGradient(px, py, 0, px, py, r);
+    g.addColorStop(0, "rgba(255,255,255,0.22)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = g;
+    x.fillRect(0, 0, 256, 128);
+  }
+  const t = new CanvasTexture(c);
+  t.minFilter = LinearFilter;
+  return t;
+}
+
+const GLOW_VERTEX = /* glsl */ `
+  attribute float size;
+  attribute vec3 color;
+  attribute float flicker;
+  uniform float pxScale;
+  uniform float time;
+  varying vec3 vC;
+  varying float vFade;
+  ${ATMO}
+  void main() {
+    vC = color;
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vec4 mv = viewMatrix * wp;
+    float d = -mv.z;
+    gl_PointSize = min(size * pxScale / max(d, 0.5) * (1.0 + 0.9 * smoothstep(${(60 * 0.5).toFixed(1)}, ${(420 * 0.5).toFixed(1)}, d)), 150.0);
+    float ph = position.x * 0.37 + position.z * 0.71;
+    float n = 0.5 + 0.5 * sin(time * 11.0 + ph * 17.0) * sin(time * 3.7 + ph * 5.0);
+    float gutter = step(0.985, fract(sin(floor(time * 1.7 + ph * 31.0) * 12.9898) * 43758.5453));
+    vFade = (1.0 - flicker * (0.25 * n + 0.6 * gutter)) * (1.0 - 0.8 * fogAmount(cameraPosition, wp.xyz)) * (1.0 - 0.4 * smoothstep(60.0, 300.0, d));
+    gl_Position = projectionMatrix * mv;
+  }`;
+
+const GLOW_FRAGMENT = /* glsl */ `
+  uniform sampler2D map;
+  varying vec3 vC;
+  varying float vFade;
+  void main() {
+    float a = texture2D(map, gl_PointCoord).a;
+    gl_FragColor = vec4(vC * a * vFade, 1.0);
+  }`;
+
+const glowTex = (): Texture => radialTexture([[0, 1], [0.08, 0.85], [0.22, 0.28], [0.5, 0.07], [1, 0]]);
+
+/** Glowing points: lamps, windows' halos, lanterns. Static or rewritten every frame. */
+export class Glows {
+  readonly points: Points;
+  readonly material: ShaderMaterial;
+  readonly #pos: BufferAttribute;
+  readonly #col: BufferAttribute;
+  readonly #size: BufferAttribute;
+  readonly #flicker: BufferAttribute;
+
+  constructor(capacity: number, dynamic = false) {
+    const g = new BufferGeometry();
+    this.#pos = new BufferAttribute(new Float32Array(capacity * 3), 3);
+    this.#col = new BufferAttribute(new Float32Array(capacity * 3), 3);
+    this.#size = new BufferAttribute(new Float32Array(capacity), 1);
+    this.#flicker = new BufferAttribute(new Float32Array(capacity), 1);
+    if (dynamic) for (const a of [this.#pos, this.#col, this.#size]) a.setUsage(DynamicDrawUsage);
+    g.setAttribute("position", this.#pos);
+    g.setAttribute("color", this.#col);
+    g.setAttribute("size", this.#size);
+    g.setAttribute("flicker", this.#flicker);
+    g.setDrawRange(0, 0);
+    this.material = new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      uniforms: { map: { value: glowTex() }, pxScale: { value: 500 }, time: { value: 0 } },
+      vertexShader: GLOW_VERTEX,
+      fragmentShader: GLOW_FRAGMENT,
+    });
+    this.points = new Points(g, this.material);
+    this.points.frustumCulled = false;
+    this.points.renderOrder = 4;
+  }
+
+  set(i: number, x: number, y: number, z: number, c: Color, size: number, flicker = 0): void {
+    this.#pos.setXYZ(i, x, y, z);
+    this.#col.setXYZ(i, c.r, c.g, c.b);
+    this.#size.setX(i, size);
+    this.#flicker.setX(i, flicker);
+  }
+
+  fill(list: readonly GlowRec[]): void {
+    list.forEach((o, i) => this.set(i, o.x, o.y, o.z, o.c, o.size, o.flicker));
+    this.commit(list.length);
+  }
+
+  commit(n: number): void {
+    this.points.geometry.setDrawRange(0, n);
+    for (const a of [this.#pos, this.#col, this.#size, this.#flicker]) a.needsUpdate = true;
+  }
+
+  update(time: number, pxScale: number): void {
+    const u = this.material.uniforms;
+    if (u.time) u.time.value = time;
+    if (u.pxScale) u.pxScale.value = pxScale;
+  }
+}
+
+/** Light pools: additive discs on the ground. */
+export class Pools {
+  readonly mesh: InstancedMesh;
+  readonly #m = new Matrix4();
+
+  constructor(capacity: number) {
+    const mat = new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      uniforms: { map: { value: radialTexture([[0, 0.9], [0.35, 0.35], [1, 0]]) } },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv; varying vec3 vC; varying float vFade;
+        ${ATMO}
+        void main() {
+          vUv = uv;
+          vC = instanceColor;
+          vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
+          vFade = 1.0 - fogAmount(cameraPosition, wp.xyz);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D map; varying vec2 vUv; varying vec3 vC; varying float vFade;
+        void main() { gl_FragColor = vec4(vC * texture2D(map, vUv).a * vFade, 1.0); }`,
+    });
+    this.mesh = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, capacity);
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 2;
+  }
+
+  set(i: number, x: number, y: number, z: number, r: number, c: Color): void {
+    this.#m.makeScale(r * 2, 1, r * 2).setPosition(x, y, z);
+    this.mesh.setMatrixAt(i, this.#m);
+    this.mesh.setColorAt(i, c);
+  }
+
+  fill(list: readonly PoolRec[]): void {
+    list.forEach((p, i) => this.set(i, p.x, p.y, p.z, p.r, p.c));
+    this.commit(list.length);
+  }
+
+  commit(n: number): void {
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+/**
+ * Reflected light on the river: a narrow streak under each light near the
+ * water, laid on the surface and stretched toward the camera, broken into
+ * dashes by the ripples (Grimshaw's gold streaks). The low tier's stand-in
+ * for the planar reflection, and its top layer on the others.
+ */
+export function buildStreaks(list: readonly GlowRec[]): Mesh | null {
+  const near = list.filter((g) => g.y > RIVER.waterY && g.y < 12 && Math.abs(g.z - riverZ(g.x)) < RIVER.halfWidth + 3);
+  if (near.length === 0) return null;
+  const base = new PlaneGeometry(1, 1);
+  const g = new InstancedBufferGeometry();
+  g.index = base.index;
+  g.setAttribute("position", base.getAttribute("position"));
+  g.setAttribute("uv", base.getAttribute("uv"));
+  const at = new Float32Array(near.length * 4);
+  const col = new Float32Array(near.length * 3);
+  near.forEach((o, i) => {
+    at.set([o.x, o.z, o.y - RIVER.waterY, o.size], i * 4);
+    col.set([o.c.r, o.c.g, o.c.b], i * 3);
+  });
+  g.setAttribute("at", new InstancedBufferAttribute(at, 4));
+  g.setAttribute("tint", new InstancedBufferAttribute(col, 3));
+  g.instanceCount = near.length;
+  const mat = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    uniforms: { time: { value: 0 }, strength: { value: 1 } },
+    vertexShader: /* glsl */ `
+      attribute vec4 at; attribute vec3 tint;
+      uniform float time;
+      varying vec2 vUv; varying vec3 vC; varying vec3 vW; varying float vH;
+      ${ATMO}
+      void main() {
+        // Long axis: from the light's foot toward the camera, along the water.
+        vec2 foot = at.xy;
+        vec2 toCam = cameraPosition.xz - foot;
+        float dc = length(toCam);
+        vec2 fwd = toCam / max(dc, 1e-3);
+        vec2 side = vec2(-fwd.y, fwd.x);
+        float len = clamp(at.z * 3.0 + at.w * 0.8, 2.0, 22.0);
+        float wid = clamp(at.w * 0.12, 0.25, 0.9);
+        vec2 p = foot + fwd * ((position.y + 0.5) * len - 1.0) + side * position.x * wid * (1.0 + (position.y + 0.5) * 0.6);
+        vUv = uv; vC = tint; vH = at.z;
+        vW = vec3(p.x, ${RIVER.waterY.toFixed(2)} + 0.02, p.y);
+        gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float time; uniform float strength;
+      varying vec2 vUv; varying vec3 vC; varying vec3 vW; varying float vH;
+      ${ATMO}
+      void main() {
+        if (abs(vW.z - ${RIVER.amplitude.toFixed(2)} * sin(vW.x / ${RIVER.wavelength.toFixed(2)})) > ${(RIVER.halfWidth - 0.2).toFixed(2)}) discard;
+        float across = 1.0 - abs(vUv.x - 0.5) * 2.0;
+        float along = smoothstep(0.0, 0.08, vUv.y) * (1.0 - smoothstep(0.35, 1.0, vUv.y));
+        float dash = smoothstep(0.42, 0.6, fbm(vec2(vW.x * 0.6, vW.z * 2.6 + time * 0.25)));
+        float a = across * across * along * (0.25 + 0.95 * dash) * strength;
+        float fade = 1.0 - fogAmount(cameraPosition, vW);
+        gl_FragColor = vec4(vC * a * 0.55 * fade, 1.0);
+      }`,
+  });
+  const m = new Mesh(g, mat);
+  m.frustumCulled = false;
+  m.renderOrder = 3;
+  return m;
+}
+
+/** Fog banks and chimney smoke: camera-facing cards, one draw call. */
+export function buildCards(list: readonly CardRec[], seed: () => number): Mesh | null {
+  if (list.length === 0) return null;
+  const base = new PlaneGeometry(1, 1);
+  const g = new InstancedBufferGeometry();
+  g.index = base.index;
+  g.setAttribute("position", base.getAttribute("position"));
+  g.setAttribute("uv", base.getAttribute("uv"));
+  const at = new Float32Array(list.length * 4);
+  const shape = new Float32Array(list.length * 4);
+  list.forEach((c, i) => {
+    at.set([c.x, c.y, c.z, c.phase], i * 4);
+    shape.set([c.sx, c.sy, c.opacity * c.tint, c.smoke ? 1 : 0], i * 4);
+  });
+  g.setAttribute("at", new InstancedBufferAttribute(at, 4));
+  g.setAttribute("shape", new InstancedBufferAttribute(shape, 4));
+  g.instanceCount = list.length;
+  const haze = new Color(P.haze).multiplyScalar(0.5);
+  const mat = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: NormalBlending,
+    uniforms: { map: { value: blobTexture(seed) }, time: { value: 0 }, tint: { value: haze } },
+    vertexShader: /* glsl */ `
+      attribute vec4 at; attribute vec4 shape;
+      uniform float time;
+      varying vec2 vUv; varying float vA; varying vec3 vW;
+      ${ATMO}
+      void main() {
+        vec3 c = at.xyz;
+        float a = shape.z;
+        vec2 size = shape.xy;
+        if (shape.w > 0.5) {
+          // Smoke: rises from the stack, swells, leans downwind and fades, looping.
+          float t = fract(at.w + time * 0.035);
+          c += vec3(t * t * 13.0, t * 6.5, t * 2.0);
+          size *= 0.3 + t * 1.4;
+          a *= smoothstep(0.0, 0.12, t) * (1.0 - t);
+        } else {
+          c.x += sin(time * 0.02 + at.w * 6.28) * 8.0;
+        }
+        vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+        vec3 up = vec3(0.0, 1.0, 0.0);
+        vW = c + right * position.x * size.x + up * position.y * size.y;
+        vUv = uv; vA = a;
+        gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D map; uniform vec3 tint;
+      varying vec2 vUv; varying float vA; varying vec3 vW;
+      ${ATMO}
+      void main() {
+        float a = texture2D(map, vUv).a * vA;
+        vec3 col = mix(tint * 1.9, atmoColor(normalize(vW - cameraPosition)), 0.55);
+        gl_FragColor = vec4(col, a * 2.2);
+      }`,
+  });
+  const m = new Mesh(g, mat);
+  m.frustumCulled = false;
+  m.renderOrder = 5;
+  return m;
+}
