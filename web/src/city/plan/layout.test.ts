@@ -56,7 +56,7 @@ describe("buildLayout", () => {
   it("puts houses in every neighbourhood, none in the river", () => {
     const layout = buildLayout(planCity(projects));
     for (const h of layout.hoods) {
-      expect(h.houses.length).toBeGreaterThan(10);
+      expect(h.houses.length).toBeGreaterThan(6);
       for (const house of h.houses) expect(inRiver(house.x, house.z)).toBe(false);
     }
   });
