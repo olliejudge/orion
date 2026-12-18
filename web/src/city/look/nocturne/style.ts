@@ -104,13 +104,6 @@ export const SHAPE = {
   /** Shares of narrow gable, then witch hat; the rest are mansards. */
   gable: 0.55,
   witch: 0.3,
-  /**
-   * Restraint: the curl is a rare accent, not a motif (Ollie, round 3
-   * review). Chance that an ordinary roof carries one: off. Only the Crooked
-   * Hour's hat and one other landmark curl; roofs, chimneys, lamps, trees,
-   * smoke and mist never do.
-   */
-  curl: 0,
   /** Roof height. */
   roof: [5.5 * K, 11 * K],
   /** Chimneys: two sections, kinked. */

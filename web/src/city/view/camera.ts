@@ -12,7 +12,8 @@ import type { CityLayout } from "../plan/streets";
 const MOON_THETA = Math.atan2(-MOON_DIR.x, -MOON_DIR.z);
 const ATTRACT_AFTER_MS = 60_000;
 
-export type ShotName = "overview" | "river" | "neighbourhood";
+export type ShotName = "overview" | "river" | "neighbourhood" | "tower" | "street";
+export const SHOT_NAMES: readonly ShotName[] = ["overview", "river", "neighbourhood", "tower", "street"];
 
 export interface Shot {
   position: Vector3;
@@ -43,6 +44,16 @@ export function shotFor(name: ShotName, layout: CityLayout, busiest: number): Sh
       const x = -layout.plan.halfLength * 0.3;
       const position = new Vector3(x, 2.4, riverZ(x) + 16);
       return { position, target: new Vector3(x + 17, 8.5, riverZ(x) - 34), fov: 48 };
+    }
+    case "tower":
+      // The Crooked Hour close up, from over the vanishing street.
+      return { position: new Vector3(16, 36, riverZ(0) - 36), target: new Vector3(0, 54, riverZ(0) - 112), fov: 44 };
+    case "street": {
+      // An ordinary street at eye level: the north embankment road, the river
+      // on the left, a terrace on the right, looking upstream.
+      const x0 = -53;
+      const x1 = -96;
+      return { position: new Vector3(x0, 2.1, riverZ(x0) - 26.5), target: new Vector3(x1, 4.2, riverZ(x1) - 30), fov: 54 };
     }
     case "neighbourhood": {
       // Frame 03: over the roofs onto the gathered agents and their follow
