@@ -207,8 +207,9 @@ export function windowMaterial(motion: boolean): ShaderMaterial {
           float body = step(abs(p.x), 0.24 - 0.08 * smoothstep(0.0, 0.38, p.y)) * step(p.y, 0.38);
           glass = mix(glass, glass * 0.08, max(head, body) * lit);
         }
-        // Dark panes keep a faint frame (moonlight on the paint), no brighter than the walls.
-        vec3 barC = mix(vec3(0.008, 0.012, 0.03), vec3(0.004, 0.006, 0.016), lit);
+        // Dark panes keep a faint frame (moonlight on the paint) at the walls'
+        // own level: brighter, it reads as a pale grid on the houses near the camera.
+        vec3 barC = mix(vec3(0.0035, 0.0045, 0.01), vec3(0.003, 0.004, 0.01), lit);
         gl_FragColor = vec4(mix(glass, barC, bar), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
