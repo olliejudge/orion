@@ -8,6 +8,7 @@
   import { pickTier, type Tier } from "../view/tier";
   import LabelCard from "./LabelCard.svelte";
   import Login from "./Login.svelte";
+  import SnowToggle from "./SnowToggle.svelte";
 
   let el: HTMLDivElement;
   let pick = $state.raw<Pick | null>(null);
@@ -106,6 +107,7 @@
         <button class="linkish" data-testid="city-login-open" onclick={() => (loginOpen = true)}>log in</button>
       {/if}
     {/if}
+    <SnowToggle />
     {#if tier}<span class="tier" title="Rendering quality, picked from this machine's frame times">{tier}</span>{/if}
     <a href="/stars" data-testid="stars-link">star map</a>
   </nav>
