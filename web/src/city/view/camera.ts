@@ -35,8 +35,9 @@ export function polarFor(distance: number): number {
 export function shotFor(name: ShotName, layout: CityLayout, busiest: number): Shot {
   switch (name) {
     case "overview":
-      // Frame 01/04: from above the south bank, across the river to the moon.
-      return { position: new Vector3(-5, 31, 124), target: new Vector3(17, 17, -45), fov: 34 };
+      // Frame 01/04: from above the south bank, across the river, up the
+      // vanishing street to the Crooked Hour with the moon behind it.
+      return { position: new Vector3(0, 34, 128), target: new Vector3(0, 22, -60), fov: 34 };
     case "river": {
       // Frame 02: at the water's edge, looking upstream along the north bank.
       const x = -layout.plan.halfLength * 0.3;
@@ -44,9 +45,17 @@ export function shotFor(name: ShotName, layout: CityLayout, busiest: number): Sh
       return { position, target: new Vector3(x + 17, 8.5, riverZ(x) - 34), fov: 48 };
     }
     case "neighbourhood": {
+      // Frame 03: over the roofs onto the gathered agents and their follow
+      // spots, the landmark behind them and the moon beyond.
       const h = layout.hoods[busiest] ?? layout.hoods[0];
-      const target = new Vector3(h?.plot.x ?? 0, 3, h?.plot.z ?? 0);
-      return { target, position: fromSpherical(target, 62, 0.92, MOON_THETA + 0.9), fov: 40 };
+      const g = new Vector3(h?.plot.x ?? 0, 0, h?.plot.z ?? 0);
+      if (h?.gather.length) {
+        g.set(0, 0, 0);
+        for (const p of h.gather) g.add(new Vector3(p.x, 0, p.z));
+        g.divideScalar(h.gather.length);
+      }
+      const target = new Vector3((g.x + (h?.landmark.x ?? g.x)) / 2, 4, (g.z + (h?.landmark.z ?? g.z)) / 2);
+      return { target, position: fromSpherical(target, 58, 0.98, MOON_THETA + 0.45), fov: 44 };
     }
   }
 }

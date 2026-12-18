@@ -30,6 +30,7 @@ import {
   Vector2,
   Vector3,
   BoxGeometry,
+  Frustum,
   type Camera,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -202,7 +203,7 @@ export function buildFigures(capacity: number): FigureLayer {
   glows.material.uniforms.minPx = { value: 7 };
   glows.material.vertexShader = glows.material.vertexShader.replace("gl_PointSize = min(", "gl_PointSize = max(minPx, min(").replace(", 150.0);", ", 150.0));").replace("uniform float pxScale;", "uniform float pxScale;\n  uniform float minPx;");
   const pools = new Pools(capacity);
-  const spots = new Spots(MAX_SPOTS);
+  const spots = new Spots(MAX_SPOTS, 30, 2.6);
   root.add(glows.points, pools.mesh, spots.mesh);
   const qTex = questionTexture("?");
   const xTex = questionTexture("!");
@@ -234,6 +235,8 @@ export function buildFigures(capacity: number): FigureLayer {
   const work: { x: number; z: number; color: Color }[] = [];
   const spotCands: { f: Figure; d: number }[] = [];
   const camPos = new Vector3();
+  const frustum = new Frustum();
+  const vp = new Matrix4();
   return {
     root,
     lanternOf: (f) => lanternPos(f).clone(),
@@ -246,7 +249,10 @@ export function buildFigures(capacity: number): FigureLayer {
       let ng = 0;
       work.length = 0;
       spotCands.length = 0;
-      if (camera) camPos.setFromMatrixPosition(camera.matrixWorld);
+      if (camera) {
+        camPos.setFromMatrixPosition(camera.matrixWorld);
+        frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      }
       for (const f of figures) {
         if (n >= capacity) break;
         const k = scaleOf(f);
@@ -281,7 +287,8 @@ export function buildFigures(capacity: number): FigureLayer {
           }
         pools.set(n, f.x, 0.05, f.z, (f.isBot ? 3.2 : 2.2) * (0.4 + 0.6 * glow), lc.copy(c).multiplyScalar((f.isBot ? 0.26 : 0.18) * 2.4 * glow));
         if (state === "working") work.push({ x: f.x, z: f.z, color: c });
-        if (f.isBot && (state === "working" || waiting || stuck) && f.presence > 0.5) spotCands.push({ f, d: camera ? camPos.distanceToSquared(v.set(f.x, 0, f.z)) : 0 });
+        // Spots go to bots the camera can see (a spot's middle in view), nearest first.
+        if (f.isBot && (state === "working" || waiting || stuck) && f.presence > 0.5 && (!camera || frustum.containsPoint(v.set(f.x, 6, f.z)))) spotCands.push({ f, d: camera ? camPos.distanceToSquared(v.set(f.x, 0, f.z)) : 0 });
         n++;
         if ((waiting || stuck) && f.presence > 0.5 && qTex && xTex) {
           let mark = marks[nm];
@@ -306,7 +313,7 @@ export function buildFigures(capacity: number): FigureLayer {
       for (const { f } of spotCands) {
         if (ns >= MAX_SPOTS) break;
         const waiting = f.agent.state === "waiting" || f.agent.stuck === true;
-        const k = waiting ? 0.08 + 0.12 * Math.max(0, Math.sin(t * 2.2 + f.stride)) : 0.2;
+        const k = waiting ? 0.12 + 0.3 * Math.max(0, Math.sin(t * 2.2 + f.stride)) : 0.45;
         spots.set(ns++, f.x, f.z, colorOf(f.agent.bot), k * f.presence);
       }
       spots.commit(ns);
