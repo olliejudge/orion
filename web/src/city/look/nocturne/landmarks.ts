@@ -444,7 +444,8 @@ const BUILDERS: Record<Archetype, Builder> = {
       for (let i = 0; i < 6; i++) kit.add(new TorusGeometry(2.82, 0.07, 3, 10, Math.PI).rotateY(Math.PI / 2).scale(1, 1.3, 1), mul(m, T(s * (3.6 + i * 1.3), 0.8, 0)), P.iron, 0);
       for (let i = 0; i < 5; i++) if (kit.r() < 0.7) kit.addLit(BOX, mul(m, T(s * (4 + i * 1.3), 2.9, 2.3), RX(0.5), S(1.1, 1.4, 0.05)), glass);
     }
-    const gm = mul(m, T(0, 0.8, 0), shearXY(-0.05, 0));
+    // The palm house is drawn out along the range, inside the plan's footprint.
+    const gm = mul(m, T(0, 0.8, 0), shearXY(-0.05, 0), S(1, 1, 0.82));
     kit.add(oct(4.4, 4.2, 3), gm, P.darkGlass, 0, SMOOTH);
     kit.add(new CylinderGeometry(0.05, 4.2, 15, 8, 1, true).rotateY(Math.PI / 8).translate(0, 10.5, 0), gm, P.darkGlass, 0, SMOOTH);
     for (let i = 0; i < 8; i++) {

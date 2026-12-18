@@ -30,6 +30,7 @@ import {
   type PerspectiveCamera,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { FOOTPRINT } from "../../plan/landmarks";
 import { RIVER, riverZ } from "../../plan/layout";
 import type { Point } from "../../plan/neighbourhood";
 import { rng } from "../../rand";
@@ -39,7 +40,7 @@ import { buildFabric, towerFoot } from "./fabric";
 import { buildFigures } from "../figures";
 import { Sparks } from "./fx";
 import { buildGround } from "./ground";
-import { house } from "./houses";
+import { doorway, house } from "./houses";
 import { BOX, K, Kit, mul, RY, S, seg, T, type Instance } from "./kit";
 import { buildLandmark, crookedHour, type LandmarkInfo } from "./landmarks";
 import { Mirror } from "./mirror";
@@ -79,6 +80,9 @@ function lampPost(kit: Kit, x: number, z: number, s = 1, yaw = kit.rr(0, 6.28), 
   kit.pool(lx, lz, 3.8 * s, P.gaslight, 0.15, y + 0.04);
 }
 
+/** Landmarks whose builder draws its own door at the front (the foundry's furnace door). */
+const OWN_DOOR = new Set(["foundry"]);
+
 export const nocturneLook: CityLook = {
   build(layout, opts) {
     installAtmosphere();
@@ -111,6 +115,19 @@ export const nocturneLook: CityLook = {
         const inner = Math.hypot(hs.x - h.plot.x, hs.z - h.plot.z) < h.plot.radius * 0.78;
         const floors = inner ? Math.max(2, Math.min(3, Math.round(hs.h / 2.2))) : Math.max(3, Math.min(4, Math.round(hs.h / 1.6)));
         house(kit, hs.x, hs.z, hs.rotY, Math.min(hs.w, SHAPE.width[1] * 1.3), Math.max(3, hs.d), floors, { layer, lean: [hs.lean * 2, 0], shop: hs.jetty, endL: true, endR: true, litness: 0, smoke: hs.chimney ? 0.12 : 0 });
+        // Its door, where the plan put it (House.door, just outside the front wall).
+        const fx = hs.door.x - hs.x;
+        const fz = hs.door.z - hs.z;
+        const fl = Math.hypot(fx, fz) || 1;
+        doorway(kit, hs.door.x - (fx / fl) * 0.18, hs.door.z - (fz / fl) * 0.18, Math.atan2(fx, fz), 0.95, 2.25, layer, false);
+      }
+      // The landmark's door, in the middle of its front face (plan FOOTPRINT): open on a lit hall.
+      const fp = FOOTPRINT[h.plot.landmark];
+      if (fp && !OWN_DOOR.has(h.plot.landmark)) {
+        const dx = h.door.x - h.landmark.x;
+        const dz = h.door.z - h.landmark.z;
+        const dl = Math.hypot(dx, dz) || 1;
+        doorway(kit, h.landmark.x + (dx / dl) * (fp.front + 0.02), h.landmark.z + (dz / dl) * (fp.front + 0.02), Math.atan2(dx, dz), 1.5, 2.9, layer + 1, true);
       }
       kit.hood = -1;
       const lm = buildLandmark(kit, h.plot.landmark, mul(T(h.landmark.x, 0, h.landmark.z), RY(h.landmark.rotY)), layer + 1);

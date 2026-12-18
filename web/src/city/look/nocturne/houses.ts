@@ -12,7 +12,7 @@
 // Every kind only says where its windows are (WindowSlot). `glaze` is the
 // one place a slot becomes a pane and is lit or left dark.
 
-import { CylinderGeometry, ExtrudeGeometry, Shape, Vector3, type Color, type Matrix4 } from "three";
+import { Color, CylinderGeometry, ExtrudeGeometry, PlaneGeometry, Shape, Vector3, type Matrix4 } from "three";
 import { FH, frustum, gable, hatGeo, K, Kit, LID, mul, noise, POT, RY, RZ, S, shearXY, SMOOTH, STACK, sweep, T, turned } from "./kit";
 import { P, SHAPE, tone } from "./style";
 
@@ -566,3 +566,35 @@ export function row(kit: Kit, x0: number, x1: number, opt: RowOpts): void {
     first = gap;
   }
 }
+
+const PANE = new PlaneGeometry(1, 1).translate(0, 0.5, 0);
+
+/**
+ * A doorway in a front wall, on the ground at (x, z) facing `yaw` (0 = +z):
+ * a pale stone surround, a dark door and a step; `lit` doors stand open on
+ * a warm hall (a landmark's, where agents go in), and some shut ones have a
+ * lit fanlight. Figures fade out in it (sim/crowd.ts, DOOR_FADE), so they
+ * show going in, dark against the light. A few triangles each: quads and a box.
+ */
+export function doorway(kit: Kit, x: number, z: number, yaw: number, w: number, h: number, layer: number, lit: boolean): void {
+  const m = mul(T(x, 0, z), RY(yaw));
+  kit.add(PANE, mul(m, T(0, 0, 0.02), S(w + 0.34, h + 0.26, 1)), tone(layer, 1.9), 0);
+  if (lit) {
+    kit.addLit(PANE, mul(m, T(0, 0.02, 0.04), S(w, h, 1)), new Color(P.gaslight).multiplyScalar(0.85));
+    kit.glow(...new Vector3(0, h * 0.55, 0.6).applyMatrix4(m).toArray(), P.gaslight, w * 2.2, 0.8, 0.15);
+    kit.pool(...xzOf(m, 0, 1.2), w * 1.6, P.gaslight, 0.22);
+  } else {
+    kit.add(PANE, mul(m, T(0, 0.02, 0.04), S(w, h * 0.8, 1)), tone(0, 1.6), 0);
+    const fan = kit.r() < 0.45;
+    if (fan) kit.addLit(PANE, mul(m, T(0, 0.02 + h * 0.82, 0.04), S(w * 0.86, h * 0.16, 1)), new Color(pickWin(kit)).multiplyScalar(0.9));
+    else kit.add(PANE, mul(m, T(0, 0.02 + h * 0.82, 0.04), S(w * 0.86, h * 0.16, 1)), P.darkGlass, 0);
+  }
+  kit.box(mul(m, T(0, 0.07, 0.3)), w + 0.4, 0.14, 0.55, tone(layer, 1.5), 0);
+}
+
+const xzOf = (m: Matrix4, x: number, z: number): [number, number] => {
+  const v = new Vector3(x, 0, z).applyMatrix4(m);
+  return [v.x, v.z];
+};
+
+const pickWin = (kit: Kit): string => P.win[Math.floor(kit.r() * P.win.length)] ?? P.win[0];
