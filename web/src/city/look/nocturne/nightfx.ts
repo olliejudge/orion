@@ -265,9 +265,9 @@ export class NightFx {
       const yaw = -Math.atan2(riverZ(x + 1) - riverZ(x - 1), 2);
       this.#boat.position.set(x, RIVER.waterY + 0.05 + Math.sin(t * 1.1) * 0.04, z);
       this.#boat.rotation.set(Math.sin(t * 0.9) * 0.03, yaw, Math.sin(t * 0.7) * 0.025);
-      const lamp = this.#lamp.set(P.gaslight).multiplyScalar(1.6);
-      this.#lantern.set(0, x + 0.7, RIVER.waterY + 2.3, z, lamp, 1.1, 1);
-      this.#lantern.set(1, x + 0.7 + Math.sin(t * 3.1) * 0.15, RIVER.waterY - 0.9, z + 0.6, lamp.multiplyScalar(0.35), 1.6, 1);
+      const lamp = this.#lamp.set(P.gaslight).multiplyScalar(2.2);
+      this.#lantern.set(0, x + 0.7, RIVER.waterY + 2.3, z, lamp, 2.6, 1);
+      this.#lantern.set(1, x + 0.7 + Math.sin(t * 3.1) * 0.15, RIVER.waterY - 0.9, z + 0.6, lamp.multiplyScalar(0.3), 3.2, 1);
       this.#lantern.commit(2);
       this.#lantern.update(t, pxScale);
     }
