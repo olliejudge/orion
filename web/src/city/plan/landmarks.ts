@@ -57,6 +57,13 @@ export const ARCHETYPE_NAMES: Record<Archetype, string> = {
   townhouse: "Townhouse",
 };
 
+/**
+ * Landmarks low enough (about 21 or under, as the look builds them) to stand
+ * on the south bank in front of the overview and the ride's home run without
+ * crowding the view across the river.
+ */
+export const LOW: ReadonlySet<Archetype> = new Set(["gasworks", "bookshop", "observatory", "clockmaker", "glasshouse", "townhouse"]);
+
 /** Landmarks that stand on the water's edge, so their plot must face the river. */
 export const RIVERSIDE: ReadonlySet<Archetype> = new Set(["tallShip", "lighthouse", "customsHouse"]);
 

@@ -4,7 +4,7 @@
 
 import type { CityProject } from "../feed/types";
 import { hash, range, rng } from "../rand";
-import { ARCHETYPES, archetypeFor, RIVERSIDE, type Archetype } from "./landmarks";
+import { ARCHETYPES, archetypeFor, LOW, RIVERSIDE, type Archetype } from "./landmarks";
 
 /** The river runs along x; north is -z (the moon side). */
 export const RIVER = { halfWidth: 24, amplitude: 9, wavelength: 95, waterY: -1.4 } as const;
@@ -145,7 +145,10 @@ export function planCity(projects: readonly CityProject[]): CityPlan {
     const riverside = RIVERSIDE.has(landmark);
     // Biased towards good slots, but spread by the project's own hash.
     const u = hash(`${p.id}/slot`) / 4294967296;
-    let candidates = slots.map((_, i) => i).filter((i) => !riverside || slots[i]?.row === 0);
+    // The south slots in front of the overview (and the ride's way home) are for low landmarks.
+    const fits = (i: number): boolean => LOW.has(landmark) || !inFront(slots[i], columns);
+    let candidates = slots.map((_, i) => i).filter((i) => (!riverside || slots[i]?.row === 0) && fits(i));
+    if (candidates.every((i) => taken.has(i))) candidates = slots.map((_, i) => i).filter((i) => !riverside || slots[i]?.row === 0);
     if (candidates.every((i) => taken.has(i))) candidates = slots.map((_, i) => i);
     let k = Math.floor(u * u * candidates.length);
     for (let tries = 0; tries < candidates.length; tries++) {
@@ -165,6 +168,11 @@ export function planCity(projects: readonly CityProject[]): CityPlan {
   const bridges: number[] = [];
   for (let c = 0; c < columns - 1; c += 2) bridges.push(columnX(c, columns) + COLUMN_SPACING / 2 + range(rng(`bridge${c}`), -5, 5));
   return { plots, halfLength: (columns / 2) * COLUMN_SPACING + 40, bridges, columns };
+}
+
+/** Whether a slot is on the south bank in front of the overview: its column within 50 of the middle. */
+function inFront(slot: Slot | undefined, columns: number): boolean {
+  return slot?.bank === "south" && Math.abs(columnX(slot.column, columns)) < 50;
 }
 
 function columnX(c: number, columns: number): number {
