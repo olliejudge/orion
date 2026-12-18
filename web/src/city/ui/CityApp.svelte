@@ -9,14 +9,15 @@
   import { pickTier, type Tier } from "../view/tier";
   import LabelCard from "./LabelCard.svelte";
   import Login from "./Login.svelte";
-  import { VersionWatch } from "./reload";
+  import { BUILD_POLL_MS, BuildPoll, fetchBuild, VersionWatch } from "./reload";
   import SnowToggle from "./SnowToggle.svelte";
   import StatusLine from "./StatusLine.svelte";
 
   // `feed` replaces Orion's feed, and `standalone` drops everything that
   // needs Orion (the session, login and the star-map link): the static
-  // city demo (src/city/demo) passes both.
-  let { feed = null, standalone = false }: { feed?: CityFeed | null; standalone?: boolean } = $props();
+  // city demo (src/city/demo) passes both. `build` is the demo's baked git
+  // sha: with it, the demo polls ./version.json and reloads for a new build.
+  let { feed = null, standalone = false, build = "" }: { feed?: CityFeed | null; standalone?: boolean; build?: string } = $props();
   let el: HTMLDivElement;
   let pick = $state.raw<Pick | null>(null);
   let snap = $state.raw<CitySnapshot | null>(null);
@@ -103,6 +104,12 @@
     for (const ev of ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"]) window.addEventListener(ev, input, { passive: true, capture: true });
     document.addEventListener("visibilitychange", tick);
     const ticker = setInterval(tick, 5000);
+    // The static demo: its folder is swapped to each new build, which
+    // writes version.json beside index.html. location.reload keeps the query.
+    const poll = standalone && build && !shot ? new BuildPoll(build, watch, () => fetchBuild((u, i) => fetch(u, i))) : null;
+    const checkBuild = (): void => void poll?.check();
+    const pollTimer = poll ? setInterval(() => document.hidden || checkBuild(), BUILD_POLL_MS) : 0;
+    if (poll) document.addEventListener("visibilitychange", checkBuild);
     // The status line follows the figure it is about.
     const follow = setInterval(() => {
       if (pick) pick = pickAt(pick);
@@ -173,6 +180,8 @@
     return () => {
       stop();
       clearInterval(ticker);
+      clearInterval(pollTimer);
+      document.removeEventListener("visibilitychange", checkBuild);
       clearInterval(follow);
       clearTimeout(hintOff);
       cancelAnimationFrame(hoverFrame);

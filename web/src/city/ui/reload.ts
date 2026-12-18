@@ -61,3 +61,49 @@ export class VersionWatch {
     return true;
   }
 }
+
+/** How often the static demo asks for its folder's version.json. */
+export const BUILD_POLL_MS = 30_000;
+
+/** Reads the sha from a demo folder's version.json; undefined when the fetch or the file fails. */
+export async function fetchBuild(get: (url: string, init: RequestInit) => Promise<Response>, url = "./version.json"): Promise<string | undefined> {
+  try {
+    const res = await get(url, { cache: "no-store" });
+    if (!res.ok) return undefined;
+    const body: unknown = await res.json();
+    const sha = (body as { sha?: unknown } | null)?.sha;
+    return typeof sha === "string" && sha ? sha : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The static city demo has no Orion to name a version, so it polls the
+ * version.json its build wrote next to index.html (scripts/city-demo.mjs)
+ * and hands the sha to a VersionWatch, which reloads at a quiet moment.
+ * The page's own build is the sha baked into the bundle.
+ */
+export class BuildPoll {
+  readonly #watch: VersionWatch;
+  readonly #get: () => Promise<string | undefined>;
+  #inFlight = false;
+
+  constructor(baked: string, watch: VersionWatch, get: () => Promise<string | undefined>) {
+    this.#watch = watch;
+    this.#get = get;
+    watch.see(baked);
+  }
+
+  /** Fetches the served build once (never two at a time) and tells the watch. A failed fetch changes nothing. */
+  async check(): Promise<void> {
+    if (this.#inFlight) return;
+    this.#inFlight = true;
+    try {
+      const sha = await this.#get();
+      if (sha) this.#watch.see(sha);
+    } finally {
+      this.#inFlight = false;
+    }
+  }
+}
