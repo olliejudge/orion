@@ -4,6 +4,15 @@ Checked 2026-12-18. Everything in the main tables is CC0 (public domain dedicati
 
 Nothing has been downloaded into this repo.
 
+## Shipped
+
+| Asset | Source | Licence |
+| --- | --- | --- |
+| three.js 0.187.0 (renderer, controls, post-processing passes, geometry utils) | npm `three` | MIT |
+| Every model, texture and sprite in the city | generated at load by `web/src/city/look/` (primitives, canvas textures, a procedural ripple normal map) | this repo's licence |
+
+No model, texture or sound file from any kit is shipped yet. The placeholder look builds landmarks, houses, figures, boats and props from primitives; the kits below remain the candidates for filler and props once the new art direction picks them.
+
 ## Recommended set
 
 | Use | Asset | Licence | Formats | Notes |
