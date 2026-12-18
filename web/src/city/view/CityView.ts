@@ -186,6 +186,33 @@ export class CityView {
     return { ms: this.#rig?.idleMs ?? 0, attract: this.#rig?.attracting ?? false };
   }
 
+  /** Eases the camera to an agent. */
+  focusAgent(id: string): void {
+    const f = this.#crowd?.figures.get(id);
+    if (f) this.#rig?.focusOn(f.x, f.z, 46);
+  }
+
+  /** Eases the camera to a project's neighbourhood. */
+  focusHood(projectId: string): void {
+    const h = this.#layout?.hoods.find((x) => x.plot.project.id === projectId);
+    if (h) this.#rig?.focusOn(h.plot.x, h.plot.z, 70 + h.plot.radius * 2);
+  }
+
+  /** A neighbourhood's centre on screen in client pixels, or null when behind the camera. */
+  hoodScreenOf(projectId: string): { x: number; y: number } | null {
+    const h = this.#layout?.hoods.find((x) => x.plot.project.id === projectId);
+    if (!h || !this.#rig) return null;
+    const v = new Vector3(h.plot.x, 0, h.plot.z).project(this.#rig.camera);
+    if (v.z > 1) return null;
+    const rect = this.#renderer.domElement.getBoundingClientRect();
+    return { x: rect.left + ((v.x + 1) / 2) * rect.width, y: rect.top + ((1 - v.y) / 2) * rect.height };
+  }
+
+  /** Hands the camera back to the attract ride. */
+  tour(): void {
+    this.#rig?.tour();
+  }
+
   pick(clientX: number, clientY: number): Pick | null {
     if (!this.#rig || !this.#layout || !this.#snap || !this.#city) return null;
     const rect = this.#renderer.domElement.getBoundingClientRect();
@@ -234,7 +261,7 @@ export class CityView {
     this.#buildLook(Math.max(64, s.agents.length + 32));
     this.#crowd = new Crowd(this.#layout);
     const fresh = !this.#rig;
-    if (!this.#rig) this.#rig = new CameraRig(this.#renderer.domElement, this.#aspect(), this.#layout);
+    if (!this.#rig) this.#rig = new CameraRig(this.#renderer.domElement, this.#aspect(), this.#layout, { keys: this.#el, reducedMotion: this.#opts.reducedMotion });
     else this.#rig.layout = this.#layout;
     if (fresh) this.#rig.home(this.#busiest());
   }

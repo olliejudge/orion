@@ -1,16 +1,35 @@
-// The camera: map-style controls (drag to pan, right-drag to orbit, wheel to
-// zoom) with the art direction's clamps, a slow attract orbit after a minute
-// without input, and the fixed shots the screenshot script uses.
+// The camera: the visitor's controls (keys, mouse, trackpad, touch) inside
+// the set's limits, the attract ride that takes over when nobody is using
+// it, and the fixed shots the screenshot script uses. The math lives in
+// controls.ts; this file turns input events into it.
 
-import { PerspectiveCamera, Spherical, Vector3 } from "three";
-import { MapControls } from "three/examples/jsm/controls/MapControls.js";
+import { PerspectiveCamera, Plane, Raycaster, Spherical, Vector2, Vector3 } from "three";
 import { MOON_DIR } from "../look/nocturne/atmo";
 import { riverZ } from "../plan/layout";
 import type { CityLayout } from "../plan/streets";
+import {
+  CAMERA_KEYS,
+  cameraOf,
+  contain,
+  dampPose,
+  groundAxes,
+  IdleClock,
+  keyMotion,
+  limitsFor,
+  moonTheta,
+  pan,
+  poseGap,
+  rotate,
+  stepKeys,
+  zoom,
+  type Limits,
+  type Pose,
+} from "./controls";
 
-/** Azimuth (OrbitControls' theta) that looks straight at the moon. */
-const MOON_THETA = Math.atan2(-MOON_DIR.x, -MOON_DIR.z);
-const ATTRACT_AFTER_MS = 60_000;
+export { polarFor } from "./controls";
+
+/** Azimuth (three.js Spherical theta) that looks straight at the moon. */
+const MOON_THETA = moonTheta(MOON_DIR);
 
 export type ShotName = "overview" | "river" | "neighbourhood" | "tower" | "street";
 export const SHOT_NAMES: readonly ShotName[] = ["overview", "river", "neighbourhood", "tower", "street"];
@@ -23,13 +42,6 @@ export interface Shot {
 
 function fromSpherical(target: Vector3, radius: number, phi: number, theta: number): Vector3 {
   return new Vector3().setFromSpherical(new Spherical(radius, phi, theta)).add(target);
-}
-
-/** Pitch eases from steep when far out to low when close in (polar angle from straight down). */
-export function polarFor(distance: number): number {
-  const t = Math.min(1, Math.max(0, (distance - 20) / 380));
-  const s = t * t * (3 - 2 * t);
-  return 1.36 + (0.68 - 1.36) * s;
 }
 
 /** The fixed shots, framed like the art direction's frames. */
@@ -71,72 +83,136 @@ export function shotFor(name: ShotName, layout: CityLayout, busiest: number): Sh
   }
 }
 
+
+/** The attract ride's pose at time t (seconds): a slow swing at low pitch with the moon in frame. */
+export function attractPose(t: number, halfLength: number): Pose {
+  return { tx: 0, ty: 2, tz: -10, distance: halfLength * 1.7, polar: 1.36, yaw: MOON_THETA + Math.sin(t * 0.025) * 0.55 };
+}
+
+/** How quickly the camera follows the visitor's input, and a fly-to, per second. */
+const FOLLOW = 12;
+const FLY = 2.6;
+/** Mouse and touch rates: radians per pixel, and zoom e-folds per wheel pixel (a pinch arrives as a ctrl-wheel). */
+const YAW_PER_PX = 0.006;
+const TILT_PER_PX = 0.004;
+const WHEEL_ZOOM = 0.0015;
+const PINCH_ZOOM = 0.01;
+
+export interface RigOptions {
+  /** The focusable element that takes the camera keys (the city's container). */
+  keys?: HTMLElement;
+  reducedMotion?: boolean;
+}
+
+function typing(t: EventTarget | null): boolean {
+  return t instanceof HTMLElement && (t.isContentEditable || t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement);
+}
+
 export class CameraRig {
   readonly camera: PerspectiveCamera;
-  readonly controls: MapControls;
-  #lastInput = performance.now();
-  #attract = false;
+  readonly #dom: HTMLElement;
+  readonly #keyEl: HTMLElement | null;
+  readonly #reduced: boolean;
+  readonly #clock = new IdleClock(performance.now());
+  readonly #held = new Set<string>();
+  readonly #pointers = new Map<number, { x: number; y: number }>();
+  readonly #off: (() => void)[] = [];
   #layout: CityLayout;
+  #lim: Limits;
+  #cur: Pose;
+  #goal: Pose;
+  #lambda = FOLLOW;
+  #fast = false;
+  #drag: "pan" | "rotate" | null = null;
+  #gesture: { cx: number; cy: number; dist: number; angle: number } | null = null;
   #changed = true;
 
-  constructor(dom: HTMLElement, aspect: number, layout: CityLayout) {
+  constructor(dom: HTMLElement, aspect: number, layout: CityLayout, opts: RigOptions = {}) {
     this.camera = new PerspectiveCamera(34, aspect, 0.5, 4000);
     // Layer 1 holds what the planar reflections leave out (the water, the ground).
     this.camera.layers.enable(1);
+    this.#dom = dom;
+    this.#keyEl = opts.keys ?? null;
+    this.#reduced = !!opts.reducedMotion;
     this.#layout = layout;
-    this.controls = new MapControls(this.camera, dom);
-    const c = this.controls;
-    c.enableDamping = true;
-    c.dampingFactor = 0.08;
-    c.screenSpacePanning = false;
-    c.minDistance = 10;
-    c.maxDistance = layout.plan.halfLength * 2.4;
-    c.minAzimuthAngle = MOON_THETA - 1.35;
-    c.maxAzimuthAngle = MOON_THETA + 1.35;
-    c.zoomToCursor = true;
-    const input = (): void => {
-      this.#lastInput = performance.now();
-      this.#attract = false;
-    };
-    for (const ev of ["pointerdown", "wheel", "keydown", "touchstart"]) dom.addEventListener(ev, input, { passive: true });
-    c.addEventListener("change", () => (this.#changed = true));
+    this.#lim = limitsFor(layout.plan.halfLength, MOON_THETA);
+    this.#cur = contain(attractPose(0, layout.plan.halfLength), this.#lim, true);
+    this.#goal = { ...this.#cur };
+    dom.style.touchAction = "none";
+    this.#listen(dom, "pointerdown", (e) => this.#onDown(e as PointerEvent));
+    this.#listen(dom, "pointermove", (e) => this.#onMove(e as PointerEvent));
+    this.#listen(dom, "pointerup", (e) => this.#onUp(e as PointerEvent));
+    this.#listen(dom, "pointercancel", (e) => this.#onUp(e as PointerEvent));
+    this.#listen(dom, "wheel", (e) => this.#onWheel(e as WheelEvent), { passive: false });
+    this.#listen(dom, "contextmenu", (e) => e.preventDefault());
+    const k = this.#keyEl;
+    if (k) {
+      this.#listen(k, "keydown", (e) => this.#onKey(e as KeyboardEvent, true));
+      this.#listen(k, "keyup", (e) => this.#onKey(e as KeyboardEvent, false));
+      this.#listen(k, "blur", () => this.#release());
+    }
+  }
+
+  #listen(el: EventTarget, type: string, fn: (e: Event) => void, opts?: AddEventListenerOptions): void {
+    el.addEventListener(type, fn, opts);
+    this.#off.push(() => el.removeEventListener(type, fn, opts));
   }
 
   set layout(l: CityLayout) {
     this.#layout = l;
-    this.controls.maxDistance = l.plan.halfLength * 2.4;
+    this.#lim = limitsFor(l.plan.halfLength, MOON_THETA);
+    this.#goal = contain(this.#goal, this.#lim, this.#clock.attracting);
   }
 
-  /** Jumps to a shot (or the default working view). */
+  /** The limits in force, for tests and tools. */
+  get limits(): Limits {
+    return this.#lim;
+  }
+
+  /** Jumps to a shot exactly, outside the visitor's limits (the screenshot script's fixed frames). */
   jump(s: Shot): void {
     if (s.fov && s.fov !== this.camera.fov) {
       this.camera.fov = s.fov;
       this.camera.updateProjectionMatrix();
     }
+    const off = new Spherical().setFromVector3(new Vector3().subVectors(s.position, s.target));
+    this.#cur = { tx: s.target.x, ty: s.target.y, tz: s.target.z, distance: off.radius, polar: off.phi, yaw: off.theta };
+    this.#goal = { ...this.#cur };
     this.camera.position.copy(s.position);
-    this.controls.target.copy(s.target);
-    this.controls.minPolarAngle = 0;
-    this.controls.maxPolarAngle = Math.PI / 2;
     this.camera.lookAt(s.target);
-    this.controls.update();
     this.#changed = true;
   }
 
   /** The default working view: framed on the busiest neighbourhood, looking across the river at the moon. */
   home(busiest: number): void {
     const h = this.#layout.hoods[busiest];
-    const target = new Vector3(h?.plot.x ?? 0, 0, (h?.plot.z ?? 0) * 0.6);
-    this.jump({ target, position: fromSpherical(target, 170, 0.98, MOON_THETA + 0.55) });
+    const pose = contain({ tx: h?.plot.x ?? 0, ty: 0, tz: (h?.plot.z ?? 0) * 0.6, distance: 170, polar: 1.1, yaw: MOON_THETA + 0.55 }, this.#lim);
+    this.#cur = pose;
+    this.#goal = { ...pose };
+    this.#place();
+  }
+
+  /** Eases the camera to a point on the ground (an agent, a neighbourhood), keeping its heading. */
+  focusOn(x: number, z: number, distance: number): void {
+    this.#input();
+    this.#goal = contain({ ...this.#goal, tx: x, ty: 2, tz: z, distance }, this.#lim);
+    this.#lambda = this.#reduced ? 40 : FLY;
+  }
+
+  /** Hands the camera back to the attract ride now (Home, Escape). */
+  tour(): void {
+    this.#release();
+    this.#clock.tour(performance.now());
   }
 
   /** Milliseconds since the last input on the map. */
   get idleMs(): number {
-    return performance.now() - this.#lastInput;
+    return this.#clock.idleMs(performance.now());
   }
 
-  /** Whether the slow attract orbit is running (no input for a while). */
+  /** Whether the attract ride has the camera. */
   get attracting(): boolean {
-    return this.#attract;
+    return this.#clock.attracting;
   }
 
   /** Whether the camera moved since the last call. */
@@ -147,35 +223,139 @@ export class CameraRig {
   }
 
   update(dt: number, t: number, attract: boolean): void {
-    const c = this.controls;
-    if (attract && !this.#attract && performance.now() - this.#lastInput > ATTRACT_AFTER_MS) this.#attract = true;
-    if (this.#attract) {
-      // A slow orbit at low pitch with the moon in frame.
-      const off = new Vector3().subVectors(this.camera.position, c.target);
-      const sph = new Spherical().setFromVector3(off);
-      const k = Math.min(1, dt * 0.25);
-      c.target.lerp(new Vector3(0, 2, -10), k);
-      sph.radius += (this.#layout.plan.halfLength * 1.7 - sph.radius) * k;
-      sph.phi += (1.36 - sph.phi) * k;
-      sph.theta += (MOON_THETA + Math.sin(t * 0.025) * 0.55 - sph.theta) * k;
-      this.camera.position.copy(c.target).add(new Vector3().setFromSpherical(sph));
-      this.#changed = true;
-    } else {
-      const d = this.camera.position.distanceTo(c.target);
-      const want = polarFor(d);
-      c.minPolarAngle = Math.max(0.3, want - 0.35);
-      c.maxPolarAngle = Math.min(1.47, want + 0.22);
+    const now = performance.now();
+    const lim = this.#lim;
+    if (this.#clock.tick(now, attract && !this.#reduced)) {
+      this.#goal = contain(attractPose(t, this.#layout.plan.halfLength), lim, true);
+      this.#lambda = this.#clock.grip(now);
+    } else if (this.#held.size) {
+      this.#goal = stepKeys(this.#goal, keyMotion(this.#held), this.#fast, dt, lim);
+      this.#clock.input(now);
     }
-    // Keep the target over the city and the camera above the ground.
-    const L = this.#layout.plan.halfLength;
-    c.target.x = Math.max(-L, Math.min(L, c.target.x));
-    c.target.z = Math.max(-170, Math.min(170, c.target.z));
-    c.target.y = Math.max(0, Math.min(12, c.target.y));
-    c.update(dt);
-    if (this.camera.position.y < 2.2) this.camera.position.y = 2.2;
+    if (poseGap(this.#cur, this.#goal) < 1e-4) return;
+    this.#cur = dampPose(this.#cur, this.#goal, this.#lambda, dt);
+    this.#place();
   }
 
   dispose(): void {
-    this.controls.dispose();
+    for (const off of this.#off) off();
+    this.#off.length = 0;
+  }
+
+  #place(): void {
+    const c = cameraOf(this.#cur);
+    // Never under the ground, whatever the easing does in between.
+    this.camera.position.set(c.x, Math.max(this.#lim.heightMin, c.y), c.z);
+    this.camera.lookAt(this.#cur.tx, this.#cur.ty, this.#cur.tz);
+    this.#changed = true;
+  }
+
+  /** Input takes the camera at once: from wherever the ride had it, inside the visitor's limits. */
+  #input(): void {
+    if (this.#clock.attracting) this.#goal = contain(this.#cur, this.#lim);
+    this.#clock.input(performance.now());
+    this.#lambda = FOLLOW;
+  }
+
+  #release(): void {
+    this.#held.clear();
+    this.#fast = false;
+  }
+
+  #onKey(e: KeyboardEvent, down: boolean): void {
+    if (e.key === "Shift") this.#fast = down;
+    if (!down) {
+      this.#held.delete(e.code);
+      return;
+    }
+    if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+    this.#fast = e.shiftKey;
+    if (e.code === "Home") {
+      e.preventDefault();
+      this.tour();
+      return;
+    }
+    if (!CAMERA_KEYS.has(e.code)) return;
+    e.preventDefault();
+    this.#input();
+    this.#held.add(e.code);
+  }
+
+  /** World units per screen pixel at the orbit point. */
+  #perPixel(): number {
+    const h = Math.max(1, this.#dom.clientHeight);
+    return (2 * this.#goal.distance * Math.tan((this.camera.fov * Math.PI) / 360)) / h;
+  }
+
+  /** Grabs the ground: the city follows the pointer. */
+  #panBy(dx: number, dy: number): void {
+    const k = this.#perPixel();
+    const a = groundAxes(this.#goal.yaw);
+    const fwd = dy * (k / Math.max(0.35, Math.cos(this.#goal.polar)));
+    this.#goal = pan(this.#goal, -a.rx * dx * k + a.fx * fwd, -a.rz * dx * k + a.fz * fwd, this.#lim);
+  }
+
+  #groundAt(clientX: number, clientY: number): { x: number; z: number } | undefined {
+    const r = this.#dom.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return undefined;
+    const ray = new Raycaster();
+    ray.setFromCamera(new Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), this.camera);
+    const hit = ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), new Vector3());
+    return hit ? { x: hit.x, z: hit.z } : undefined;
+  }
+
+  #onDown(e: PointerEvent): void {
+    this.#keyEl?.focus({ preventScroll: true });
+    this.#input();
+    this.#pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    this.#dom.setPointerCapture?.(e.pointerId);
+    this.#drag = e.button === 2 || e.ctrlKey || e.altKey ? "rotate" : e.button === 0 ? "pan" : null;
+    this.#gesture = this.#pointers.size === 2 ? this.#twoFingers() : null;
+  }
+
+  #twoFingers(): { cx: number; cy: number; dist: number; angle: number } | null {
+    const [a, b] = [...this.#pointers.values()];
+    if (!a || !b) return null;
+    return { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, dist: Math.hypot(b.x - a.x, b.y - a.y), angle: Math.atan2(b.y - a.y, b.x - a.x) };
+  }
+
+  #onMove(e: PointerEvent): void {
+    const p = this.#pointers.get(e.pointerId);
+    if (!p) return;
+    const dx = e.clientX - p.x;
+    const dy = e.clientY - p.y;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    if (!dx && !dy) return;
+    this.#input();
+    if (this.#pointers.size >= 2) {
+      const g = this.#twoFingers();
+      const was = this.#gesture;
+      this.#gesture = g;
+      if (!g || !was) return;
+      this.#panBy(g.cx - was.cx, g.cy - was.cy);
+      let turn = g.angle - was.angle;
+      turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+      this.#goal = rotate(this.#goal, turn, 0, this.#lim);
+      if (g.dist > 1 && was.dist > 1) this.#goal = zoom(this.#goal, was.dist / g.dist, this.#lim, this.#groundAt(g.cx, g.cy));
+      return;
+    }
+    if (this.#drag === "pan") this.#panBy(dx, dy);
+    else if (this.#drag === "rotate") this.#goal = rotate(this.#goal, -dx * YAW_PER_PX, -dy * TILT_PER_PX, this.#lim);
+  }
+
+  #onUp(e: PointerEvent): void {
+    this.#pointers.delete(e.pointerId);
+    this.#gesture = this.#pointers.size === 2 ? this.#twoFingers() : null;
+    if (!this.#pointers.size) this.#drag = null;
+  }
+
+  #onWheel(e: WheelEvent): void {
+    e.preventDefault();
+    this.#input();
+    // Lines and pages to pixels, roughly.
+    const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+    const factor = Math.exp(dy * (e.ctrlKey ? PINCH_ZOOM : WHEEL_ZOOM));
+    this.#goal = zoom(this.#goal, factor, this.#lim, this.#groundAt(e.clientX, e.clientY));
   }
 }
