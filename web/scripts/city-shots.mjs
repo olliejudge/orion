@@ -6,7 +6,7 @@
 //   pnpm -C web city:shots                 # the still demo city, via Vite
 //   pnpm -C web city:shots -- --url URL    # a running orion (e.g. --city-replay synthetic), live feed
 //   options: --tier high|mid|low (default high), --out DIR, --width 1600 --height 900,
-//            --only 01,04 (just those shots)
+//            --only 01,04 (just those shots), --snow 1|0 (the snowy theme on or off)
 //
 // Headless Chromium renders with SwiftShader here, so each high-tier shot
 // takes a few seconds: that is the software path, not the city's frame time.
@@ -58,6 +58,7 @@ try {
     url.searchParams.set("shot", shot);
     url.searchParams.set("tier", shotTier);
     if (args.url) url.searchParams.set("feed", "live");
+    if (args.snow) url.searchParams.set("snow", args.snow);
     const started = Date.now();
     await page.goto(url.toString());
     await page.waitForFunction(() => document.documentElement.dataset.cityReady === "1", null, { timeout: 180_000 });
