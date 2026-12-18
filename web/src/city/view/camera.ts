@@ -118,6 +118,16 @@ export class CameraRig {
     this.jump({ target, position: fromSpherical(target, 170, 0.98, MOON_THETA + 0.55) });
   }
 
+  /** Milliseconds since the last input on the map. */
+  get idleMs(): number {
+    return performance.now() - this.#lastInput;
+  }
+
+  /** Whether the slow attract orbit is running (no input for a while). */
+  get attracting(): boolean {
+    return this.#attract;
+  }
+
   /** Whether the camera moved since the last call. */
   consumeChanged(): boolean {
     const c = this.#changed;
