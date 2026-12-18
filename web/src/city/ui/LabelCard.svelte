@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { Pick } from "../view/CityView";
 
-  let { pick, onClose }: { pick: Pick; onClose: () => void } = $props();
+  // Task text and branch are private: shown only in the private view (logged in, or the demo's).
+  let { pick, privateView, onClose }: { pick: Pick; privateView: boolean; onClose: () => void } = $props();
 
   const STATE: Record<string, string> = {
     idle: "Idle",
@@ -26,8 +27,8 @@
       {#if pick.project}<dt>Project</dt><dd>{pick.project.name}</dd>{/if}
       <dt>Machine</dt>
       <dd>{pick.agent.host}</dd>
-      {#if pick.agent.task}<dt>Task</dt><dd class="text">{pick.agent.task}</dd>{/if}
-      {#if pick.agent.branch}<dt>Branch</dt><dd class="mono">{pick.agent.branch}</dd>{/if}
+      {#if privateView && pick.agent.task}<dt>Task</dt><dd class="text">{pick.agent.task}</dd>{/if}
+      {#if privateView && pick.agent.branch}<dt>Branch</dt><dd class="mono">{pick.agent.branch}</dd>{/if}
     </dl>
   {:else}
     <div class="kind">{pick.landmark}</div>

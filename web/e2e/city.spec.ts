@@ -30,3 +30,31 @@ test("the star map stays one quiet link away", async ({ page }) => {
   await expect(page).toHaveURL(/\/stars$/);
   await expect(page.getByTestId("legend")).toBeVisible();
 });
+
+test("the private view has a login form that posts the password once", async ({ page }) => {
+  let loggedIn = false;
+  const posted: unknown[] = [];
+  await page.route("**/api/city/session", (r) => r.fulfill({ json: { private: loggedIn, loginEnabled: true, reportEnabled: false } }));
+  await page.route("**/api/city/login", (r) => {
+    const body = r.request().postDataJSON() as { password: string };
+    posted.push(body);
+    loggedIn = body.password === "a long enough password";
+    return r.fulfill({ status: loggedIn ? 204 : 401, json: loggedIn ? undefined : { error: "wrong password" } });
+  });
+  await page.route("**/api/city/logout", (r) => {
+    loggedIn = false;
+    return r.fulfill({ status: 204 });
+  });
+  await page.goto(cityUrl());
+  await page.getByTestId("city-login-open").click();
+  const form = page.getByTestId("city-login");
+  await form.getByLabel("Owner password").fill("nope");
+  await form.getByRole("button", { name: "log in" }).click();
+  await expect(form.getByRole("alert")).toHaveText("Wrong password.");
+  await form.getByLabel("Owner password").fill("a long enough password");
+  await form.getByRole("button", { name: "log in" }).click();
+  await expect(page.getByTestId("city-logout")).toBeVisible();
+  expect(posted).toEqual([{ password: "nope" }, { password: "a long enough password" }]);
+  await page.getByTestId("city-logout").click();
+  await expect(page.getByTestId("city-login-open")).toBeVisible();
+});
