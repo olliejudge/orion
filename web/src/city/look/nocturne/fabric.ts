@@ -112,6 +112,8 @@ export function buildFabric(layout: CityLayout, kit: Kit): Fabric {
       zAt: (x) => riverZ(x) * 0.3 - rw.z,
       layer: rw.layer,
       far: true,
+      // The far skyline favours tall accents over ordinary roofs.
+      accents: 0.14,
       min: rw.floors[0],
       max: rw.floors[1],
       skip: (x) => Math.abs(x - MAIN.x) < 8 && rw.z < 120,
@@ -169,9 +171,11 @@ export function buildFabric(layout: CityLayout, kit: Kit): Fabric {
       zAt: (x) => riverZ(x) * Math.max(0, 1 - d0 / 200) + d0 + depth / 2 - 1,
       south: true,
       layer: 0,
-      min: 3,
-      max: 4.6 + i * 0.4,
-      skip: (x, z) => !clear(x, z, depth * 0.6 + 0.5) || (x > -26 && x < 50),
+      // The rows behind the river's front step down and break up, so the
+      // ride, coming home behind the south bank, sees its neighbourhoods.
+      min: 3 - i * 0.4,
+      max: 4.6 - i * 0.6,
+      skip: (x, z) => !clear(x, z, depth * 0.6 + 0.5) || (x > -26 && x < 50) || (i > 0 && hash(Math.floor(x / 6) + i * 101) < 0.22 * i),
     });
   });
   for (const [x, z, w] of [[-17, 42, 10], [42, 46, 12], [15, 52, 15]] as const) house(kit, x, z, Math.PI + kit.rr(-0.2, 0.2), w, 5, 1, { shop: false, layer: 0, noBack: true });
@@ -249,6 +253,8 @@ function fadedRow(kit: Kit, x0: number, x1: number, fade: (x: number) => number,
         min: Math.max(2, (opt.min ?? 3) * s),
         max: Math.max(2.4, (opt.max ?? 5.3) * s),
         litness: (opt.litness ?? 0.3) * k * k,
+        // What stands out of the mist at the rim is tall: spires, belfries, mills, tanks.
+        accents: Math.max(opt.accents ?? 0, 0.06 + 0.3 * (1 - k)),
         // Gaps widen: a stretch of the row is left out by a hash of where it stands.
         skip: (x, z) => (skip?.(x, z) ?? false) || hash(Math.floor(x / 5)) > k * 1.1,
       });

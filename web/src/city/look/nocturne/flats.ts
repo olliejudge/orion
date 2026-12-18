@@ -7,9 +7,10 @@
 // low and square on: it fades out as the camera rises over it or turns to
 // see it edge on, and the rim's mist and the far spires take over.
 
-import { BufferGeometry, CanvasTexture, Float32BufferAttribute, Mesh, MeshBasicMaterial, RepeatWrapping, SRGBColorSpace } from "three";
+import { BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, Mesh, MeshBasicMaterial, RepeatWrapping, SRGBColorSpace, Vector2 } from "three";
+import { MOON_DIR } from "./atmo";
 import type { Kit } from "./kit";
-import { tone } from "./style";
+import { RIM, tone } from "./style";
 
 export interface BackdropOpts {
   /** Half widths of the ellipse the cloth hangs on: across the city (x) and back from the river (z). */
@@ -100,9 +101,13 @@ export function backdrop(kit: Kit, o: BackdropOpts): void {
   t.wrapS = RepeatWrapping;
   const mat = new MeshBasicMaterial({ map: t, color: tone(o.layer, o.k), transparent: true, depthWrite: false, alphaTest: 0.02 });
   const fade = { value: [o.rx, o.rz] };
+  const mist = { value: new Color(RIM.color) };
+  const moon = { value: new Vector2(MOON_DIR.x, MOON_DIR.z).normalize() };
   mat.onBeforeCompile = (s) => {
     s.uniforms.uCloth = fade;
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec2 uCloth;").replace(
+    s.uniforms.uMist = mist;
+    s.uniforms.uMoon = moon;
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec2 uCloth; uniform vec3 uMist; uniform vec2 uMoon;").replace(
       "#include <alphatest_fragment>",
       /* glsl */ `{
         // Square on and from low only: fade as the camera climbs over the
@@ -111,6 +116,11 @@ export function backdrop(kit: Kit, o: BackdropOpts): void {
         vec2 n = -normalize(vFogW.xz / (uCloth * uCloth));
         float square = dot(normalize(V.xz + vec2(1e-5)), n);
         diffuseColor.a *= smoothstep(0.12, 0.35, square) * (1.0 - smoothstep(0.12, 0.24, V.y));
+        // Away from the moon there is no bright sky behind the cloth to keep
+        // it pale: paint it in the rim's mist, a shade darker, so it reads as
+        // a far skyline over the mist bank rather than dark rocks.
+        float side = 1.0 - smoothstep(0.35, 0.9, dot(normalize(vFogW.xz), uMoon));
+        diffuseColor.rgb = mix(diffuseColor.rgb, uMist * 0.82, side * 0.85);
       }
       #include <alphatest_fragment>`,
     );
