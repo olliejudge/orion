@@ -35,7 +35,7 @@ import { RIVER, riverZ } from "../../plan/layout";
 import type { Point } from "../../plan/neighbourhood";
 import { rng } from "../../rand";
 import type { CityLook, CityScene, Moment } from "../index";
-import { buildSky, installAtmosphere, MOON_DIR, patchRim, RIM_UNIFORMS, setRimShapes } from "./atmo";
+import { buildSky, driftSky, installAtmosphere, MOON_DIR, patchRim, RIM_UNIFORMS, setRimShapes } from "./atmo";
 import { buildFabric, towerFoot } from "./fabric";
 import { buildFigures } from "../figures";
 import { Sparks } from "./fx";
@@ -314,6 +314,7 @@ export const nocturneLook: CityLook = {
         sky.position.copy((camera as PerspectiveCamera).position);
         const su = (sky.material as ShaderMaterial).uniforms.time;
         if (su) su.value = t;
+        driftSky(sky, t, dt, motion);
         const wu = ground.waterMaterial.uniforms.time;
         if (wu) wu.value = t;
         if (streaks) {
