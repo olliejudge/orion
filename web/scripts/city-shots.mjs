@@ -1,0 +1,65 @@
+// Renders the city in three fixed camera shots and saves PNGs to
+// docs/city/screens/, so progress can be shown without a browser.
+//
+//   pnpm -C web city:shots                 # the still demo city, via Vite
+//   pnpm -C web city:shots -- --url URL    # a running orion (e.g. --city-replay synthetic), live feed
+//   options: --tier high|mid|low (default high), --out DIR, --width 1600 --height 900
+//
+// Headless Chromium renders with SwiftShader here, so each high-tier shot
+// takes a few seconds: that is the software path, not the city's frame time.
+
+import { mkdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "@playwright/test";
+import { createServer } from "vite";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const args = Object.fromEntries(
+  process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith("--") ? [...acc, [a.slice(2), all[i + 1]?.startsWith("--") ? "1" : (all[i + 1] ?? "1")]] : acc), []),
+);
+const out = resolve(args.out ?? resolve(here, "../../docs/city/screens"));
+const tier = args.tier ?? "high";
+const width = Number(args.width ?? 1600);
+const height = Number(args.height ?? 900);
+const shots = [
+  ["overview", "01-overview.png"],
+  ["river", "02-river.png"],
+  ["neighbourhood", "03-neighbourhood.png"],
+];
+
+let server = null;
+let base = args.url;
+if (!base) {
+  server = await createServer({ root: resolve(here, ".."), logLevel: "error", server: { port: 0, host: "127.0.0.1" } });
+  await server.listen();
+  base = server.resolvedUrls?.local[0] ?? "http://127.0.0.1:5173/";
+}
+mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+try {
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+  page.on("pageerror", (e) => console.error("page error:", e.message));
+  page.on("console", (m) => m.type() === "error" && console.error("console:", m.text()));
+  if (args.url && new URL(base).searchParams.has("t")) {
+    // Orion swaps the token for a cookie; shots then load without it.
+    await page.goto(base);
+    const bare = new URL(base);
+    bare.searchParams.delete("t");
+    base = bare.toString();
+  }
+  for (const [shot, file] of shots) {
+    const url = new URL(base);
+    url.searchParams.set("shot", shot);
+    url.searchParams.set("tier", tier);
+    if (args.url) url.searchParams.set("feed", "live");
+    const started = Date.now();
+    await page.goto(url.toString());
+    await page.waitForFunction(() => document.documentElement.dataset.cityReady === "1", null, { timeout: 180_000 });
+    await page.locator("[data-testid=city-canvas]").screenshot({ path: resolve(out, file) });
+    console.log(`${file}: ${shot}, ${tier} tier, ${((Date.now() - started) / 1000).toFixed(1)} s`);
+  }
+} finally {
+  await browser.close();
+  await server?.close();
+}

@@ -186,7 +186,8 @@ async function serve(build: (work: string) => string[]): Promise<Orion> {
     });
     const served = await waitForUrl(proc, 20_000);
     const token = readFileSync(tokenFile(fakeHome), "utf8").trim();
-    return { url: `${served}?t=${token}`, demoDir, stop };
+    // The star map: the page these tests were written for (the city is at /).
+    return { url: `${served}stars?t=${token}`, demoDir, stop };
   } catch (err) {
     await stop();
     throw err;
