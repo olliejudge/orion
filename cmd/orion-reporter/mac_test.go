@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"io"
 	"net/http"
@@ -408,6 +409,64 @@ func TestCrossCompileDarwin(t *testing.T) {
 		cmd.Stdout, cmd.Stderr = io.Discard, &buf
 		if err := cmd.Run(); err != nil {
 			t.Errorf("darwin/%s build: %v\n%s", arch, err, buf.String())
+		}
+	}
+}
+
+// The launchd agent the install script renders is a well-formed plist
+// that runs the installed binary with flags the reporter knows.
+func TestLaunchdPlist(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh")
+	}
+	cmd := exec.Command(sh, filepath.Join("..", "..", "scripts", "macos", "install-reporter.sh"),
+		"--print-plist", "--url", "https://box.example.ts.net/?a=1&b=2", "--name", "test-mac", "--orca", "/Applications/Orca.app/x/orca")
+	cmd.Env = append(os.Environ(), "HOME=/Users/test")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	for _, field := range []string{"@ARGS@", "@LABEL@", "@LOG@"} {
+		if bytes.Contains(out, []byte(field)) {
+			t.Fatalf("%s left unfilled", field)
+		}
+	}
+	// The strings of the plist, in order: label, then the arguments.
+	dec := xml.NewDecoder(bytes.NewReader(out))
+	var strs []string
+	for {
+		tok, err := dec.Token()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("not XML: %v\n%s", err, out)
+		}
+		if se, ok := tok.(xml.StartElement); ok && se.Name.Local == "string" {
+			var s string
+			if err := dec.DecodeElement(&s, &se); err != nil {
+				t.Fatal(err)
+			}
+			strs = append(strs, s)
+		}
+	}
+	got := strings.Join(strs, "\n")
+	for _, want := range []string{
+		"io.github.olliejudge.orion-reporter",
+		"/Users/test/.local/bin/orion-reporter\n--url\nhttps://box.example.ts.net/?a=1&b=2\n--token-keychain\norion-reporter\n--interval\n5s\n--name\ntest-mac\n--orca\n/Applications/Orca.app/x/orca",
+		"/Users/test/Library/Logs/orion-reporter/orion-reporter.log",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("plist strings lack %q:\n%s", want, got)
+		}
+	}
+	// Every flag it passes is one the reporter accepts.
+	var errb bytes.Buffer
+	for _, f := range []string{"--url", "--token-keychain", "--interval", "--name", "--orca"} {
+		errb.Reset()
+		if code := run([]string{f}, io.Discard, &errb); !strings.Contains(errb.String(), "needs an argument") {
+			t.Errorf("%s: exit %d, %q; not a known flag?", f, code, errb.String())
 		}
 	}
 }
