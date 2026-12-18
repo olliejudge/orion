@@ -4,7 +4,7 @@
 // figures may walk in; every house and landmark has a door node on its street.
 
 import { boxBoxDist, segBoxDist } from "./geom";
-import { BRIDGE, EMBANKMENT_ROAD, RIVER, ROAD_WALK, riverZ, type Bank, type CityPlan } from "./layout";
+import { BRIDGE, EMBANKMENT_ROAD, RIVER, ROAD_WALK, riverZ, VANISHING_STREET, type Bank, type CityPlan } from "./layout";
 import { Navigator } from "./nav";
 import { houseBox, planNeighbourhood, type Neighbourhood, type Point } from "./neighbourhood";
 
@@ -103,6 +103,8 @@ export function buildLayout(plan: CityPlan): CityLayout {
     let bestD = LINK_REACH;
     for (const o of exits) {
       if (o.hood === e.hood || o.hood.plot.bank !== e.hood.plot.bank) continue;
+      // No lane across the vanishing street (layout.ts, VANISHING_STREET).
+      if (e.hood.plot.bank === "north" && (o.node.x - VANISHING_STREET.x) * (e.node.x - VANISHING_STREET.x) < 0) continue;
       const d = Math.hypot(o.node.x - e.node.x, o.node.z - e.node.z);
       if (d < bestD) {
         best = o;
