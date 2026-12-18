@@ -95,6 +95,8 @@ export function pickTier(search: string, software: () => boolean = softwareWebGL
 export class QualityGovernor {
   #samples: number[] = [];
   #spent = 0;
+  /** Slow windows in a row: one slow second (a hitch, a burst of work) is not enough to step down. */
+  #slow = 0;
   #tier: Tier;
   readonly #ceiling: Tier;
   readonly #banned = new Set<Tier>();
@@ -121,10 +123,14 @@ export class QualityGovernor {
     this.#spent = 0;
     const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
     const i = TIER_ORDER.indexOf(this.#tier);
-    if (median > STEP_DOWN_MS && i > 0) {
+    this.#slow = median > STEP_DOWN_MS ? this.#slow + 1 : 0;
+    // Two slow windows in a row, or one so slow there is no doubt.
+    if ((this.#slow >= 2 || median > STEP_DOWN_MS * 4) && i > 0) {
+      this.#slow = 0;
       this.#banned.add(this.#tier);
       return (this.#tier = TIER_ORDER[i - 1] ?? this.#tier);
     }
+    if (this.#slow > 0) return null;
     const up = TIER_ORDER[i + 1];
     if (up && median < STEP_UP_MS && !this.#banned.has(up) && TIER_ORDER.indexOf(up) <= TIER_ORDER.indexOf(this.#ceiling)) return (this.#tier = up);
     return null;

@@ -29,8 +29,9 @@ describe("QualityGovernor", () => {
     expect(second(g, 5)).toBe("high");
   });
 
-  it("steps down above 20 ms and never climbs back into that tier", () => {
+  it("steps down after two seconds above 20 ms in a row and never climbs back into that tier", () => {
     const g = new QualityGovernor("high");
+    expect(second(g, 30)).toBeNull();
     expect(second(g, 30)).toBe("mid");
     expect(second(g, 4)).toBeNull();
     expect(g.tier).toBe("mid");
@@ -41,6 +42,14 @@ describe("QualityGovernor", () => {
     expect(second(g, 14)).toBeNull();
     expect(second(g, 3)).toBe("mid");
     expect(second(g, 3)).toBeNull();
+  });
+
+  it("rides out one slow second between fast ones", () => {
+    const g = new QualityGovernor("mid", "mid");
+    expect(second(g, 30)).toBeNull();
+    expect(second(g, 12)).toBeNull();
+    expect(second(g, 30)).toBeNull();
+    expect(g.tier).toBe("mid");
   });
 
   it("decides within a few frames when frames are very slow", () => {
