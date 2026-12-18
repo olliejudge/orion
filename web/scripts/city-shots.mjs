@@ -2,7 +2,7 @@
 // and neighbourhood on the chosen tier, then the overview on the low tier,
 // which must hold up with every effect off), plus the Crooked Hour close up,
 // an ordinary street at eye level, a bridge from its foot, the works roof,
-// and the set's edges (zoomed right out, the attract orbit, a far corner),
+// a bridge side on, and the set's edges (zoomed right out, a far corner),
 // and saves PNGs to
 // docs/city/screens/, so progress can be compared with docs/city/frames/.
 //
@@ -10,6 +10,7 @@
 //   pnpm -C web city:shots -- --url URL    # a running orion (e.g. --city-replay synthetic), live feed
 //   options: --tier high|mid|low (default high), --out DIR, --width 1600 --height 900,
 //            --only 01,04 (just those shots), --snow 1|0 (the snowy theme on or off)
+//   pnpm -C web city:shots -- --ride 8     # instead: 8 frames evenly along the attract ride's track (ride-00.png ...)
 //
 // Headless Chromium renders with SwiftShader here, so each high-tier shot
 // takes a few seconds: that is the software path, not the city's frame time.
@@ -40,9 +41,13 @@ const shots = [
   ["works", "08-works.png", tier],
   ["span", "12-span.png", tier],
   ["high", "09-high.png", tier],
-  ["attract", "10-attract.png", tier],
   ["corner", "11-corner.png", tier],
 ].filter(([, file]) => !only || only.has(file.slice(0, 2)));
+if (args.ride) {
+  const n = Math.max(1, Number(args.ride));
+  shots.length = 0;
+  for (let i = 0; i < n; i++) shots.push([`ride:${i / n}`, `ride-${String(i).padStart(2, "0")}.png`, tier]);
+}
 
 let server = null;
 let base = args.url;
@@ -66,7 +71,9 @@ try {
   }
   for (const [shot, file, shotTier] of shots) {
     const url = new URL(base);
-    url.searchParams.set("shot", shot);
+    const [shotName, rideAt] = shot.split(":");
+    url.searchParams.set("shot", shotName);
+    if (rideAt) url.searchParams.set("ride", rideAt);
     url.searchParams.set("tier", shotTier);
     if (args.url) url.searchParams.set("feed", "live");
     if (args.snow) url.searchParams.set("snow", args.snow);

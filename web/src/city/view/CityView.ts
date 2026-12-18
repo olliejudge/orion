@@ -26,6 +26,8 @@ export interface CityViewOptions {
   /** The highest tier the governor may climb to. */
   ceiling?: Tier;
   shot: ShotName | null;
+  /** For the `ride` shot: where along the loop (0..1). */
+  rideAt?: number;
   look?: CityLook;
   reducedMotion?: boolean;
 }
@@ -59,6 +61,8 @@ export class CityView {
   #postLoading = false;
   #snap: CitySnapshot | null = null;
   #projectKey = "";
+  #waiting: Set<string> | null = null;
+  readonly #called = new Map<number, number>();
   #raf = 0;
   #last = 0;
   #lastRender = 0;
@@ -111,6 +115,27 @@ export class CityView {
     }
     this.#crowd?.sync(s);
     this.#activity();
+    this.#steerRide(s);
+  }
+
+  /** The ride holds longer where agents work, and goes next to where one has just started waiting on the owner. */
+  #steerRide(s: CitySnapshot): void {
+    const layout = this.#layout;
+    const rig = this.#rig;
+    if (!layout || !rig) return;
+    rig.setActivity(layout.hoods.map((_, i) => Math.min(1, this.#working(i) / 4)));
+    const waiting = new Set(s.agents.filter((a) => a.needsOwner).map((a) => a.id));
+    const before = this.#waiting;
+    this.#waiting = waiting;
+    if (!before) return;
+    const fresh = s.agents.find((a) => a.needsOwner && !before.has(a.id) && a.projectId);
+    if (!fresh) return;
+    const hood = layout.hoods.findIndex((h) => h.plot.project.id === fresh.projectId);
+    // One call per neighbourhood every two minutes: a busy feed must not hold the ride in one place.
+    const now = performance.now();
+    if (hood < 0 || now - (this.#called.get(hood) ?? -Infinity) < 120_000) return;
+    this.#called.set(hood, now);
+    rig.call(hood);
   }
 
   event(e: CityEvent): void {
@@ -135,7 +160,8 @@ export class CityView {
   async still(settle = 1.5): Promise<void> {
     if (!this.#city || !this.#rig || !this.#layout) return;
     await this.#ensurePost();
-    this.#rig.jump(shotFor(this.#opts.shot ?? "overview", this.#layout, this.#busiest()));
+    if (this.#opts.shot === "ride") this.#rig.rideShot(this.#opts.rideAt ?? 0);
+    else this.#rig.jump(shotFor(this.#opts.shot ?? "overview", this.#layout, this.#busiest()));
     // A few moments, so the still shows the city reacting.
     const order = this.#layout.hoods.map((_, i) => i).sort((a, b) => this.#working(b) - this.#working(a));
     const at = (i: number): string | undefined => this.#layout?.hoods[order[i] ?? 0]?.plot.project.id;
@@ -191,6 +217,33 @@ export class CityView {
     return { ms: this.#rig?.idleMs ?? 0, attract: this.#rig?.attracting ?? false };
   }
 
+  /** Eases the camera to an agent. */
+  focusAgent(id: string): void {
+    const f = this.#crowd?.figures.get(id);
+    if (f) this.#rig?.focusOn(f.x, f.z, 46);
+  }
+
+  /** Eases the camera to a project's neighbourhood. */
+  focusHood(projectId: string): void {
+    const h = this.#layout?.hoods.find((x) => x.plot.project.id === projectId);
+    if (h) this.#rig?.focusOn(h.plot.x, h.plot.z, 70 + h.plot.radius * 2);
+  }
+
+  /** A neighbourhood's centre on screen in client pixels, or null when behind the camera. */
+  hoodScreenOf(projectId: string): { x: number; y: number } | null {
+    const h = this.#layout?.hoods.find((x) => x.plot.project.id === projectId);
+    if (!h || !this.#rig) return null;
+    const v = new Vector3(h.plot.x, 0, h.plot.z).project(this.#rig.camera);
+    if (v.z > 1) return null;
+    const rect = this.#renderer.domElement.getBoundingClientRect();
+    return { x: rect.left + ((v.x + 1) / 2) * rect.width, y: rect.top + ((1 - v.y) / 2) * rect.height };
+  }
+
+  /** Hands the camera back to the attract ride. */
+  tour(): void {
+    this.#rig?.tour();
+  }
+
   pick(clientX: number, clientY: number): Pick | null {
     if (!this.#rig || !this.#layout || !this.#snap || !this.#city) return null;
     const rect = this.#renderer.domElement.getBoundingClientRect();
@@ -240,7 +293,7 @@ export class CityView {
     this.#buildLook(Math.max(64, s.agents.length + 32));
     this.#crowd = new Crowd(this.#layout);
     const fresh = !this.#rig;
-    if (!this.#rig) this.#rig = new CameraRig(this.#renderer.domElement, this.#aspect(), this.#layout);
+    if (!this.#rig) this.#rig = new CameraRig(this.#renderer.domElement, this.#aspect(), this.#layout, { keys: this.#el, reducedMotion: this.#opts.reducedMotion });
     else this.#rig.layout = this.#layout;
     if (fresh) this.#rig.home(this.#busiest());
   }
@@ -301,7 +354,7 @@ export class CityView {
     if (!this.#city || !this.#rig) return;
     this.#t += dt;
     this.#crowd?.step(dt);
-    this.#rig.update(dt, this.#t, !this.#opts.reducedMotion);
+    this.#rig.update(dt);
     this.#city.update(this.#t, dt, this.#rig.camera, this.#crowd?.shown() ?? [], this.#el.clientHeight * this.#renderer.getPixelRatio());
     this.#snow.update(dt, this.#rig.camera, this.#el.clientHeight * this.#renderer.getPixelRatio());
     const t0 = performance.now();
