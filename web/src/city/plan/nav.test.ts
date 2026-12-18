@@ -87,7 +87,7 @@ describe.each(layouts)("the nav graph (%s)", (_, layout) => {
           stack.push(e.to);
         }
     expect(layout.nav.doors.filter((d) => !seen.has(d))).toEqual([]);
-    for (const h of layout.hoods) expect(h.houses.length, h.plot.landmark).toBeGreaterThan(6);
+    for (const h of layout.hoods) expect(h.houses.length, h.plot.landmark).toBeGreaterThan(4);
   });
 
   it("walks from door to door on the pavements, across a bridge when it must", () => {

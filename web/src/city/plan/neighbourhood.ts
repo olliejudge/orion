@@ -3,7 +3,7 @@
 // Data only (positions and sizes); the look turns it into meshes.
 
 import { int, range, rng } from "../rand";
-import { box, boxBoxDist, boxDist, front, rayOut, segBoxDist, type Box, type Point } from "./geom";
+import { box, boxBoxDist, boxDist, front, rayOut, segBoxDist, segDist, type Box, type Point } from "./geom";
 import { FOOTPRINT } from "./landmarks";
 import { EMBANKMENT_ROAD, RIVER, riverZ, type Plot } from "./layout";
 
@@ -105,7 +105,10 @@ export function planNeighbourhood(plot: Plot): Neighbourhood {
   const building = fp ? box(c.x, c.z, landmark.rotY, fp.halfWidth, (fp.front + fp.back) / 2, (fp.front - fp.back) / 2) : null;
   // The rings go round the landmark and its forecourt, however big it is.
   const court = fp ? box(c.x, c.z, landmark.rotY, Math.max(fp.halfWidth, 3.2), (fp.front + FORECOURT + fp.back) / 2, (fp.front + FORECOURT - fp.back) / 2) : null;
-  const rho1 = (a: number): number => Math.max(r1 * jit1(a), court ? rayOut(court, c, dirAt(a)) + HALF + 0.5 : 0);
+  // Clear of the court by a street's half width and a margin, square to its
+  // walls: outside the court grown by that much on every side.
+  const clear = court ? { ...court, hx: court.hx + HALF + 0.5, hz: court.hz + HALF + 0.5 } : null;
+  const rho1 = (a: number): number => Math.max(r1 * jit1(a), clear ? rayOut(clear, c, dirAt(a)) : 0);
   // How far the plot may reach toward the river: up to the embankment road's back edge.
   const bankGap = Math.abs(plot.z - riverZ(plot.x)) - (RIVER.halfWidth + EMBANKMENT_ROAD + 0.3);
   const bank = (a: number): number => {
@@ -188,7 +191,8 @@ export function planNeighbourhood(plot: Plot): Neighbourhood {
   const segs = edges.map(([a, b, w]) => ({ a: pos.get(a) as Point, b: pos.get(b) as Point, w }));
   const blocked = (hb: Box): boolean => {
     if (building && boxBoxDist(building, hb) < 0.4) return true;
-    for (const sg of segs) if (segBoxDist(sg.a, sg.b, hb) < sg.w + 0.1) return true;
+    const r = Math.hypot(hb.hx, hb.hz);
+    for (const sg of segs) if (segDist(hb, sg.a, sg.b) < r + sg.w + 0.1 && segBoxDist(sg.a, sg.b, hb) < sg.w + 0.1) return true;
     return false;
   };
 
