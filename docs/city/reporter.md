@@ -17,20 +17,21 @@ For a Mac, from any machine with Go: `GOOS=darwin GOARCH=arm64 go build -o orion
 ## Run
 
 ```sh
-orion-reporter --url URL [--token-file FILE] [--orca CLI] [--interval 5s] [--name NAME] [--once] [--print]
+orion-reporter --url URL [--token-file FILE | --token-keychain SERVICE] [--orca CLI] [--interval 5s] [--name NAME] [--once] [--print]
 ```
 
 | Flag | Meaning |
 |---|---|
 | `--url` | The Orion server: `http://127.0.0.1:7070` on the box itself, `https://<box>.<tailnet>.ts.net` from another machine on the tailnet. |
 | `--token-file` | File holding the reporter token, mode `0600`. Default: the systemd credential `orion-city-reporter-token`, else `$ORION_CITY_REPORTER_TOKEN`. |
-| `--orca` | The `orca` CLI. Default `orca` on `PATH`. |
+| `--token-keychain` | macOS: read the token from the login Keychain's generic password with this service name, through `/usr/bin/security`. Read again if the server refuses it, so a rotated token needs no restart. |
+| `--orca` | The `orca` CLI. Default: `orca` on `PATH`, else where Orca installs it (`<Orca's data>/cli/bin/orca`, `/usr/local/bin/orca`, and on a Mac `/opt/homebrew/bin/orca` and `Orca.app/Contents/Resources/bin/orca`). Looked up again on every report. |
 | `--interval` | How often to report (default 5s). The server marks the machine offline after 3 intervals without a report. |
 | `--name` | The machine name to report. Default: Orca's own name for this machine. A per-machine token overrides both. |
 | `--once` | Report once and exit (exit status 1 if it failed). |
 | `--print` | Print the report as JSON instead of sending it. It holds task text and branches, so don't paste it anywhere public. |
 
-It logs one line when reporting starts failing (Orca not running, server unreachable, token refused) and one when it works again, not one per attempt. It stops on `SIGINT` or `SIGTERM`.
+It logs one line when reporting starts failing (server unreachable, token refused) and one when it works again, not one per attempt; outside systemd each line carries the time. While reports fail it waits longer between attempts, doubling from `--interval` up to a minute, and goes back to `--interval` on the first success or when the machine wakes from sleep. When Orca is not running (its CLI is missing, or answers `runtime_unavailable`) it still reports the machine, with its last-seen name and bots and no workspaces, so the city shows it up and idle rather than offline. It stops on `SIGINT` or `SIGTERM`.
 
 Try it against a local Orion:
 
@@ -77,16 +78,45 @@ A token file with one line, the token alone, is a shared token that both units c
 
 Alternatively, `--city-orca /path/to/orca` makes Orion poll the local Orca itself, with no second unit, if Orion's process can run the CLI and reach Orca's runtime.
 
-## On a paired Mac
+## On the Mac
 
-Until a dedicated Mac app exists, the reference reporter can run by hand to test the Mac side:
+On a Mac the reporter runs as a launchd user agent in the logged-in session. Orca keeps its data in `~/Library/Application Support/orca`; the reporter finds the `orca` CLI itself (launchd's `PATH` has none of the places it is installed), and reads its token from the login Keychain. The scripts are in [`scripts/macos`](../../scripts/macos).
+
+### Install
+
+On the Mac, from a checkout of this repo with Go installed, signed in to 1Password's CLI (`op`) with access to the item "Orion reporter token" in the Chapterists vault, and on the tailnet:
 
 ```sh
-mkdir -p ~/.config/orion && umask 077
-printf '%s\n' 'THE-TOKEN' > ~/.config/orion/reporter-token     # from the server's owner; never commit it
-./orion-reporter --url https://<server>.<tailnet>.ts.net --token-file ~/.config/orion/reporter-token
+scripts/macos/install-reporter.sh --url https://<box>.<tailnet>.ts.net
 ```
 
-The Mac must reach the server (on a tailnet, say, with the server's name given to Orion with `--allow-host`). While it reports, the city shows it online with its bots and agents; when it sleeps or the reporter stops, it goes offline within 15 s and its agents read idle. That is the normal state for an away laptop, not an error.
+It:
 
-The machine name is Orca's own (`orca host list --json`, the `local` row's `machineName`). The server's Orca also lists the Mac as a paired computer, under the name in `orca bot list --json`'s `clients`; if the two names differ, the city shows two machines. Pass `--name` with the name the server shows, or give the Mac a per-machine token (`NAME TOKEN` in the server's tokens file), which fixes the name on the server side.
+1. builds `cmd/orion-reporter` and installs it as `~/.local/bin/orion-reporter` (or copies `--binary PATH`, a build from elsewhere: `GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build ./cmd/orion-reporter`, with the quarantine flag removed);
+2. if the login Keychain has no `orion-reporter` item yet (or with `--refresh-token`), reads the token from 1Password (the item's `credential` field, else `password`) or, without `op`, a hidden prompt, and stores it with `security -i`, so it is never in argv, a file or the terminal;
+3. takes the machine name from Orca if Orca is running (pass `--name` to set it), and fixes it in the agent so the city shows the same name while Orca is closed;
+4. writes `~/Library/LaunchAgents/io.github.olliejudge.orion-reporter.plist` from [`orion-reporter.plist.in`](../../scripts/macos/orion-reporter.plist.in) and loads it: started at login, restarted if it exits (at most every 30 s), logging to `~/Library/Logs/orion-reporter/orion-reporter.log`.
+
+Running it again upgrades the binary and reloads the agent; the token stays in the Keychain. `--print-plist` shows the agent it would write and changes nothing.
+
+The Mac must reach the server over the tailnet, and the server must accept its name (`--allow-host`) and its token (in Orion's `--city-reporter-tokens` file; `NAME TOKEN` there fixes the machine's name on the server side).
+
+### Check it is reporting
+
+```sh
+tail -n 20 ~/Library/Logs/orion-reporter/orion-reporter.log      # "reporting to …", then nothing while all is well
+launchctl print gui/$(id -u)/io.github.olliejudge.orion-reporter | grep -E 'state|last exit'
+~/.local/bin/orion-reporter --url https://<box>.<tailnet>.ts.net --token-keychain orion-reporter --once && echo sent
+curl -s https://<box>.<tailnet>.ts.net/api/city/public/snapshot | head -c 400   # the Mac's machine, online
+```
+
+The log says when Orca is not running (the Mac is then reported up with no agents), when the server cannot be reached, and when reports get through again. A laptop that sleeps or leaves the tailnet goes offline in the city within 15 s; the reporter retries with backoff and reports again within seconds of waking. That is the normal state for an away laptop, not an error.
+
+The machine name is Orca's own (`orca host list --json`, the `local` row's `machineName`). The server's Orca also lists the Mac as a paired computer, under the name in `orca bot list --json`'s `clients`; if the two names differ, the city shows two machines. Install with `--name` set to the name the server shows, or give the Mac a per-machine token.
+
+### Uninstall
+
+```sh
+scripts/macos/uninstall-reporter.sh           # stop the agent, remove it and the binary
+scripts/macos/uninstall-reporter.sh --purge   # also delete the Keychain token and the logs
+```
