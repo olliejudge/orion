@@ -302,14 +302,10 @@ export function poseGap(a: Pose, b: Pose): number {
 
 /** No input for this long and the camera goes back on the attract ride. */
 export const ATTRACT_AFTER_MS = 30_000;
-/** How long the glide back onto the ride takes to reach full tracking. */
-export const HANDBACK_MS = 6_000;
-
 /**
  * Who has the camera: the visitor (`user`), or the attract ride. Any input
  * takes it at once; after `afterMs` without input (and only when motion is
- * allowed) the ride takes it back, gently: `grip` rises from a slow glide to
- * full tracking over `HANDBACK_MS`.
+ * allowed) the ride takes it back (the camera rig glides onto it).
  */
 export class IdleClock {
   readonly afterMs: number;
@@ -349,14 +345,6 @@ export class IdleClock {
 
   get attracting(): boolean {
     return this.#attractSince !== null;
-  }
-
-  /** Damping rate towards the ride: slow at the hand-back, rising to full tracking. */
-  grip(now: number): number {
-    if (this.#attractSince === null) return 0;
-    const t = clamp((now - this.#attractSince) / HANDBACK_MS, 0, 1);
-    const s = t * t * (3 - 2 * t);
-    return 0.15 + (1.6 - 0.15) * s;
   }
 }
 
