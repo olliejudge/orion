@@ -249,7 +249,7 @@ describe("the layer", () => {
       expect(len).toBeLessThanOrEqual(2.6);
       expect(Math.hypot(e[0] ?? 0, e[2] ?? 0)).toBeLessThan(len);
     }
-    layer.setSnow(true);
+    layer.setSnow?.(true);
     layer.update(crowd, 1.1, 1 / 60, 600, cam);
     expect(sheen?.count).toBe(0);
   });
