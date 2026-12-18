@@ -1,9 +1,12 @@
-// Renders the city in three fixed camera shots and saves PNGs to
-// docs/city/screens/, so progress can be shown without a browser.
+// Renders the city in the art direction's four fixed shots (overview, river
+// and neighbourhood on the chosen tier, then the overview on the low tier,
+// which must hold up with every effect off) and saves PNGs to
+// docs/city/screens/, so progress can be compared with docs/city/frames/.
 //
 //   pnpm -C web city:shots                 # the still demo city, via Vite
 //   pnpm -C web city:shots -- --url URL    # a running orion (e.g. --city-replay synthetic), live feed
-//   options: --tier high|mid|low (default high), --out DIR, --width 1600 --height 900
+//   options: --tier high|mid|low (default high), --out DIR, --width 1600 --height 900,
+//            --only 01,04 (just those shots)
 //
 // Headless Chromium renders with SwiftShader here, so each high-tier shot
 // takes a few seconds: that is the software path, not the city's frame time.
@@ -22,11 +25,13 @@ const out = resolve(args.out ?? resolve(here, "../../docs/city/screens"));
 const tier = args.tier ?? "high";
 const width = Number(args.width ?? 1600);
 const height = Number(args.height ?? 900);
+const only = args.only ? new Set(String(args.only).split(",")) : null;
 const shots = [
-  ["overview", "01-overview.png"],
-  ["river", "02-river.png"],
-  ["neighbourhood", "03-neighbourhood.png"],
-];
+  ["overview", "01-overview.png", tier],
+  ["river", "02-river.png", tier],
+  ["neighbourhood", "03-neighbourhood.png", tier],
+  ["overview", "04-overview-low-tier.png", "low"],
+].filter(([, file]) => !only || only.has(file.slice(0, 2)));
 
 let server = null;
 let base = args.url;
@@ -48,16 +53,16 @@ try {
     bare.searchParams.delete("t");
     base = bare.toString();
   }
-  for (const [shot, file] of shots) {
+  for (const [shot, file, shotTier] of shots) {
     const url = new URL(base);
     url.searchParams.set("shot", shot);
-    url.searchParams.set("tier", tier);
+    url.searchParams.set("tier", shotTier);
     if (args.url) url.searchParams.set("feed", "live");
     const started = Date.now();
     await page.goto(url.toString());
     await page.waitForFunction(() => document.documentElement.dataset.cityReady === "1", null, { timeout: 180_000 });
     await page.locator("[data-testid=city-canvas]").screenshot({ path: resolve(out, file) });
-    console.log(`${file}: ${shot}, ${tier} tier, ${((Date.now() - started) / 1000).toFixed(1)} s`);
+    console.log(`${file}: ${shot}, ${shotTier} tier, ${((Date.now() - started) / 1000).toFixed(1)} s`);
   }
 } finally {
   await browser.close();
