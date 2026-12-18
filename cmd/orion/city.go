@@ -19,6 +19,7 @@ import (
 type cityFlags struct {
 	on        bool
 	orca      string
+	orcaData  string
 	poll      time.Duration
 	password  string
 	reporters string
@@ -29,6 +30,7 @@ type cityFlags struct {
 func (c *cityFlags) register(fs *flag.FlagSet) {
 	fs.BoolVar(&c.on, "city", false, "serve the city feed under /api/city/: a public, redacted snapshot and stream, and a private one behind a login (see docs/city/feed.md)")
 	fs.StringVar(&c.orca, "city-orca", "", "poll this machine's Orca through this orca CLI (e.g. orca) for the city feed")
+	fs.StringVar(&c.orcaData, "city-orca-data", "", "folder of Orca's stores that --city-orca also reads, read-only, with the sqlite3 CLI (default: Orca's folder for this OS; - to skip)")
 	fs.DurationVar(&c.poll, "city-poll", 5*time.Second, "how often --city-orca polls Orca")
 	fs.StringVar(&c.password, "city-password-file", "", "file holding the city login password (default: the "+city.PasswordCredential+" systemd credential, else $"+city.PasswordEnv+")")
 	fs.StringVar(&c.reporters, "city-reporter-tokens", "", "file of tokens reporters push with, one per line as TOKEN or MACHINE TOKEN (default: the "+city.ReporterCredential+" systemd credential, else $"+city.ReporterEnv+")")
@@ -111,7 +113,7 @@ func (c *cityFlags) setup(getenv func(string) string) (*city.Handler, cityRun, f
 		default:
 			go city.FollowGit(ctx, git, feed)
 			if c.orca != "" {
-				col := city.Collector{Orca: c.orca, Interval: c.poll}
+				col := city.Collector{Orca: c.orca, Interval: c.poll, Data: c.orcaData}
 				go col.Poll(ctx, func(r city.Report) error { return feed.Report(r, "") }, logf)
 			}
 		}
