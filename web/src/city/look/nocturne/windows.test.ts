@@ -43,6 +43,5 @@ describe("window light", () => {
     const a = litShare(nocturneLook.build(layout, { tier: "low", shadows: false, rich: false, capacity: 64 }).root);
     const b = litShare(nocturneLook.build(layout, { tier: "low", shadows: false, rich: false, capacity: 64 }).root);
     expect(a).toEqual(b);
-    // Two whole builds: slow on a loaded runner.
-  }, 30_000);
+  });
 });
