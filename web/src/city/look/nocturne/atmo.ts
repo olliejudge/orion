@@ -4,9 +4,10 @@
 // away from it. Three's fog chunks are replaced once for the whole page, so
 // every built-in material gets analytic height fog without post-processing.
 
-import { BackSide, Color, DataTexture, LinearFilter, Matrix3, Mesh, RGBAFormat, ShaderChunk, ShaderMaterial, SphereGeometry, Vector3, Vector4, type Material, type Object3D, type Texture } from "three";
+import { BackSide, Color, DataTexture, LinearFilter, Matrix3, Mesh, RGBAFormat, ShaderChunk, ShaderMaterial, SphereGeometry, Vector2, Vector3, Vector4, type Material, type Object3D, type Texture } from "three";
 import { RIVER } from "../../plan/layout";
 import { FOG, P, RIM } from "./style";
+import { cloudOver, windAt } from "./wind";
 
 /** Where the moon is: low, behind the city (north is -z), a little east. */
 // Aimed so that from the overview (view/camera.ts) it stands directly behind
@@ -305,7 +306,7 @@ export function buildSky(): Mesh {
     side: BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { time: { value: 0 } },
+    uniforms: { time: { value: 0 }, skyOff: { value: new Vector2() }, skyCover: { value: cloudOver(0) } },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
       void main() {
@@ -318,7 +319,7 @@ export function buildSky(): Mesh {
       ATMO +
       RAW_OUT +
       /* glsl */ `
-      uniform float time;
+      uniform float time; uniform vec2 skyOff; uniform float skyCover;
       varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir);
@@ -333,10 +334,12 @@ export function buildSky(): Mesh {
         col += glowC * (pow(md, 900.0) * 0.9 + pow(md, 90.0) * 0.42 + pow(md, 9.0) * 0.16);
         float ring = smoothstep(0.012, 0.0, abs(acos(md) - 0.26));
         col += glowC * ring * 0.035;
-        vec2 cp = d.xz / (h + 0.22) * vec2(0.9, 3.2) + vec2(time * 0.004, 0.0);
+        // The clouds ride the city's wind (wind.ts) and thicken as it veils the moon.
+        vec2 cp = (d.xz / (h + 0.22) + skyOff) * vec2(0.9, 3.2);
         float n1 = fbm(cp * 1.1 + 3.0), n2 = fbm(cp * 2.3 + 11.0);
-        float c1 = smoothstep(0.50, 0.535, n1) * smoothstep(0.015, 0.14, h);
-        float c2 = smoothstep(0.55, 0.57, n2) * smoothstep(0.03, 0.2, h);
+        float thick = 0.06 * (skyCover - 0.45);
+        float c1 = smoothstep(0.50 - thick, 0.535 - thick, n1) * smoothstep(0.015, 0.14, h);
+        float c2 = smoothstep(0.55 - thick, 0.57 - thick, n2) * smoothstep(0.03, 0.2, h);
         vec3 cloudDark = mix(col * 0.55, ${lin(P.skyMid)} * 0.6, 0.5);
         vec3 cloudLit = col * 1.25 + glowC * pow(md, 6.0) * 0.5;
         col = mix(col, cloudDark, c1 * 0.8);
@@ -363,4 +366,21 @@ export function buildSky(): Mesh {
   sky.frustumCulled = false;
   sky.renderOrder = -10;
   return sky;
+}
+
+const skyWind = { x: 0, z: 0 };
+
+/**
+ * Moves buildSky's clouds with the wind and sets how thick they are, as the
+ * cloud shadows and the moon's dimming do (nightfx.ts). Without motion the sky
+ * stands still at t = 0. Two uniform writes: nothing recompiles.
+ */
+export function driftSky(sky: Mesh, t: number, dt: number, motion: boolean): void {
+  const u = (sky.material as ShaderMaterial).uniforms;
+  if (!motion || !u.skyOff || !u.skyCover) return;
+  windAt(t, skyWind);
+  const step = Math.min(dt, 0.25) * 0.0045;
+  (u.skyOff.value as Vector2).x -= skyWind.x * step;
+  (u.skyOff.value as Vector2).y -= skyWind.z * step;
+  u.skyCover.value = cloudOver(t);
 }
