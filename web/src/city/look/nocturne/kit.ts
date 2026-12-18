@@ -14,6 +14,8 @@ import {
   ExtrudeGeometry,
   Matrix4,
   MathUtils,
+  Object3D,
+  Quaternion,
   Shape,
   Vector3,
   type BufferGeometry as Geo,
@@ -32,7 +34,7 @@ export const RY = (a: number): Matrix4 => M4().makeRotationY(a);
 export const RZ = (a: number): Matrix4 => M4().makeRotationZ(a);
 export const RX = (a: number): Matrix4 => M4().makeRotationX(a);
 export const S = (x: number, y: number, z: number): Matrix4 => M4().makeScale(x, y, z);
-export const mul = (...ms: Matrix4[]): Matrix4 => ms.reduce((a, b) => a.clone().multiply(b));
+export const mul = (...ms: Matrix4[]): Matrix4 => ms.reduce((a, b) => a.clone().multiply(b), M4());
 /** x += kx*y, z += kz*y: the crooked, misremembered lean. */
 export const shearXY = (kx: number, kz: number): Matrix4 => M4().set(1, kx, 0, 0, 0, 1, 0, 0, 0, kz, 1, 0, 0, 0, 0, 1);
 
@@ -50,6 +52,45 @@ export function gable(w: number, d: number, rh: number, ov = 0.35 * K): Geo {
   const g = new ExtrudeGeometry(s, { depth: w + ov * 2, bevelEnabled: false });
   g.translate(0, 0, -w / 2 - ov);
   g.rotateY(Math.PI / 2);
+  return g;
+}
+
+const UP = new Vector3(0, 1, 0);
+
+/** A tapering shaft from p to q, radius r0 at p and r1 at q. */
+export function seg(p: Vector3, q: Vector3, r0: number, r1: number, sides = 5): Geo {
+  const d = q.clone().sub(p);
+  const len = d.length();
+  const g = new CylinderGeometry(r1, r0, len, sides).translate(0, len / 2, 0);
+  const m = new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(UP, d.normalize()));
+  m.setPosition(p);
+  return g.applyMatrix4(m).toNonIndexed();
+}
+
+/**
+ * The shape language's one ornament: a tapering shaft of height h that bends
+ * a little and ends in a spiral of radius cr turning a little more than once.
+ * It finishes spires, roof tips, the tower, lamp posts and branches. The tip
+ * is in `userData.tip`.
+ */
+export function curlGeo(h: number, r0: number, cr: number, turns = 1.15, bend = 0.08, n = 12, sides = 5): Geo {
+  const pts: Vector3[] = [];
+  for (let i = 0; i <= 4; i++) {
+    const t = i / 4;
+    pts.push(new Vector3(Math.sin(t * Math.PI) * bend * h, t * h, 0));
+  }
+  for (let i = 1; i <= n; i++) {
+    const t = i / n;
+    const a = Math.PI - t * turns * Math.PI * 2;
+    const rad = cr * (1 - 0.7 * t);
+    pts.push(new Vector3(cr + Math.cos(a) * rad, h + Math.sin(a) * rad, 0));
+  }
+  const N = pts.length - 1;
+  const parts: Geo[] = [];
+  for (let i = 0; i < N; i++) parts.push(seg(pts[i] as Vector3, pts[i + 1] as Vector3, r0 * (1 - (0.82 * i) / N), r0 * (1 - (0.82 * (i + 1)) / N), sides));
+  const g = mergeGeometries(parts) ?? new BufferGeometry();
+  for (const p of parts) p.dispose();
+  g.userData.tip = pts[N];
   return g;
 }
 
@@ -98,6 +139,18 @@ export interface CardRec {
 }
 
 /** A window that a neighbourhood can relight. */
+/** A painted spot cone standing on the ground (theatre spot, follow spot). */
+export interface ShaftRec {
+  x: number;
+  y: number;
+  z: number;
+  h: number;
+  r: number;
+  c: Color;
+  tiltX: number;
+  tiltZ: number;
+}
+
 export interface HoodWindow {
   hood: number;
   index: number;
@@ -115,8 +168,11 @@ export class Kit {
   readonly glows: GlowRec[] = [];
   readonly pools: PoolRec[] = [];
   readonly cards: CardRec[] = [];
+  readonly shafts: ShaftRec[] = [];
   readonly smokes: Vector3[] = [];
   readonly twigs: number[] = [];
+  /** Finished objects that are not merged (painted backdrops). */
+  readonly extras: Object3D[] = [];
   /** Self-lit solids (clock faces, lantern rooms, glazing): drawn unlit and bright. */
   readonly lit: Geo[] = [];
   /** Neighbourhood being built, or -1. Windows built meanwhile can be relit. */
@@ -188,7 +244,8 @@ export class Kit {
    * `faceAngle` (0 = +z). Lit ones glow; dark ones are dark glass.
    */
   win(hm: Matrix4, faceAngle: number, half: number, u: number, y: number, ww: number, wh: number, lit: boolean, shop = false): void {
-    const m = mul(hm, RY(faceAngle), T(u, y, half + 0.02));
+    // No window hangs straight (shop fronts do).
+    const m = mul(hm, RY(faceAngle), T(u, y, half + 0.02), RZ(shop ? 0 : this.rr(-SHAPE.windowTilt, SHAPE.windowTilt)));
     const at = new Vector3().setFromMatrixPosition(m);
     const key = Kit.chunkOf(at.x, at.z);
     let list = this.windows.get(key);
@@ -199,7 +256,7 @@ export class Kit {
   }
 
   litColor(shop = false): Color {
-    return new Color(this.r() < 0.05 ? P.seaGlass : this.pick(P.win)).multiplyScalar(shop ? this.rr(2.6, 3.4) : this.rr(1.3, 2.6));
+    return new Color(this.pick(P.win)).multiplyScalar(shop ? this.rr(2.0, 2.8) : this.rr(0.9, 1.8));
   }
 
   darkColor(): Color {
@@ -212,6 +269,10 @@ export class Kit {
 
   pool(x: number, z: number, r: number, hex: string | Color, k: number, y = 0.04): void {
     this.pools.push({ x, y, z, r, c: new Color(hex).multiplyScalar(k) });
+  }
+
+  shaft(x: number, y: number, z: number, h: number, r: number, hex: string | Color, k: number, tiltX = 0, tiltZ = 0): void {
+    this.shafts.push({ x, y, z, h, r, c: new Color(hex).multiplyScalar(k), tiltX, tiltZ });
   }
 
   card(x: number, y: number, z: number, sx: number, sy: number, opacity: number, tint = 1): void {

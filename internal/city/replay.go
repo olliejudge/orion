@@ -94,6 +94,7 @@ type synthWS struct {
 	pr                             *ReportPR
 	agents                         []*synthAgent
 	closeAt                        int // step at which it closes; 0 = open
+	stalled                        bool // working but silent: the city shows it stuck
 }
 
 type synthAgent struct {
@@ -131,6 +132,14 @@ func NewSynthetic(seed uint64, now func() time.Time) *Synthetic {
 			})
 		}
 	}
+	// One worker that has gone quiet mid-task, so the story always has a stuck agent.
+	h := s.mach[0]
+	h.ws = append(h.ws, &synthWS{
+		id: "ws-stalled", project: s.repos[2], bot: h.bots[2], branch: "refs/heads/synthetic/stalled",
+		name: "Synthetic task: Reindex the tide tables", created: t - 3_600_000, last: t - 1_800_000, stalled: true,
+		agents: []*synthAgent{{id: "agent-stalled", state: "working", title: "Synthetic task: Reindex the tide tables",
+			task: "Synthetic task: Reindex the tide tables.", since: t - 3_000_000, updated: t - 1_800_000}},
+	})
 	return s
 }
 
@@ -173,6 +182,9 @@ func (s *Synthetic) Step(f *Feed) {
 				continue // closed
 			}
 			keep = append(keep, w)
+			if w.stalled {
+				continue
+			}
 			if w.home {
 				a := w.agents[0]
 				if a.state == "done" && s.rng.Float64() < 0.05 {

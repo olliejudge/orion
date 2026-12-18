@@ -3,13 +3,12 @@
 // details exaggerated). Built from the kit's primitives into the merged
 // city; their lights are painted glows. Local +z faces the river.
 
-import { BoxGeometry, BufferGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, ExtrudeGeometry, LatheGeometry, Matrix4, Quaternion, Shape, ShapeGeometry, SphereGeometry, TorusGeometry, Vector2, Vector3 } from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { CircleGeometry, Color, ConeGeometry, CylinderGeometry, ExtrudeGeometry, Matrix4, Shape, ShapeGeometry, SphereGeometry, TorusGeometry, Vector3 } from "three";
 import type { Archetype } from "../../plan/landmarks";
 import { RIVER } from "../../plan/layout";
 import { house } from "./houses";
-import { BOX, FH, frustum, gable, Kit, mul, RX, RY, RZ, S, shearXY, T } from "./kit";
-import { P } from "./style";
+import { BOX, curlGeo, FH, frustum, gable, Kit, mul, RX, RY, RZ, S, seg, shearXY, T } from "./kit";
+import { P, tone } from "./style";
 
 export interface LandmarkInfo {
   /** Highest point, for bursts and the label anchor (world). */
@@ -19,75 +18,33 @@ export interface LandmarkInfo {
 }
 
 const warm = (k: number): Color => new Color(P.win[0]).multiplyScalar(k);
-const DARK = "#2a3336";
+const ghost = (k: number): Color => new Color(P.ghost).multiplyScalar(k);
+
+/** The layer the landmark being built is coloured from (one paler than its street). */
+let LL = 2;
+const c = (k: number): Color => tone(LL, k);
 
 type Builder = (kit: Kit, m: Matrix4) => { top: number; beacon: Vector3 };
 
 const cyl = (rt: number, rb: number, h: number, seg = 8): CylinderGeometry => new CylinderGeometry(rt, rb, h, seg).translate(0, h / 2, 0) as CylinderGeometry;
 const cone = (r: number, h: number, seg = 4): ConeGeometry => new ConeGeometry(r, h, seg).translate(0, h / 2, 0) as ConeGeometry;
+/** An eight-sided section, radius r0 at the foot and r1 at the top. */
+const oct = (r0: number, r1: number, h: number): CylinderGeometry => new CylinderGeometry(r1, r0, h, 8).rotateY(Math.PI / 8).translate(0, h / 2, 0) as CylinderGeometry;
+const AP = Math.cos(Math.PI / 8);
 
 /** A row of tall lit windows on a face. */
 function windows(kit: Kit, m: Matrix4, half: number, span: number, n: number, y: number, ww: number, wh: number, lit = 0.7, angle = 0): void {
   for (let i = 0; i < n; i++) kit.win(m, angle, half, -span / 2 + (span * (i + 0.5)) / n, y, ww, wh, kit.r() < lit);
 }
 
-const lathe = (pts: [number, number][], seg = 10): LatheGeometry => new LatheGeometry(pts.map(([x, y]) => new Vector2(x, y)), seg);
-/** An onion dome, radius r and height h, base at y = 0. */
-const onion = (r: number, h: number, seg = 10): LatheGeometry =>
-  lathe(
-    [
-      [0, 0],
-      [r * 0.8, 0],
-      [r, h * 0.18],
-      [r * 0.92, h * 0.42],
-      [r * 0.55, h * 0.66],
-      [r * 0.18, h * 0.84],
-      [r * 0.06, h],
-      [0, h],
-    ].map(([x, y]) => [x ?? 0, y ?? 0] as [number, number]),
-    seg,
-  );
-/** A ribbed dome: a hemisphere stretched upward, faceted. */
-const dome = (r: number, h: number, seg = 12): LatheGeometry =>
-  lathe(
-    Array.from({ length: 7 }, (_, i) => {
-      const a = (i / 6) * (Math.PI / 2);
-      return [Math.cos(a) * r, Math.sin(a) * h] as [number, number];
-    }),
-    seg,
-  );
-
-/**
- * A spire that curls as it rises: tapered segments, each bent a little more
- * than the last (the shape language's "curling spires"). Returns the tip in
- * the frame `m`.
- */
-function curl(kit: Kit, m: Matrix4, r0: number, h: number, bend: number, hex: string, segs = 7, sides = 4): Vector3 {
-  const L = h / segs;
-  const p = new Vector3();
-  let a = 0;
-  for (let i = 0; i < segs; i++) {
-    const rb = r0 * (1 - i / segs);
-    const rt = r0 * (1 - (i + 1) / segs);
-    const g = new CylinderGeometry(Math.max(rt, 0.015), rb, L * 1.04, sides).translate(0, L / 2, 0);
-    kit.add(g, mul(m, T(p.x, p.y, 0), RZ(-a)), hex, 0);
-    p.x += Math.sin(a) * L;
-    p.y += Math.cos(a) * L;
-    a += bend * ((i + 1) / segs) ** 2;
-  }
-  return p;
-}
-
-/** A weathervane: a rod, a crossbar and an arrow plate. */
-function vane(kit: Kit, m: Matrix4, s = 1): void {
-  kit.box(mul(m, T(0, 0.9 * s, 0)), 0.06 * s, 1.8 * s, 0.06 * s, P.iron, 0);
-  kit.box(mul(m, T(0, 1.2 * s, 0)), 1.0 * s, 0.05 * s, 0.05 * s, P.iron, 0);
-  kit.box(mul(m, T(0.2 * s, 1.7 * s, 0), RZ(0.1)), 1.3 * s, 0.07 * s, 0.05 * s, P.iron, 0);
-  kit.box(mul(m, T(-0.35 * s, 1.75 * s, 0)), 0.35 * s, 0.35 * s, 0.04 * s, P.iron, 0);
+/** A steep four-sided hat, its point bent off true. */
+function hat(kit: Kit, m: Matrix4, w: number, d: number, h: number, bend: number, k = 1.5): void {
+  kit.add(frustum(w, d, h * 0.75, 0.32), m, c(k), 0);
+  kit.add(new CylinderGeometry(0.02, 0.32 * Math.SQRT1_2, h * 0.4, 4).rotateY(Math.PI / 4).translate(0, h * 0.2, 0).scale(w, 1, d), mul(m, T(0, h * 0.75 - 0.02, 0), RZ(bend)), c(k), 0);
 }
 
 /** A flagpole with a flag streaming toward +x. */
-function flag(kit: Kit, m: Matrix4, h: number, hex = "#3a2226"): void {
+function flag(kit: Kit, m: Matrix4, h: number): void {
   kit.add(cyl(0.05, 0.08, h, 4), m, P.iron, 0);
   const f = new Shape();
   f.moveTo(0, 0);
@@ -96,54 +53,48 @@ function flag(kit: Kit, m: Matrix4, h: number, hex = "#3a2226"): void {
   f.quadraticCurveTo(1.0, -0.7, 0, -1.2);
   f.closePath();
   const g = new ExtrudeGeometry(f, { depth: 0.04, bevelEnabled: false, curveSegments: 3 });
-  kit.add(g, mul(m, T(0.05, h - 0.1, 0)), hex, 0);
+  kit.add(g, mul(m, T(0.05, h - 0.1, 0)), c(1.3), 0);
   g.dispose();
 }
 
-// Every landmark is drawn silhouette-first: it must read as a black shape
-// 64 px high against the sky, no two alike, with one exaggeration each and
-// one light of its own (the neighbourhood's status light). None is a copy of
-// a real building. Sizes are world units (a storey is about 1.6).
+/** A pair of cold ghost-light spots crossing on a landmark from below. */
+function coldSpots(kit: Kit, m: Matrix4, h: number, spread: number): void {
+  const a = at(m, -spread, 0, spread * 0.6, true);
+  const b = at(m, spread, 0, spread * 0.6, true);
+  kit.shaft(a.x, 0, a.z, h, h * 0.075, P.ghost, 0.13, 0, -0.2);
+  kit.shaft(b.x, 0, b.z, h, h * 0.075, P.ghost, 0.11, 0, 0.24);
+}
+
+// Every landmark is drawn silhouette-first: it must read as a flat shape 64
+// px high against the sky, no two alike, built from sections that disagree
+// about which way is up, with one proportion plainly wrong and one light of
+// its own (the neighbourhood's status light). No domes, nothing nameable,
+// and no curls: that ornament belongs to the Crooked Hour.
 const BUILDERS: Record<Archetype, Builder> = {
-  // A slim square shaft that leans and tapers, a round clock drum far wider
-  // than the shaft it sits on, an open bell lantern, a bulb dome and a
-  // needle spire that curls at the tip. The clock is too big for its tower.
+  // The regulator: a thin six-sided stem in two crooked pieces carrying one
+  // enormous dial on top like a signboard, tipped toward the street.
   clockTower(kit, m) {
-    const tm = mul(m, shearXY(0.024, -0.01));
-    kit.add(frustum(7.2, 7.2, 2.2, 0.82), tm, P.stone, 0);
-    kit.add(frustum(4.6, 4.6, 22, 0.74), mul(tm, T(0, 2.2, 0)), DARK);
-    for (const y of [7, 13.5, 19]) kit.add(frustum(4.9 - y * 0.05, 4.9 - y * 0.05, 0.35, 0.95), mul(tm, T(0, y, 0)), P.trim, 0);
-    for (let f = 0; f < 3; f++) for (let a = 0; a < 4; a++) kit.win(tm, (a * Math.PI) / 2, 2.2 - f * 0.22, 0, 5 + f * 6, 0.45, 2.2, kit.r() < 0.5);
-    // Corbels flaring out to carry the drum.
-    kit.add(frustum(3.5, 3.5, 1.6, 2.1), mul(tm, T(0, 24.2, 0)), P.trim, 0);
-    kit.add(cyl(4.2, 4.2, 5.8, 16), mul(tm, T(0, 25.8, 0)), "#2c3538", 0);
-    kit.add(cyl(4.5, 4.4, 0.45, 16), mul(tm, T(0, 25.6, 0)), P.trim, 0);
-    kit.add(cyl(4.55, 4.55, 0.5, 16), mul(tm, T(0, 31.6, 0)), P.trim, 0);
-    for (let a = 0; a < 4; a++) {
-      const big = a % 2 === 0;
-      const fm = mul(tm, RY((a * Math.PI) / 2), T(0, 28.7, 4.05 + (big ? 0.12 : 0)));
-      const r = big ? 2.55 : 1.6;
-      kit.add(cyl(r + 0.25, r + 0.25, 0.2, 24).rotateX(Math.PI / 2), mul(fm, T(0, 0, -0.05)), P.iron, 0);
-      kit.addLit(new CircleGeometry(r, 24), mul(fm, T(0, 0, 0.06)), new Color(1.55, 1.38, 1.0));
-      kit.box(mul(fm, T(0.35 * r, 0.25 * r, 0.12), RZ(-0.95)), 0.13 * r, 0.75 * r, 0.04, P.iron, 0);
-      kit.box(mul(fm, T(-0.15 * r, 0.33 * r, 0.14), RZ(0.42)), 0.09 * r, 0.95 * r, 0.04, P.iron, 0);
+    kit.add(oct(3.2, 2.6, 2), m, c(1.3), 0);
+    const s1 = mul(m, T(0, 2, 0), shearXY(0.06, 0));
+    kit.add(oct(1.5, 1.2, 14), s1, c(1));
+    for (let i = 0; i < 4; i++) kit.win(s1, i * 1.9, 1.35 - i * 0.07, 0, 2.5 + i * 3, 0.4, 1.2, kit.r() < 0.7);
+    const s2 = mul(s1, T(0, 14, 0), shearXY(-0.14, 0));
+    kit.add(oct(1.2, 0.9, 9), s2, c(1.05), 0);
+    kit.add(oct(1.1, 2.4, 1.6), mul(s2, T(0, 9, 0)), c(1.6), 0);
+    // The dial: far too big, mounted flat-faced and tipped forward.
+    const dm = mul(s2, T(0, 15.4, 0), RX(-0.18));
+    kit.add(cyl(5.4, 5.4, 0.9, 24).rotateX(Math.PI / 2), dm, c(1.25), 0);
+    kit.add(new TorusGeometry(5.4, 0.25, 4, 24), mul(dm, T(0, 0, 0.45)), c(1.9), 0);
+    for (const z of [0.47, -0.47]) {
+      const fm = mul(dm, T(0, 0, z), RY(z > 0 ? 0 : Math.PI));
+      kit.addLit(new CircleGeometry(4.8, 26), mul(fm, T(0, 0, 0.02)), new Color(1.5, 1.34, 1.0));
+      kit.box(mul(fm, T(1.3, 1.0, 0.08), RZ(-0.9)), 0.4, 3.2, 0.04, P.iron, 0);
+      kit.box(mul(fm, T(-0.5, 1.7, 0.1), RZ(0.3)), 0.3, 3.8, 0.04, P.iron, 0);
     }
-    // Open bell lantern, lit from inside.
-    kit.addLit(cyl(1.9, 1.9, 3.2, 8), mul(tm, T(0, 32.1, 0)), warm(1.5));
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      kit.box(mul(tm, T(Math.sin(a) * 2.35, 33.7, Math.cos(a) * 2.35), RY(a)), 0.42, 3.2, 0.42, DARK, 0);
-    }
-    kit.add(cyl(2.9, 2.6, 0.45, 12), mul(tm, T(0, 35.3, 0)), P.trim, 0);
-    kit.add(onion(2.7, 5.2, 12), mul(tm, T(0, 35.7, 0)), P.roofs[1], 0);
-    const tip = curl(kit, mul(tm, T(0, 40.6, 0)), 0.5, 10, 0.9, P.roofs[2], 8, 6);
-    vane(kit, mul(tm, T(tip.x, 40.6 + tip.y, 0)), 0.9);
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      curl(kit, mul(tm, T(Math.sin(a) * 2.6, 24.2, Math.cos(a) * 2.6)), 0.32, 3.2, i % 2 ? 0.7 : -0.7, P.roofs[2], 4);
-    }
-    kit.glow(...at(tm, 0, 33.6, 0), P.win[2], 7, 1.2, 0.2);
-    return { top: 52, beacon: new Vector3(0, 28.7, 4.3) };
+    hat(kit, mul(dm, T(0, 5.2, 0)), 3.2, 3.2, 6, 0.3);
+    kit.glow(...at(dm, 0, 0, 1.2), P.win[3], 12, 0.4, 0.1);
+    coldSpots(kit, m, 40, 6);
+    return { top: 33, beacon: new Vector3(0, 31, 1) };
   },
   tallShip(kit, m) {
     const sm = mul(m, T(0, RIVER.waterY, 0), RY(Math.PI / 2));
@@ -154,104 +105,103 @@ const BUILDERS: Record<Archetype, Builder> = {
     hull.lineTo(13, 2.2);
     hull.lineTo(9, 2.4);
     hull.lineTo(-8, 2.4);
-    hull.lineTo(-8.5, 3.6);
-    hull.lineTo(-11.5, 3.8);
+    hull.lineTo(-8.5, 4.6);
+    hull.lineTo(-12, 5.2);
     hull.closePath();
     const hg = new ExtrudeGeometry(hull, { depth: 4.6, bevelEnabled: false, curveSegments: 6 });
     hg.translate(0, 0, -2.3);
-    kit.add(hg, sm, "#15130f", 0);
+    kit.add(hg, sm, P.iron, 0);
     hg.dispose();
-    for (const [x, h] of [[-5, 17], [1.5, 21], [7.5, 15]] as const) {
-      kit.add(cyl(0.12, 0.2, h, 5), mul(sm, T(x, 2.4, 0)), P.iron, 0);
+    for (const [x, h, lean] of [[-5, 17, -0.05], [1.5, 21, 0.03], [7.5, 15, 0.08]] as const) {
+      const mm = mul(sm, T(x, 2.4, 0), RZ(lean));
+      kit.add(cyl(0.12, 0.2, h, 5), mm, P.iron, 0);
       for (let y = 0; y < 3; y++) {
-        const yy = 2.4 + h * (0.42 + y * 0.22);
+        const yy = h * (0.42 + y * 0.22);
         const span = 7.5 - y * 1.8;
-        kit.box(mul(sm, T(x, yy, 0)), 0.14, 0.14, span, P.iron, 0);
-        kit.box(mul(sm, T(x + 0.15, yy - h * 0.1, 0)), 0.06, h * 0.19, span * 0.92, "#8d9a80", 0);
+        kit.box(mul(mm, T(0, yy, 0)), 0.14, 0.14, span, P.iron, 0);
+        kit.box(mul(mm, T(0.15, yy - h * 0.1, 0)), 0.06, h * 0.19, span * 0.92, P.sail[y % 3] ?? P.sail[0], 0);
       }
       kit.twigs.push(...lineTo(sm, [x, 2.4 + h, 0], [x + (x < 0 ? -6 : 5.5), 2.6, 0]));
     }
-    kit.twigs.push(...lineTo(sm, [7.5, 17, 0], [13.5, 3, 0]), ...lineTo(sm, [-5, 19, 0], [1.5, 23, 0]));
     windows(kit, mul(sm, RY(Math.PI / 2)), 2.32, 12, 6, 1.6, 0.35, 0.35, 0.8);
-    kit.glow(...at(sm, -10.8, 4.6, 0), P.win[0], 4.5, 2.6, 0.4);
-    kit.glow(...at(sm, 1.5, 22, 0), P.seaGlass, 2.5, 2.4, 0.2);
+    kit.glow(...at(sm, -10.8, 5.6, 0), P.win[0], 4.5, 2.6, 0.4);
+    kit.glow(...at(sm, 1.5, 23.4, 0), P.ghost, 2, 2, 0.2);
     return { top: 24, beacon: new Vector3(0, RIVER.waterY + 22, 1.5) };
   },
-  // Stands on its own pier at the river's edge: thin, tall and leaning, with
-  // a lantern room far too big for it. No beam; the lantern pulses.
+  // On its own pier at the river's edge: a shaft that corkscrews as it rises,
+  // carrying a lantern room far too big for it. No beam; the lantern pulses.
   lighthouse(kit, m) {
     kit.add(cyl(3.6, 4.2, 1.2 - RIVER.waterY, 10), mul(m, T(0, RIVER.waterY - 0.5, 0)), P.quay, 0);
-    kit.add(cyl(3.7, 3.7, 0.3, 10), mul(m, T(0, 0.7, 0)), P.stone, 0);
-    const tm = mul(m, T(0, 1, 0), shearXY(-0.045, 0.015));
-    kit.add(lathe([[0, 0], [2.3, 0], [2.1, 4], [1.6, 13], [1.25, 21], [1.35, 22], [0, 22]], 10), tm, "#26303a");
-    for (const y of [5, 10, 15]) kit.add(cyl(2.25 - y * 0.05, 2.3 - y * 0.05, 0.9, 10), mul(tm, T(0, y, 0)), "#3a3236", 0);
-    for (let i = 0; i < 4; i++) kit.win(tm, 0.4 + i * 1.7, 1.95 - i * 0.18, 0, 3 + i * 4.5, 0.35, 0.9, i % 2 === 0);
-    // A bulging gallery on brackets, then the oversized lantern room.
-    kit.add(lathe([[1.2, 0], [2.6, 0.9], [2.7, 1.2], [0, 1.2]], 12), mul(tm, T(0, 21.6, 0)), P.trim, 0);
+    kit.add(cyl(3.7, 3.7, 0.3, 10), mul(m, T(0, 0.7, 0)), c(1.9), 0);
+    let tm = mul(m, T(0, 1, 0));
+    const n = 8;
+    for (let i = 0; i < n; i++) {
+      const r0 = 2.2 - i * 0.12;
+      const sh = 2.7;
+      kit.add(new CylinderGeometry(r0 - 0.12, r0, sh, 6).translate(0, sh / 2, 0), tm, c(i % 2 ? 1.1 : 0.9), 0);
+      if (i % 2 === 0) kit.win(tm, i * 0.8, (r0 - 0.06) * 0.87, 0, 1.3, 0.35, 0.9, kit.r() < 0.6);
+      tm = mul(tm, T(Math.sin(i * 1.1) * 0.25, sh, 0), RY(0.3), RZ(0.025 * Math.cos(i * 0.9)));
+    }
+    kit.add(cyl(2.8, 1.2, 1.2, 12), tm, c(1.9), 0);
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      kit.box(mul(tm, T(Math.sin(a) * 2.6, 23.3, Math.cos(a) * 2.6)), 0.06, 1, 0.06, P.iron, 0);
+      kit.box(mul(tm, T(Math.sin(a) * 2.7, 1.7, Math.cos(a) * 2.7)), 0.06, 1, 0.06, P.iron, 0);
     }
-    kit.add(new TorusGeometry(2.6, 0.05, 3, 16).rotateX(Math.PI / 2), mul(tm, T(0, 23.8, 0)), P.iron, 0);
-    kit.addLit(cyl(1.85, 1.85, 3.6, 10), mul(tm, T(0, 22.8, 0)), warm(2.3));
+    kit.addLit(cyl(2.1, 2.1, 4, 10), mul(tm, T(0, 1.2, 0)), warm(2.3));
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      kit.box(mul(tm, T(Math.sin(a) * 1.9, 24.6, Math.cos(a) * 1.9)), 0.16, 3.6, 0.16, P.iron, 0);
+      kit.box(mul(tm, T(Math.sin(a) * 2.15, 3.2, Math.cos(a) * 2.15)), 0.16, 4, 0.16, P.iron, 0);
     }
-    kit.add(lathe([[2.3, 0], [1.6, 0.9], [0.5, 2.3], [0.12, 3.6], [0, 3.8]], 10), mul(tm, T(0, 26.4, 0)), P.roofs[0], 0);
-    kit.add(new SphereGeometry(0.32, 6, 4), mul(tm, T(0, 30.4, 0)), P.iron, 0);
-    vane(kit, mul(tm, T(0, 30.6, 0)), 0.8);
-    // The keeper's hut huddled at the foot.
-    kit.box(mul(m, T(-3.4, 2.2, -1.2), RY(0.3)), 2.8, 2.4, 2.4, P.walls[3] ?? DARK);
-    kit.add(gable(2.8, 2.4, 1.6), mul(m, T(-3.4, 3.4, -1.2), RY(0.3)), P.roofs[2], 0);
+    hat(kit, mul(tm, T(0, 5.2, 0)), 3.6, 3.6, 5.5, -0.35, 1.5);
+    kit.box(mul(m, T(-3.4, 2.2, -1.2), RY(0.3)), 2.8, 2.4, 2.4, c(0.9));
+    kit.add(gable(2.8, 2.4, 1.6), mul(m, T(-3.4, 3.4, -1.2), RY(0.3)), c(1.5), 0);
     kit.win(mul(m, T(-3.4, 0, -1.2), RY(0.3)), 0, 1.2, 0, 2.6, 0.6, 0.7, true);
-    kit.glow(...at(tm, 0, 24.6, 0), P.gaslight, 10, 2.4, 0.3);
-    return { top: 32, beacon: new Vector3(0, 25, 0) };
+    const lamp = at(tm, 0, 3.2, 0, true);
+    kit.glow(lamp.x, lamp.y, lamp.z, P.gaslight, 10, 2.4, 0.3);
+    return { top: lamp.y - new Vector3().setFromMatrixPosition(m).y + 7, beacon: lamp.sub(new Vector3().setFromMatrixPosition(m)) };
   },
-  // A squat drum under a dome far too big for it, its shutter open and a
-  // telescope so long it pokes out like a cannon toward the moon.
+  // A squat drum under a steep hat that has split open down its front, and
+  // a telescope longer than the building, poking out at the moon.
   observatory(kit, m) {
-    kit.add(cyl(5.6, 6.0, 1.0, 12), m, P.stone, 0);
-    kit.add(cyl(4.8, 5.0, 4.6, 12), mul(m, T(0, 1, 0)), "#262b2a");
-    for (let i = 0; i < 8; i++) kit.win(m, (i / 8) * Math.PI * 2, 4.75, 0, 3.2, 0.5, 1.6, kit.r() < 0.6);
-    kit.add(cyl(5.4, 5.3, 0.4, 16), mul(m, T(0, 5.6, 0)), P.trim, 0);
-    const dm = mul(m, T(0, 6, 0));
-    kit.add(dome(5.6, 6.2, 16), dm, "#34403f", 0);
-    // The open shutter: a lit slit running up the dome.
-    for (let i = 0; i < 6; i++) {
-      const a = ((i + 0.5) / 6) * (Math.PI / 2);
-      kit.addLit(BOX, mul(dm, RY(-0.35), T(0, Math.sin(a) * 6.1, Math.cos(a) * 5.55), RX(-a), S(0.95, 1.25, 0.05)), warm(1.6));
+    kit.add(oct(6, 5.6, 1), m, c(1.3), 0);
+    kit.add(oct(5, 5.4, 5), mul(m, T(0, 1, 0)), c(1));
+    for (let i = 0; i < 8; i++) kit.win(m, (i / 8) * Math.PI * 2 + Math.PI / 8, 5.1 * AP, 0, 3.4, 0.5, 1.6, kit.r() < 0.6);
+    kit.add(oct(5.8, 5.6, 0.4), mul(m, T(0, 6, 0)), c(1.9), 0);
+    // The hat in two halves leaning apart, lit between.
+    for (const s of [-1, 1]) {
+      const hm = mul(m, T(s * 0.9, 6.4, 0), RZ(-s * 0.12));
+      kit.add(new CylinderGeometry(0.05, 5.4, 9, 8, 1, false, s > 0 ? 0 : Math.PI, Math.PI).translate(0, 4.5, 0), hm, c(1.45), 0);
     }
-    const tel = mul(dm, RY(-0.35), T(0, 4.6, 2.4), RX(-0.82));
-    kit.add(cyl(0.55, 0.75, 13, 8), mul(tel, T(0, -2, 0)), P.iron, 0);
-    kit.add(cyl(0.8, 0.8, 0.6, 8), mul(tel, T(0, 10.4, 0)), P.trim, 0);
-    kit.add(cyl(0.18, 0.18, 2.2, 5), mul(tel, T(0.8, 6, 0)), P.iron, 0);
-    // A thin weather mast with cups, off to one side.
-    kit.box(mul(m, T(5.6, 6, -3)), 1.2, 12, 1.2, DARK);
-    kit.add(cone(1.0, 2.4, 4), mul(m, T(5.6, 12, -3), RY(Math.PI / 4)), P.roofs[0], 0);
-    kit.box(mul(m, T(5.6, 16, -3)), 0.08, 4, 0.08, P.iron, 0);
-    for (let i = 0; i < 4; i++) kit.box(mul(m, T(5.6, 17.6, -3), RY((i * Math.PI) / 2), T(0.6, 0, 0)), 1.2, 0.05, 0.05, P.iron, 0);
-    kit.glow(...at(tel, 0, 10.6, 0), P.win[3], 3.5, 2.2, 0.2);
-    return { top: 22, beacon: new Vector3(0, 10, 2) };
+    kit.addLit(BOX, mul(m, T(0, 9.5, 0), S(1.6, 6, 0.4)), warm(1.4));
+    const tel = mul(m, T(0, 9, 1.4), RX(-0.95), RZ(0.12));
+    kit.add(cyl(0.55, 0.8, 16, 8), mul(tel, T(0, -3, 0)), P.iron, 0);
+    kit.add(cyl(0.85, 0.85, 0.6, 8), mul(tel, T(0, 12.4, 0)), c(1.9), 0);
+    kit.add(cyl(0.18, 0.18, 2.2, 5), mul(tel, T(0.8, 7, 0)), P.iron, 0);
+    kit.glow(...at(tel, 0, 12.8, 0), P.win[3], 3.5, 2.2, 0.2);
+    coldSpots(kit, m, 34, 5);
+    return { top: 20, beacon: new Vector3(0, 10, 2) };
   },
   // A long shed with a sawtooth roof and three chimneys of absurd height,
-  // each bent its own way; the furnace door glows.
+  // each kinked its own way; the furnace door glows.
   foundry(kit, m) {
-    kit.box(mul(m, T(0, 3, 0)), 15, 6, 8, "#231f22");
+    kit.box(mul(m, T(0, 3, 0)), 15, 6, 8, c(0.9));
     const tooth = new Shape();
     tooth.moveTo(-4.2, 0);
     tooth.lineTo(4.2, 0);
     tooth.lineTo(4.2, 2.6);
     tooth.closePath();
     const tg = new ExtrudeGeometry(tooth, { depth: 3.6, bevelEnabled: false });
-    for (let i = 0; i < 4; i++) kit.add(tg, mul(m, T(-7.2 + i * 3.6, 6, 0), RY(-Math.PI / 2)), P.roofs[3], 0);
+    for (let i = 0; i < 4; i++) kit.add(tg, mul(m, T(-7.2 + i * 3.6, 6, 0), RY(-Math.PI / 2)), c(1.5), 0);
     tg.dispose();
-    for (let i = 0; i < 4; i++) kit.addLit(BOX, mul(m, T(-5.4 + i * 3.6, 7.3, 0), RY(Math.PI / 2), S(7.6, 2.1, 0.05)), new Color(P.furnace).multiplyScalar(0.7));
-    for (const [x, z, h, kx, rb] of [[-5.5, -2.6, 25, 0.02, 1.3], [0.5, -2.8, 33, -0.012, 1.5], [5.8, -2.4, 20, 0.035, 1.1]] as const) {
-      const cm = mul(m, T(x, 0, z), shearXY(kx, 0.006));
-      kit.add(cyl(rb * 0.55, rb, h, 8), cm, "#1a2024", 0);
-      for (const y of [h * 0.55, h - 0.6]) kit.add(cyl(rb * 0.72, rb * 0.72, 0.6, 8), mul(cm, T(0, y, 0)), P.trim, 0);
-      kit.smokes.push(at(cm, 0, h + 0.5, 0, true), at(cm, 0, h + 0.5, 0, true));
+    for (let i = 0; i < 4; i++) kit.addLit(BOX, mul(m, T(-5.4 + i * 3.6, 7.3, 0), RY(Math.PI / 2), S(7.6, 2.1, 0.05)), new Color(P.furnace).multiplyScalar(0.5));
+    for (const [x, z, h, a, rb] of [[-5.5, -2.6, 25, 0.1, 1.3], [0.5, -2.8, 34, -0.07, 1.5], [5.8, -2.4, 21, 0.16, 1.1]] as const) {
+      const cm = mul(m, T(x, 0, z));
+      kit.add(cyl(rb * 0.8, rb, h * 0.55, 8), cm, c(1.05), 0);
+      const k = mul(cm, T(0, h * 0.55, 0), RZ(a));
+      kit.add(cyl(rb * 0.55, rb * 0.8, h * 0.45, 8), k, c(1.05), 0);
+      kit.add(cyl(rb * 0.72, rb * 0.72, 0.6, 8), mul(k, T(0, h * 0.45 - 0.6, 0)), c(1.9), 0);
+      const top = at(k, 0, h * 0.45 + 0.5, 0, true);
+      kit.smokes.push(top, top.clone());
     }
     const door = new Shape();
     door.moveTo(-1.8, 0);
@@ -262,230 +212,224 @@ const BUILDERS: Record<Archetype, Builder> = {
     kit.addLit(new ShapeGeometry(door, 6), mul(m, T(0, 0, 4.03)), new Color(P.furnace).multiplyScalar(2.6));
     windows(kit, m, 4.01, 12, 6, 4.4, 0.7, 1.4, 0.8);
     kit.glow(...at(m, 0, 1.8, 4.8), P.furnace, 8, 1.8, 0.6);
-    kit.pool(...xz(m, 0, 6.5), 7, P.furnace, 0.45);
-    return { top: 33, beacon: new Vector3(0, 2, 4.4) };
+    kit.pool(...xz(m, 0, 6.5), 7, P.furnace, 0.35);
+    return { top: 34, beacon: new Vector3(0, 2, 4.4) };
   },
-  // A gasholder: a lattice of crooked columns around a bell, pure silhouette.
+  // A gasholder: a lattice of crooked columns around a bell.
   gasworks(kit, m) {
     const R = 7.5;
     const N = 14;
     const H = 17;
-    kit.add(cyl(R - 0.6, R - 0.6, 8, 24), m, "#1a2226");
-    kit.add(dome(R - 0.6, 1.4, 24), mul(m, T(0, 8, 0)), "#222b2e", 0);
+    kit.add(cyl(R - 0.6, R - 0.6, 8, 24), m, c(0.9));
+    kit.add(cyl(0.6, R - 0.6, 1.2, 24), mul(m, T(0, 8, 0)), c(1.3), 0);
     for (let i = 0; i < N; i++) {
       const a = (i / N) * Math.PI * 2;
-      kit.add(cyl(0.16, 0.26, H, 5), mul(m, T(Math.cos(a) * R, 0, Math.sin(a) * R), shearXY(kit.rr(-0.012, 0.012), kit.rr(-0.012, 0.012))), P.iron, 0);
+      kit.add(cyl(0.16, 0.26, H, 5), mul(m, T(Math.cos(a) * R, 0, Math.sin(a) * R), shearXY(0.04, 0)), P.iron, 0);
       const b = ((i + 1) / N) * Math.PI * 2;
-      for (const [y0, y1] of [[5.6, 11.2], [11.2, 5.6]] as const) kit.twigs.push(...lineTo(m, [Math.cos(a) * R, y0, Math.sin(a) * R], [Math.cos(b) * R, y1, Math.sin(b) * R]));
+      for (const [y0, y1] of [[5.6, 11.2], [11.2, 5.6]] as const) kit.twigs.push(...lineTo(m, [Math.cos(a) * R + y0 * 0.04, y0, Math.sin(a) * R], [Math.cos(b) * R + y1 * 0.04, y1, Math.sin(b) * R]));
     }
-    for (const y of [5.6, 11.2, H]) kit.add(new TorusGeometry(R, 0.14, 3, N).rotateX(Math.PI / 2), mul(m, T(0, y, 0)), P.iron, 0);
-    kit.glow(...at(m, R, H + 0.3, 0), "#ff5a3a", 1.4, 2.4, 0.5);
-    kit.glow(...at(m, -R, H + 0.3, 0), "#ff5a3a", 1.4, 2.4, 0.5);
+    for (const y of [5.6, 11.2, H]) kit.add(new TorusGeometry(R, 0.14, 3, N).rotateX(Math.PI / 2), mul(m, T(y * 0.04, y, 0)), P.iron, 0);
+    kit.glow(...at(m, R + 0.7, H + 0.3, 0), "#ff5a3a", 1.4, 2.4, 0.5);
+    kit.glow(...at(m, -R + 0.7, H + 0.3, 0), "#ff5a3a", 1.4, 2.4, 0.5);
     return { top: H + 0.5, beacon: new Vector3(0, 9, 0) };
   },
   // The crooked bookshop: six jettied storeys, each wider and leaning further
-  // than the one below, top-heavy, with a chimney that curls.
+  // than the one below, top-heavy, with a chimney that kinks.
   bookshop(kit, m) {
     let y = 0;
     let x = 0;
     for (let f = 0; f < 6; f++) {
       const w = 4.2 + f * 0.45;
       const fm = mul(m, T(x, y, f * 0.15), RZ(-0.035 * f));
-      kit.box(mul(fm, T(0, FH * 0.6, 0)), w, FH * 1.2, 4.6 + f * 0.3, P.walls[(f * 3) % 7] ?? DARK);
-      kit.box(mul(fm, T(0, FH * 1.2, 0)), w + 0.3, 0.12, 4.9 + f * 0.3, P.trim, 0);
+      kit.box(mul(fm, T(0, FH * 0.6, 0)), w, FH * 1.2, 4.6 + f * 0.3, c(0.85 + (f % 3) * 0.15));
+      kit.box(mul(fm, T(0, FH * 1.2, 0)), w + 0.3, 0.12, 4.9 + f * 0.3, c(1.9), 0);
       windows(kit, fm, 2.32 + f * 0.15, w - 1, 2, FH * 0.65, 0.6, 0.9, 0.75);
       y += FH * 1.2;
       x += 0.32 + f * 0.06;
     }
     const roof = mul(m, T(x, y, 0.9), RZ(-0.24));
-    kit.add(gable(7, 6.6, 4.6), roof, P.roofs[1], 0);
-    curl(kit, mul(roof, T(-2.2, 1.2, -1)), 0.5, 6, -1.1, P.walls[4] ?? DARK, 5);
+    kit.add(gable(7, 6.6, 5.5), roof, c(1.5), 0);
+    const ch = mul(roof, T(-2.2, 1.6, -1), RZ(0.2));
+    kit.box(mul(ch, T(0, 1.8, 0)), 0.7, 3.6, 0.6, c(1), 0);
+    kit.box(mul(ch, T(0, 3.6, 0), RZ(-0.45), T(0, 1.6, 0)), 0.6, 3.2, 0.5, c(1), 0);
     kit.addLit(BOX, mul(m, T(0, 1, 2.45), S(3, 1.5, 0.5)), warm(2.6));
     kit.box(mul(m, T(2.4, 3, 2.7)), 0.1, 0.1, 1.4, P.iron, 0);
     kit.addLit(BOX, mul(m, T(2.4, 2.5, 3.3), S(1.1, 0.7, 0.06)), warm(1.4));
-    kit.pool(...xz(m, 0, 4), 4, P.win[0], 0.5);
-    return { top: y + 4.6, beacon: new Vector3(0, 1.2, 2.7) };
+    kit.pool(...xz(m, 0, 4), 4, P.win[0], 0.35);
+    coldSpots(kit, m, 30, 4);
+    return { top: y + 5.5, beacon: new Vector3(0, 1.2, 2.7) };
   },
-  // A tall narrow press with a stepped gable to the river, a round lit
+  // A tall narrow press with a stepped gable to the street, a round lit
   // window in the gable and a water tank on stilts above the roof.
   printingHouse(kit, m) {
-    kit.box(mul(m, T(0, 6.5, 0)), 8, 13, 7, "#262b2a");
+    kit.add(frustum(8, 7, 13, 1.12), m, c(0.95));
     const g = new Shape();
-    const steps = [[-4, 0], [-4, 1.6], [-3.1, 1.6], [-3.1, 3.2], [-2.1, 3.2], [-2.1, 4.8], [-1.1, 4.8], [-1.1, 6.6], [1.1, 6.6], [1.1, 4.8], [2.1, 4.8], [2.1, 3.2], [3.1, 3.2], [3.1, 1.6], [4, 1.6], [4, 0]] as const;
+    const steps = [[-4.4, 0], [-4.4, 1.6], [-3.4, 1.6], [-3.4, 3.2], [-2.3, 3.2], [-2.3, 4.8], [-1.2, 4.8], [-1.2, 7.6], [1.2, 7.6], [1.2, 4.8], [2.3, 4.8], [2.3, 3.2], [3.4, 3.2], [3.4, 1.6], [4.4, 1.6], [4.4, 0]] as const;
     g.moveTo(steps[0][0], steps[0][1]);
     for (const [px, py] of steps.slice(1)) g.lineTo(px, py);
     g.closePath();
     const gg = new ExtrudeGeometry(g, { depth: 0.6, bevelEnabled: false });
-    kit.add(gg, mul(m, T(0, 13, 2.9)), "#2b2d30", 0);
-    kit.add(gg, mul(m, T(0, 13, -3.5)), "#2b2d30", 0);
+    kit.add(gg, mul(m, T(0, 13, 3.3), RZ(0.05)), c(1.25), 0);
     gg.dispose();
-    kit.add(gable(6.4, 7.6, 6.2, 0.1), mul(m, T(0, 13, -0.3), RY(Math.PI / 2)), P.roofs[2], 0);
-    kit.add(cyl(1.5, 1.5, 0.2, 16).rotateX(Math.PI / 2), mul(m, T(0, 15.6, 3.55)), P.trim, 0);
-    kit.addLit(new CircleGeometry(1.3, 16), mul(m, T(0, 15.6, 3.66)), warm(2));
-    for (let f = 0; f < 4; f++) windows(kit, m, 3.51, 7, 4, 1.8 + f * 2.9, 0.8, 1.7, 0.7);
+    kit.add(gable(7, 8, 7, 0.1), mul(m, T(0, 13, -0.4), RY(Math.PI / 2)), c(1.5), 0);
+    kit.add(cyl(1.5, 1.5, 0.2, 16).rotateX(Math.PI / 2), mul(m, T(0.2, 16, 3.95)), c(1.9), 0);
+    kit.addLit(new CircleGeometry(1.3, 16), mul(m, T(0.2, 16, 4.06)), warm(2));
+    for (let f = 0; f < 4; f++) windows(kit, m, 3.75 + f * 0.1, 7, 4, 1.8 + f * 2.9, 0.8, 1.7, 0.7);
     kit.addLit(BOX, mul(m, T(0, 0.9, 3.55), S(5, 1.6, 0.1)), warm(2.4));
-    // Water tank on stilts.
-    const wt = mul(m, T(-1.6, 17.5, -1.8));
-    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) kit.box(mul(wt, T(sx * 1.1, 1.4, sz * 1.1)), 0.14, 2.8, 0.14, P.iron, 0);
-    kit.add(cyl(1.5, 1.5, 2.6, 10), mul(wt, T(0, 2.8, 0)), "#1d2427", 0);
-    kit.add(cone(1.7, 1.3, 10), mul(wt, T(0, 5.4, 0)), P.roofs[0], 0);
-    kit.smokes.push(at(m, 2.4, 20.5, -2, true));
-    kit.add(cyl(0.5, 0.6, 5, 6), mul(m, T(2.4, 15.5, -2)), "#1a2024", 0);
-    return { top: 24, beacon: new Vector3(0, 15.6, 3.8) };
+    const wt = mul(m, T(-1.6, 18.5, -1.8), shearXY(-0.08, 0));
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) kit.box(mul(wt, T(sx * 1.1, 1.8, sz * 1.1)), 0.14, 3.6, 0.14, P.iron, 0);
+    kit.add(cyl(1.6, 1.5, 3, 10), mul(wt, T(0, 3.6, 0)), c(0.9), 0);
+    kit.add(cone(1.8, 1.6, 10), mul(wt, T(0, 6.6, 0)), c(1.5), 0);
+    return { top: 27, beacon: new Vector3(0, 16, 4.2) };
   },
   // A small office under a mansard with a lattice mast twice its height,
   // crossarms of insulators, and wires slung off across the rooftops.
   telegraphOffice(kit, m) {
-    kit.box(mul(m, T(0, 4, 0)), 8, 8, 6, "#232831");
-    kit.add(frustum(8.4, 6.4, 3, 0.55), mul(m, T(0, 8, 0)), P.roofs[0], 0);
+    kit.box(mul(m, T(0, 4, 0)), 8, 8, 6, c(0.9));
+    kit.add(frustum(8.4, 6.4, 3, 0.55), mul(m, T(0, 8, 0)), c(1.5), 0);
     for (let f = 0; f < 2; f++) windows(kit, m, 3.01, 7, 4, 1.8 + f * 3, 0.7, 1.7, 0.6);
     kit.addLit(BOX, mul(m, T(0, 1.2, 3.05), S(2, 2, 0.06)), warm(2.2));
-    const mm = mul(m, T(0, 11, 0));
-    const H = 22;
+    const mm = mul(m, T(0, 11, 0), shearXY(0.05, 0));
+    const H = 24;
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      const p0 = [Math.sin(a) * 1.4, 0, Math.cos(a) * 1.4] as [number, number, number];
-      const p1 = [Math.sin(a) * 0.25, H, Math.cos(a) * 0.25] as [number, number, number];
-      const len = Math.hypot(p1[0] - p0[0], H, p1[2] - p0[2]);
-      const dir = new Vector3(p1[0] - p0[0], H, p1[2] - p0[2]).normalize();
-      const rot = new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), dir));
-      kit.add(new BoxGeometry(0.16, len, 0.16).translate(0, len / 2, 0), mul(mm, T(...p0), rot), P.iron, 0);
+      const p0 = new Vector3(Math.sin(a) * 1.4, 0, Math.cos(a) * 1.4);
+      const p1 = new Vector3(Math.sin(a) * 0.25, H, Math.cos(a) * 0.25);
+      kit.add(seg(p0, p1, 0.1, 0.06, 4), mm, P.iron, 0);
     }
     for (let y = 1.5; y < H - 1; y += 2.4) {
       const half = 1.4 - (1.15 * y) / H;
       kit.twigs.push(...lineTo(mm, [-half, y, half], [half, y + 2.4, half]), ...lineTo(mm, [half, y, -half], [-half, y + 2.4, -half]));
     }
     for (const [y, span] of [[H - 2, 5], [H - 5, 4], [H - 8, 3]] as const) {
-      kit.box(mul(mm, T(0, y, 0)), span, 0.16, 0.16, P.iron, 0);
+      kit.box(mul(mm, T(0, y, 0), RZ(0.06)), span, 0.16, 0.16, P.iron, 0);
       for (const x of [-span / 2, span / 2]) {
-        kit.box(mul(mm, T(x, y + 0.25, 0)), 0.12, 0.4, 0.12, "#3b4a4c", 0);
+        kit.box(mul(mm, T(x, y + 0.25, 0)), 0.12, 0.4, 0.12, c(1.9), 0);
         for (let w = 0; w < 2; w++) kit.twigs.push(...lineTo(mm, [x, y + 0.4, 0], [x * 6 + kit.rr(-8, 8), -6 - w * 2, kit.rr(-30, -10) * (w ? 1 : -0.6)]));
       }
     }
-    kit.add(new SphereGeometry(0.35, 6, 4), mul(mm, T(0, H, 0)), P.iron, 0);
     kit.glow(...at(mm, 0, H + 0.4, 0), "#ff4a3a", 1.3, 2.6, 0.8);
     return { top: H + 11.5, beacon: new Vector3(0, H + 11, 0) };
   },
-  // The counting house: a temple front of six columns, and behind it a
-  // ribbed dome far too big for the building, with a lantern and a ball.
+  // The counting house: a strongroom far wider than the narrow hall it
+  // stands on, held up by a row of spindly columns, under a steep hat.
   bank(kit, m) {
-    kit.box(mul(m, T(0, 0.7, 0.5)), 13, 1.4, 11, P.stone, 0);
-    kit.box(mul(m, T(0, 5, -1)), 12, 7.2, 7.5, "#2b2d30");
-    for (let i = 0; i < 6; i++) kit.add(cyl(0.42, 0.5, 6.6, 8), mul(m, T(-5 + i * 2, 1.4, 4.2)), "#3a4446", 0);
-    kit.box(mul(m, T(0, 8.4, 3.2)), 12.4, 0.9, 2.6, P.trim, 0);
-    kit.add(gable(12.4, 3.4, 2.4, 0.1), mul(m, T(0, 8.85, 3.2)), P.stone, 0);
-    for (let f = 0; f < 2; f++) windows(kit, m, 2.76, 8, 4, 3.2 + f * 2.8, 0.7, 1.8, 0.5);
-    kit.addLit(BOX, mul(m, T(0, 2.6, 2.8), S(2, 2.4, 0.1)), warm(2));
-    kit.add(cyl(4.3, 4.5, 3.4, 16), mul(m, T(0, 8.6, -1.4)), "#2c3236", 0);
-    for (let i = 0; i < 12; i++) kit.win(mul(m, T(0, 0, -1.4)), (i / 12) * Math.PI * 2, 4.35, 0, 10.3, 0.5, 1.6, kit.r() < 0.5);
-    kit.add(cyl(4.7, 4.7, 0.4, 16), mul(m, T(0, 12, -1.4)), P.trim, 0);
-    kit.add(dome(4.6, 6.2, 16), mul(m, T(0, 12.4, -1.4)), "#34403f", 0);
-    for (let i = 0; i < 8; i++) kit.add(dome(0.16, 6.1, 4), mul(m, T(0, 12.4, -1.4), RY((i / 8) * Math.PI * 2), T(4.45, 0, 0), S(1, 1, 1)), P.trim, 0);
-    kit.addLit(cyl(0.9, 0.9, 1.6, 8), mul(m, T(0, 18.5, -1.4)), warm(1.8));
-    kit.add(cone(1.1, 1.8, 8), mul(m, T(0, 20.1, -1.4)), P.roofs[0], 0);
-    kit.add(new SphereGeometry(0.45, 8, 5), mul(m, T(0, 22.2, -1.4)), "#6a5a3a", 0);
-    kit.glow(...at(m, 0, 19.3, -1.4), P.win[3], 4, 1.8, 0.4);
-    kit.glow(...at(m, -3, 3, 5), P.gaslight, 3, 1.9, 1);
-    kit.glow(...at(m, 3, 3, 5), P.gaslight, 3, 1.9, 1);
-    return { top: 23, beacon: new Vector3(0, 19.3, -1.4) };
+    kit.box(mul(m, T(0, 0.7, 0)), 9, 1.4, 8, c(1.9), 0);
+    kit.box(mul(m, T(0, 4.2, -0.5)), 6, 5.6, 5.5, c(0.9));
+    for (let i = 0; i < 7; i++) kit.add(cyl(0.2, 0.26, 5.6, 6), mul(m, T(-5.4 + i * 1.8, 1.4, 3.4)), c(1.3), 0);
+    kit.addLit(BOX, mul(m, T(0, 2.6, 2.3), S(1.6, 2.4, 0.1)), warm(2));
+    // The strongroom, top-heavy and tipped.
+    const sr = mul(m, T(0, 7, 0), RZ(0.05));
+    kit.add(frustum(12, 9, 7, 1.08), sr, c(1.05));
+    kit.box(mul(sr, T(0, 7.2, 0)), 13.4, 0.5, 10.2, c(1.9), 0);
+    for (let i = 0; i < 6; i++) kit.win(sr, 0, 4.6, -5 + i * 2, 3.6, 0.5, 2.4, kit.r() < 0.75);
+    for (let i = 0; i < 6; i++) kit.win(sr, Math.PI, 4.6, -5 + i * 2, 3.6, 0.5, 2.4, kit.r() < 0.5);
+    hat(kit, mul(sr, T(0, 7.4, 0)), 12, 9, 11, 0.25);
+    kit.add(new SphereGeometry(0.6, 8, 5), mul(sr, T(1.4, 18.6, 0)), "#6a5a3a", 0);
+    kit.glow(...at(sr, 0, 3.6, 5), P.win[3], 6, 0.9, 0.4);
+    coldSpots(kit, m, 32, 6);
+    return { top: 26, beacon: new Vector3(0, 10.6, 4.6) };
   },
   // A thin leaning shop with a witch's-hat turret on its corner and a clock
   // hung out over the street on a bracket, too big for its arm.
   clockmaker(kit, m) {
-    house(kit, 0, 0, 0, 5, 5, 5, { shop: true, lean: 0.06, smoke: 0.6 });
+    house(kit, 0, 0, 0, 5, 5, 5, { shop: true, lean: [0.06, 0], layer: LL, noBack: true });
     const tm = mul(m, T(2.6, 0, 2.2), shearXY(0.05, 0));
-    kit.add(cyl(1.35, 1.35, 10.5, 10), tm, P.walls[5] ?? DARK, 0);
+    kit.add(cyl(1.35, 1.35, 10.5, 8), tm, c(1.05), 0);
     for (let i = 0; i < 3; i++) kit.win(tm, 0.6, 1.36, 0, 3 + i * 2.8, 0.5, 1.2, kit.r() < 0.8);
-    kit.add(cyl(1.7, 1.5, 0.4, 10), mul(tm, T(0, 10.5, 0)), P.trim, 0);
-    const tip = curl(kit, mul(tm, T(0, 10.9, 0)), 1.75, 8.5, 1.0, P.roofs[1], 7, 10);
-    kit.add(new SphereGeometry(0.2, 5, 4), mul(tm, T(tip.x, 10.9 + tip.y, 0)), P.iron, 0);
+    kit.add(cyl(1.7, 1.5, 0.4, 8), mul(tm, T(0, 10.5, 0)), c(1.9), 0);
+    hat(kit, mul(tm, T(0, 10.9, 0)), 3.6, 3.6, 9, 0.5);
     const bm = mul(m, T(-1.1, 6.2, 2.6));
     kit.box(mul(bm, T(0, 0, 0.9)), 0.12, 0.12, 1.8, P.iron, 0);
     kit.box(mul(bm, T(0, -0.5, 0.45), RX(0.8)), 0.08, 0.08, 1.2, P.iron, 0);
     kit.add(cyl(1.6, 1.6, 0.35, 20).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), mul(bm, T(0, -1.8, 1.8), RY(Math.PI / 2)), P.iron, 0);
     kit.addLit(new CircleGeometry(1.4, 20), mul(bm, T(0.19, -1.8, 1.8), RY(Math.PI / 2)), new Color(1.5, 1.35, 1));
     kit.addLit(new CircleGeometry(1.4, 20), mul(bm, T(-0.19, -1.8, 1.8), RY(-Math.PI / 2)), new Color(1.5, 1.35, 1));
-    return { top: 20, beacon: new Vector3(-1.1, 4.4, 4.4) };
+    return { top: 21, beacon: new Vector3(-1.1, 4.4, 4.4) };
   },
   // The lamplighters' guildhall: a hall under a roof far too steep, and on
-  // its ridge a crown of lit lamps.
+  // its ridge a crown of splayed posts, each with a lit lamp.
   guildhall(kit, m) {
-    kit.box(mul(m, T(0, 3.8, 0)), 7.5, 7.6, 13, "#2b262c");
-    kit.add(gable(13, 7.5, 11, 0.4), mul(m, T(0, 7.6, 0), RY(Math.PI / 2)), P.roofs[1], 0);
+    kit.add(frustum(7.5, 13, 7.6, 1.08), m, c(0.95));
+    kit.add(gable(14, 8.1, 13, 0.4), mul(m, T(0, 7.6, 0), RY(Math.PI / 2)), c(1.5), 0);
     for (let i = 0; i < 4; i++)
       for (const s of [-1, 1]) {
         const wm = mul(m, RY((s * Math.PI) / 2));
-        kit.win(wm, 0, 3.76, -4.5 + i * 3, 3.8, 1.1, 4.2, true);
+        kit.win(wm, 0, 3.9, -4.5 + i * 3, 3.8, 1.1, 4.2, true);
       }
-    kit.add(cyl(1.9, 1.9, 0.2, 20).rotateX(Math.PI / 2), mul(m, T(0, 9.2, 6.55)), P.trim, 0);
-    kit.addLit(new CircleGeometry(1.7, 20), mul(m, T(0, 9.2, 6.67)), warm(2.2));
-    kit.addLit(BOX, mul(m, T(0, 1.6, 6.52), S(2.4, 3.2, 0.06)), warm(2.4));
-    // The crown: a drum on the ridge, a ring of arched posts, a lamp on each.
-    const cm = mul(m, T(0, 16.6, 0));
-    kit.add(cyl(1.6, 1.9, 2.2, 8), cm, DARK, 0);
-    kit.add(cyl(2.4, 2.2, 0.3, 12), mul(cm, T(0, 2.2, 0)), P.trim, 0);
+    kit.add(cyl(1.9, 1.9, 0.2, 20).rotateX(Math.PI / 2), mul(m, T(0, 9.6, 6.95)), c(1.9), 0);
+    kit.addLit(new CircleGeometry(1.7, 20), mul(m, T(0, 9.6, 7.07)), warm(2.2));
+    kit.addLit(BOX, mul(m, T(0, 1.6, 6.92), S(2.4, 3.2, 0.06)), warm(2.4));
+    const cm = mul(m, T(0, 19.2, 0), RZ(-0.06));
+    kit.add(oct(1.6, 1.9, 2.2), cm, c(1), 0);
+    kit.add(oct(2.4, 2.2, 0.3), mul(cm, T(0, 2.2, 0)), c(1.9), 0);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      const pm = mul(cm, T(Math.sin(a) * 2.1, 2.5, Math.cos(a) * 2.1), RY(a), RX(0.16));
-      kit.add(curlGeo(0.13, 3.6), pm, P.iron, 0);
-      kit.glow(...at(pm, 0, 3.7, 0.3), P.gaslight, 2.6, 2.2, 0.8);
-      kit.addLit(BOX, mul(pm, T(0, 3.7, 0.35), S(0.35, 0.45, 0.35)), new Color(P.gaslight).multiplyScalar(2.4));
+      const pm = mul(cm, T(Math.sin(a) * 2.1, 2.5, Math.cos(a) * 2.1), RY(a), RX(0.28));
+      kit.add(cyl(0.09, 0.13, 3.4, 4), pm, P.iron, 0);
+      kit.glow(...at(pm, 0, 3.6, 0), P.gaslight, 2.6, 2.2, 0.8);
+      kit.addLit(BOX, mul(pm, T(0, 3.6, 0), S(0.35, 0.45, 0.35)), new Color(P.gaslight).multiplyScalar(2.4));
     }
     kit.addLit(cyl(1.0, 1.0, 1.8, 8), mul(cm, T(0, 2.5, 0)), new Color(P.gaslight).multiplyScalar(2));
-    kit.add(cone(1.2, 4, 8), mul(cm, T(0, 4.3, 0)), P.roofs[0], 0);
-    vane(kit, mul(cm, T(0, 8.3, 0)), 0.9);
+    hat(kit, mul(cm, T(0, 4.3, 0)), 2.4, 2.4, 5, -0.3);
     kit.glow(...at(cm, 0, 3.3, 0), P.gaslight, 8, 1.8, 0.6);
-    return { top: 26, beacon: new Vector3(0, 19.6, 0) };
+    return { top: 29, beacon: new Vector3(0, 22, 0) };
   },
-  // A long riverside range with a colonnade, a tower at its centre carrying
-  // a cupola and a flag; low and wide where everything else is tall.
+  // A long riverside range with a colonnade, and a tower at its centre that
+  // leans one way while its spire leans the other, flying a flag.
   customsHouse(kit, m) {
-    kit.box(mul(m, T(0, 3.5, 0)), 22, 7, 7, "#262b2a");
-    kit.add(frustum(22.4, 7.4, 2.4, 0.55), mul(m, T(0, 7, 0)), P.roofs[2], 0);
-    for (let i = 0; i < 12; i++) kit.add(cyl(0.3, 0.35, 4.5, 6), mul(m, T(-10 + i * 1.82, 0, 3.9)), "#3a4446", 0);
-    kit.box(mul(m, T(0, 4.7, 4)), 22, 0.5, 1.3, P.trim, 0);
+    kit.box(mul(m, T(0, 3.5, 0)), 22, 7, 7, c(0.9));
+    kit.add(frustum(22.4, 7.4, 2.4, 0.55), mul(m, T(0, 7, 0)), c(1.5), 0);
+    for (let i = 0; i < 12; i++) kit.add(cyl(0.2, 0.26, 4.5, 6), mul(m, T(-10 + i * 1.82, 0, 3.9)), c(1.3), 0);
+    kit.box(mul(m, T(0, 4.7, 4)), 22, 0.5, 1.3, c(1.9), 0);
     for (let f = 0; f < 2; f++) windows(kit, m, 3.51, 20, 11, 1.8 + f * 3, 0.7, 1.5, 0.55);
-    const tm = mul(m, T(0, 0, 0.5));
-    kit.box(mul(tm, T(0, 8, 0)), 4.6, 16, 4.6, "#2a3034");
-    for (let f = 0; f < 3; f++) for (let a = 0; a < 4; a++) kit.win(tm, (a * Math.PI) / 2, 2.31, 0, 8.5 + f * 2.6, 0.7, 1.6, kit.r() < 0.6);
-    kit.box(mul(tm, T(0, 16.2, 0)), 5.2, 0.5, 5.2, P.trim, 0);
+    const tm = mul(m, T(0, 0, 0.5), shearXY(0.06, 0));
+    kit.add(frustum(4.6, 4.6, 16, 1.12), tm, c(1));
+    for (let f = 0; f < 3; f++) for (let a = 0; a < 4; a++) kit.win(tm, (a * Math.PI) / 2, 2.31 + f * 0.12, 0, 8.5 + f * 2.6, 0.7, 1.6, kit.r() < 0.6);
+    kit.box(mul(tm, T(0, 16.2, 0)), 5.8, 0.5, 5.8, c(1.9), 0);
+    kit.addLit(cyl(1.6, 1.6, 2.4, 8), mul(tm, T(0, 16.4, 0)), warm(1.6));
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      kit.box(mul(tm, T(Math.sin(a) * 1.7, 17.6, Math.cos(a) * 1.7)), 0.3, 2.4, 0.3, DARK, 0);
+      kit.box(mul(tm, T(Math.sin(a) * 2, 17.6, Math.cos(a) * 2)), 0.3, 2.4, 0.3, c(1), 0);
     }
-    kit.addLit(cyl(1.3, 1.3, 2.4, 8), mul(tm, T(0, 16.4, 0)), warm(1.6));
-    kit.add(onion(2.2, 3.4, 10), mul(tm, T(0, 18.8, 0)), "#3b4a4c", 0);
-    flag(kit, mul(tm, T(0, 22, 0)), 5);
+    const sp = mul(tm, T(0, 18.8, 0), shearXY(-0.16, 0));
+    hat(kit, sp, 5.2, 5.2, 11, -0.2);
+    flag(kit, mul(sp, T(0, 10.5, 0)), 3.5);
     kit.glow(...at(tm, 0, 17.6, 0), P.win[2], 5, 1.6, 0.3);
-    return { top: 27, beacon: new Vector3(0, 17.6, 0.5) };
+    return { top: 34, beacon: new Vector3(0, 17.6, 0.5) };
   },
-  // An iron-and-glass palm house: a tall bell-shaped glass dome with a
-  // finial, long low vaulted wings, lit sea-glass from within.
+  // A glasshouse shaped like a tall pointed hat of iron and glass, far too
+  // tall for the low vaulted wings either side, lit ghost-white from within.
   glasshouse(kit, m) {
-    const glass = new Color(P.seaGlass).multiplyScalar(0.32);
-    kit.box(mul(m, T(0, 0.4, 0)), 22, 0.8, 7, P.stone, 0);
+    const glass = ghost(0.22);
+    kit.box(mul(m, T(0, 0.4, 0)), 22, 0.8, 7, c(1.9), 0);
     for (const s of [-1, 1]) {
-      const vault = new CylinderGeometry(2.8, 2.8, 7.5, 12, 1, true, -Math.PI / 2, Math.PI).rotateZ(Math.PI / 2).scale(1, 1.3, 1);
+      const vault = new CylinderGeometry(2.8, 2.8, 7.5, 10, 1, true, -Math.PI / 2, Math.PI).rotateZ(Math.PI / 2).scale(1, 1.3, 1);
       kit.add(vault, mul(m, T(s * 6.8, 0.8, 0)), P.darkGlass, 0);
       for (let i = 0; i < 6; i++) kit.add(new TorusGeometry(2.82, 0.07, 3, 10, Math.PI).rotateY(Math.PI / 2).scale(1, 1.3, 1), mul(m, T(s * (3.6 + i * 1.3), 0.8, 0)), P.iron, 0);
       for (let i = 0; i < 5; i++) if (kit.r() < 0.7) kit.addLit(BOX, mul(m, T(s * (4 + i * 1.3), 2.9, 2.3), RX(0.5), S(1.1, 1.4, 0.05)), glass);
     }
-    const bell = lathe([[4.6, 0], [4.6, 2.4], [4.2, 5], [3.2, 7.4], [1.8, 9.2], [0.7, 10.4], [0.4, 11.6], [0, 11.8]], 14);
-    kit.add(bell, mul(m, T(0, 0.8, 0)), P.darkGlass, 0);
-    for (let i = 0; i < 8; i++) kit.add(lathe([[4.68, 0], [4.68, 2.4], [4.28, 5], [3.28, 7.4], [1.86, 9.2], [0.76, 10.4], [0.46, 11.6]], 3).scale(1, 1, 0.03), mul(m, T(0, 0.8, 0), RY((i / 8) * Math.PI)), P.iron, 0);
-    kit.addLit(bell.clone().scale(0.9, 0.9, 0.9), mul(m, T(0, 0.9, 0)), glass);
-    kit.box(mul(m, T(0, 13.6, 0)), 0.08, 3.6, 0.08, P.iron, 0);
-    kit.add(new SphereGeometry(0.3, 6, 4), mul(m, T(0, 13.2, 0)), P.iron, 0);
-    kit.glow(...at(m, 0, 5, 0), P.seaGlass, 9, 0.45, 0.1);
-    kit.pool(...xz(m, 0, 0), 9, P.seaGlass, 0.3);
-    return { top: 15.5, beacon: new Vector3(0, 9, 0) };
+    const gm = mul(m, T(0, 0.8, 0), shearXY(-0.05, 0));
+    kit.add(oct(4.4, 4.2, 3), gm, P.darkGlass, 0);
+    kit.add(new CylinderGeometry(0.05, 4.2, 15, 8, 1, true).rotateY(Math.PI / 8).translate(0, 10.5, 0), gm, P.darkGlass, 0);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      kit.add(seg(new Vector3(Math.sin(a) * 4.3, 0, Math.cos(a) * 4.3), new Vector3(Math.sin(a) * 4.3, 3, Math.cos(a) * 4.3), 0.08, 0.08, 3), gm, P.iron, 0);
+      kit.add(seg(new Vector3(Math.sin(a) * 4.25, 3, Math.cos(a) * 4.25), new Vector3(0, 18, 0), 0.08, 0.05, 3), gm, P.iron, 0);
+    }
+    kit.addLit(new CylinderGeometry(0.05, 3.8, 13.5, 8).rotateY(Math.PI / 8).translate(0, 9.8, 0), gm, glass);
+    kit.box(mul(gm, T(0, 19.4, 0)), 0.08, 3, 0.08, P.iron, 0);
+    kit.glow(...at(m, 0, 6, 0), P.ghost, 10, 0.5, 0.1);
+    kit.pool(...xz(m, 0, 0), 9, P.ghost, 0.15);
+    coldSpots(kit, m, 30, 7);
+    return { top: 21, beacon: new Vector3(0, 9, 0) };
   },
-  // A theatre front with a great arched gable, two onion-domed turrets
-  // leaning apart, and a canopy of bulbs over the doors.
+  // A theatre front with a great arched gable, two thin towers in pointed
+  // hats leaning apart, and a canopy of bulbs over the doors.
   theatre(kit, m) {
-    kit.box(mul(m, T(0, 5.5, -2)), 11, 11, 9, "#30282a");
-    kit.add(gable(11.2, 9, 3), mul(m, T(0, 11, -2)), P.roofs[3], 0);
-    kit.box(mul(m, T(0, 6.5, 2.9)), 12, 13, 0.8, "#352b28");
+    kit.box(mul(m, T(0, 5.5, -2)), 11, 11, 9, c(0.9));
+    kit.add(gable(11.2, 9, 3), mul(m, T(0, 11, -2)), c(1.5), 0);
+    kit.box(mul(m, T(0, 6.5, 2.9)), 12, 13, 0.8, c(1.1));
     const arch = new Shape();
     arch.moveTo(-6, 0);
     arch.lineTo(6, 0);
@@ -493,50 +437,82 @@ const BUILDERS: Record<Archetype, Builder> = {
     arch.quadraticCurveTo(0, 9, -6, 1.5);
     arch.closePath();
     const ag = new ExtrudeGeometry(arch, { depth: 0.8, bevelEnabled: false, curveSegments: 10 });
-    kit.add(ag, mul(m, T(0, 13, 2.5)), "#352b28", 0);
+    kit.add(ag, mul(m, T(0, 13, 2.5)), c(1.1), 0);
     ag.dispose();
-    kit.add(cyl(1.6, 1.6, 0.2, 20).rotateX(Math.PI / 2), mul(m, T(0, 15, 3.35)), P.trim, 0);
+    kit.add(cyl(1.6, 1.6, 0.2, 20).rotateX(Math.PI / 2), mul(m, T(0, 15, 3.35)), c(1.9), 0);
     kit.addLit(new CircleGeometry(1.4, 20), mul(m, T(0, 15, 3.47)), new Color(P.win[3]).multiplyScalar(1.8));
     for (const s of [-1, 1]) {
-      const tm = mul(m, T(s * 6.6, 0, 2.6), shearXY(s * 0.03, 0));
-      kit.add(cyl(1.25, 1.35, 15, 10), tm, "#2e2629", 0);
-      for (let i = 0; i < 3; i++) kit.win(tm, 0, 1.3, 0, 5 + i * 3.4, 0.45, 1.3, true);
-      kit.add(cyl(1.6, 1.5, 0.35, 10), mul(tm, T(0, 15, 0)), P.trim, 0);
-      kit.add(onion(1.7, 4.6, 10), mul(tm, T(0, 15.3, 0)), "#3b3a3a", 0);
-      kit.add(cyl(0.04, 0.06, 2.2, 4), mul(tm, T(0, 19.8, 0)), P.iron, 0);
+      const tm = mul(m, T(s * 6.6, 0, 2.6), shearXY(s * 0.06, 0));
+      kit.add(oct(1.35, 1.6, 16), tm, c(1), 0);
+      for (let i = 0; i < 3; i++) kit.win(tm, 0, 1.4, 0, 5 + i * 3.4, 0.45, 1.3, true);
+      kit.add(oct(2, 1.9, 0.35), mul(tm, T(0, 16, 0)), c(1.9), 0);
+      hat(kit, mul(tm, T(0, 16.3, 0)), 3.4, 3.4, 9, s * 0.4);
     }
-    kit.box(mul(m, T(0, 3.6, 4.4)), 9, 0.4, 2.8, P.trim, 0);
+    kit.box(mul(m, T(0, 3.6, 4.4)), 9, 0.4, 2.8, c(1.9), 0);
     for (let i = 0; i < 12; i++) kit.addLit(BOX, mul(m, T(-4.2 + i * 0.76, 3.3, 5.82), S(0.2, 0.2, 0.2)), new Color(P.win[3]).multiplyScalar(3));
     kit.glow(...at(m, 0, 3.4, 5.9), P.win[3], 6, 1.2, 0.5);
     for (let i = 0; i < 3; i++) kit.win(m, 0, 3.32, -3 + i * 3, 1.6, 1.6, 2.6, true, true);
     for (let i = 0; i < 3; i++) kit.win(m, 0, 3.32, -3 + i * 3, 7.8, 1.1, 3, kit.r() < 0.7);
-    kit.pool(...xz(m, 0, 7), 6, P.win[3], 0.5);
-    return { top: 22, beacon: new Vector3(0, 4, 5.4) };
+    kit.pool(...xz(m, 0, 7), 6, P.win[3], 0.35);
+    coldSpots(kit, m, 34, 6);
+    return { top: 26, beacon: new Vector3(0, 4, 5.4) };
   },
   townhouse(kit) {
-    house(kit, 0, 0, 0, 6, 6, 5, { shop: true });
-    return { top: 13, beacon: new Vector3(0, 6, 3) };
+    house(kit, 0, 0, 0, 3.4, 4.2, 7, { shop: true, layer: LL, noBack: true });
+    return { top: 16, beacon: new Vector3(0, 6, 3) };
   },
 };
 
-/** A post that arches over at the top, like a crown's point (base at 0, rising along +y, bending toward +z). */
-function curlGeo(r: number, h: number): BufferGeometry {
-  const parts: BufferGeometry[] = [];
-  const segs = 4;
-  const L = h / segs;
-  let y = 0;
-  let z = 0;
-  let a = 0;
-  for (let i = 0; i < segs; i++) {
-    const g = new CylinderGeometry(r * 0.8, r, L * 1.05, 4).translate(0, L / 2, 0).toNonIndexed();
-    g.applyMatrix4(new Matrix4().makeRotationX(a));
-    g.translate(0, y, z);
-    parts.push(g);
-    y += Math.cos(a) * L;
-    z += Math.sin(a) * L;
-    a += 0.28;
-  }
-  return mergeGeometries(parts) ?? new BufferGeometry();
+/**
+ * The Crooked Hour: the city's own clock, at the far end of the vanishing
+ * street with the moon behind it. Eight-sided on a squat flared foot, three
+ * shafts that zig-zag (4°, 11° back, 10° forward), a head flaring far wider
+ * than its neck, dials too wide for the head with thirteen hours, a second
+ * small dial that disagrees, a wart of a turret, slit windows climbing in a
+ * spiral, and a tall hat that curls over with a ghost-light lantern hanging
+ * from the tip. It is the one place the curl is used.
+ */
+export function crookedHour(kit: Kit, foot: Vector3, dial: (m: Matrix4, r: number, small: boolean) => void): LandmarkInfo {
+  const K = 0.5;
+  const t = (k: number): Color => tone(3, k);
+  const t0 = mul(T(foot.x, 0, foot.z), RY(0.05), S(1.25 * K, 1.25 * K, 1.25 * K));
+  kit.add(oct(11.5, 8.6, 6), t0, t(1.35), 0);
+  const t1 = mul(t0, T(0, 6, 0), shearXY(0.075, 0));
+  kit.add(oct(7.3, 5.6, 34), t1, t(1.0));
+  kit.add(oct(6.1, 6.1, 1), mul(t1, T(0, 33.4, 0)), t(1.7), 0);
+  const t2 = mul(t1, T(0, 34, 0), shearXY(-0.19, 0.02));
+  kit.add(oct(5.9, 4.3, 30), t2, t(0.9), 0);
+  kit.add(oct(4.9, 4.9, 1), mul(t2, T(0, 29.4, 0)), t(1.7), 0);
+  const t3 = mul(t2, T(0, 30, 0), shearXY(0.18, -0.02));
+  kit.add(oct(4.4, 9.8, 5), t3, t(1.25), 0);
+  kit.add(oct(9.8, 10.6, 15), mul(t3, T(0, 5, 0)), t(1.05), 0);
+  kit.add(oct(11.4, 11.4, 0.9), mul(t3, T(0, 19.6, 0)), t(1.8), 0);
+  const t4 = mul(t3, T(0, 20.4, 0), shearXY(-0.1, 0));
+  kit.add(oct(11.8, 1.3, 26), t4, t(1.55), 0);
+  const cg = curlGeo(15, 1.3, 6.2, 1.2, 0.1, 18, 6);
+  const tc = mul(t4, T(0, 25.6, 0));
+  kit.add(cg, tc, t(1.55), 0);
+  const tip = (cg.userData.tip as Vector3).clone().applyMatrix4(tc);
+  kit.box(T(tip.x, tip.y - 1.2, tip.z), 0.12, 1.7, 0.12, P.iron, 0);
+  kit.addLit(BOX, mul(T(tip.x, tip.y - 2.3, tip.z), S(0.5, 0.65, 0.5)), ghost(2.2));
+  kit.glow(tip.x, tip.y - 2.3, tip.z, P.ghost, 4, 2.0);
+  // A wart of a turret on the neck, and slit windows climbing in a spiral.
+  const tw = mul(t2, T(-6.2, 9, 1.5));
+  kit.add(oct(0.6, 2.6, 3), tw, t(1.2), 0);
+  kit.add(oct(2.6, 2.3, 10), mul(tw, T(0, 3, 0)), t(1.0), 0);
+  kit.add(oct(3.1, 0.3, 8), mul(tw, T(0, 13, 0)), t(1.55), 0);
+  for (const a of [0, Math.PI / 4, -Math.PI / 4]) kit.win(mul(tw, T(0, 3, 0)), a + Math.PI, 2.3 * AP, 0, 6, 0.7, 1.8, true);
+  for (let i = 0; i < 9; i++) kit.win(t1, (i * Math.PI) / 4, (7.3 - (1.7 * (5 + i * 3.1)) / 34) * AP, 0, 5 + i * 3.1, 0.8, 2.3, kit.r() < 0.7);
+  for (let i = 0; i < 7; i++) kit.win(t2, ((i + 1) * Math.PI) / 4, (5.9 - (1.6 * (3 + i * 3.6)) / 30) * AP, 0, 3 + i * 3.6, 0.7, 2.1, kit.r() < 0.6);
+  // Dials: four too wide for the head, one small one halfway down that disagrees.
+  for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) dial(mul(t3, RY(a), T(0, 12.5, 10.15), RZ(a)), 8.3, false);
+  dial(mul(t1, T(0.6, 23, 5.85), RZ(2.2)), 2.7, true);
+  const face = new Vector3(0, 12.5, 11).applyMatrix4(t3);
+  kit.glow(face.x, face.y, face.z, "#ffd98a", 18, 0.42);
+  kit.glow(foot.x, 1.5, foot.z + 6, P.ghost, 20, 0.5);
+  kit.shaft(foot.x - 13, 0, foot.z + 8, 60, 4.5, P.ghost, 0.15, 0, -0.2);
+  kit.shaft(foot.x + 15, 0, foot.z + 8, 60, 4.5, P.ghost, 0.12, 0, 0.24);
+  return { top: tip.clone(), beacon: face };
 }
 
 function at(m: Matrix4, x: number, y: number, z: number): [number, number, number];
@@ -562,8 +538,9 @@ function lineTo(m: Matrix4, a: [number, number, number], b: [number, number, num
  * place houses do so in the kit's world space, so the house-based builders get
  * a kit view whose house() calls land at the landmark.
  */
-export function buildLandmark(kit: Kit, kind: Archetype, m: Matrix4): LandmarkInfo {
+export function buildLandmark(kit: Kit, kind: Archetype, m: Matrix4, layer = 2): LandmarkInfo {
   const b = BUILDERS[kind];
+  LL = layer;
   const res = withOrigin(kit, m, () => b(kit, m));
   return { top: new Vector3(0, res.top, 0).applyMatrix4(m), beacon: res.beacon.clone().applyMatrix4(m) };
 }

@@ -31,6 +31,14 @@ export interface CityAgent {
   state: AgentState;
   projectId: string | null;
   workspace?: string;
+  /** When it entered its state, and when it last did anything (ms since epoch). */
+  since?: number;
+  lastActivity?: number;
+  /**
+   * Working, but silent for longer than STUCK_MS: the feed has no "stuck"
+   * state, so the city derives one and marks it red.
+   */
+  stuck?: boolean;
   /** Private view only. */
   task?: string;
   branch?: string;

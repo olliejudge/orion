@@ -1,11 +1,12 @@
-// A house: narrow, tall, crooked, every detail baked into the merged mesh.
-// Gable, mansard or hipped roofs; chimney stacks with pots carry most of the
-// skyline; dormers, bay windows and shopfronts near the camera's usual
-// distance. Far houses are silhouettes with a scatter of lit windows.
+// A house in the round-3 shape language: tall and thin, top-heavy (the walls
+// widen toward the top), leaning, under a steep hat (a narrow gable, a witch
+// hat that ends in a curl, or a mansard), with chimneys too tall that kink
+// halfway, and windows that never hang straight. It has no colour of its
+// own: walls, roof and trim are tones of its depth layer.
 
-import { Vector3, type Matrix4 } from "three";
-import { FH, frustum, gable, K, Kit, mul, POT, RY, RZ, shearXY, T } from "./kit";
-import { P, SHAPE } from "./style";
+import { CylinderGeometry, Vector3 } from "three";
+import { curlGeo, FH, frustum, gable, K, Kit, mul, POT, RY, RZ, S, shearXY, T } from "./kit";
+import { SHAPE, tone } from "./style";
 
 export interface HouseOpts {
   far?: boolean;
@@ -15,65 +16,89 @@ export interface HouseOpts {
   endR?: boolean;
   /** Chance each window is lit; drawn per house when absent. */
   litness?: number;
-  /** Fixed wall colour index. */
-  wall?: number;
-  roof?: number;
-  /** Lean override, radians. */
-  lean?: number;
+  /** Depth layer (0 = ink, nearest). */
+  layer?: number;
+  /** Lean override: sideways and forward shear. */
+  lean?: [number, number];
+  /** Uniform scale (forced perspective). */
+  s?: number;
   /** Smoke chance per stack. */
   smoke?: number;
   /** Skip the back windows (a face nobody sees). */
   noBack?: boolean;
+  /** Kept for callers of the round-2 builder; ignored. */
+  wall?: number;
+  roof?: number;
 }
 
-/** Builds one house with its front (+z before yaw) facing the street. Returns its roof height. */
+/** Builds one house with its front (+z before yaw) facing the street. Returns its height to the roof tip. */
 export function house(kit: Kit, x: number, z: number, yaw: number, w: number, d: number, floors: number, opt: HouseOpts = {}): number {
   const { r } = kit;
+  const L = opt.layer ?? 1;
+  const sc = opt.s ?? 1;
+  const wall = tone(L, kit.rr(0.8, 1.25));
+  const roofC = tone(L, kit.rr(1.3, 1.7));
+  const trim = tone(L, 1.9);
   const h = floors * FH + 0.3;
-  const wall = opt.wall !== undefined ? (P.walls[opt.wall % P.walls.length] ?? P.walls[0]) : kit.pick(P.walls);
-  const roofC = opt.roof !== undefined ? (P.roofs[opt.roof % P.roofs.length] ?? P.roofs[0]) : kit.pick(P.roofs);
-  const hm = mul(kit.origin ?? T(0, 0, 0), T(x, 0, z), RY(yaw + kit.rr(-SHAPE.twist, SHAPE.twist)), shearXY(opt.lean ?? kit.rr(-SHAPE.lean, SHAPE.lean), kit.rr(-SHAPE.lean * 0.6, SHAPE.lean * 0.6)));
-  kit.box(mul(hm, T(0, h / 2, 0)), w, h, d, wall);
+  const top = opt.far ? 1 : kit.rr(SHAPE.topHeavy[0], SHAPE.topHeavy[1]);
+  const lean = opt.lean ?? [kit.rr(-SHAPE.lean, SHAPE.lean), kit.rr(-SHAPE.leanForward, SHAPE.leanForward)];
+  const hm = mul(kit.origin ?? T(0, 0, 0), T(x, 0, z), RY(yaw + kit.rr(-SHAPE.twist, SHAPE.twist)), shearXY(lean[0], lean[1]), S(sc, sc, sc));
+  kit.add(frustum(w, d, h, top), hm, wall);
+  const wt = w * top;
+  const dt = d * top;
   if (!opt.far) {
-    if (kit.detail >= 2) kit.box(mul(hm, T(0, 0.22, 0)), w + 0.12, 0.45, d + 0.12, P.stone, 0);
-    kit.box(mul(hm, T(0, h - 0.08, 0)), w + 0.2, 0.15, d + 0.2, P.trim, 0);
+    kit.box(mul(hm, T(0, 0.22, 0)), w + 0.12, 0.45, d + 0.12, tone(L, 1.45), 0);
+    kit.box(mul(hm, T(0, h - 0.08, 0)), wt + 0.25, 0.15, dt + 0.25, trim, 0);
   }
   const kind = r();
-  const rh = d * kit.rr(SHAPE.pitch[0], SHAPE.pitch[1]);
-  let top: number;
+  const rh = kit.rr(SHAPE.roof[0], SHAPE.roof[1]);
+  let tip: number;
   if (kind < SHAPE.gable) {
-    kit.add(gable(w, d, rh), mul(hm, T(0, h, 0)), roofC, 0);
-    top = h + rh;
-  } else if (kind < SHAPE.gable + SHAPE.mansard) {
-    kit.add(frustum(w + 0.25, d + 0.25, 1.7, 0.62), mul(hm, T(0, h, 0)), roofC, 0);
-    top = h + 1.8;
+    kit.add(gable(wt, dt, rh), mul(hm, T(0, h, 0)), roofC, 0);
+    tip = h + rh;
+  } else if (kind < SHAPE.gable + SHAPE.witch) {
+    // The witch hat: four-sided and steep, its point bent a little off true.
+    // No curl: that ornament is kept for the Crooked Hour (SHAPE.curl).
+    const hh = rh * 1.35;
+    const hat = mul(hm, T(0, h, 0));
+    kit.add(frustum(wt + 0.3, dt + 0.3, hh * 0.8, 0.3), hat, roofC, 0);
+    kit.add(new CylinderGeometry(0.02, 0.3 * Math.SQRT1_2, hh * 0.45, 4).rotateY(Math.PI / 4).translate(0, hh * 0.225, 0).scale(wt + 0.3, 1, dt + 0.3), mul(hat, T(0, hh * 0.8 - 0.02, 0), RZ(kit.rr(-0.35, 0.35))), roofC, 0);
+    if (!opt.far && SHAPE.curl > 0 && r() < SHAPE.curl) kit.add(curlGeo(kit.rr(1.5, 3.2), 0.1, kit.rr(0.45, 0.95)), mul(hat, T(0, hh * 1.2, 0)), roofC, 0);
+    tip = h + hh * 1.25;
   } else {
-    kit.add(frustum(w + 0.25, d + 0.25, rh * 1.15, 0.04), mul(hm, T(0, h, 0)), roofC, 0);
-    top = h + rh * 0.6;
+    kit.add(frustum(wt + 0.25, dt + 0.25, 1.7, 0.62), mul(hm, T(0, h, 0)), roofC, 0);
+    kit.box(mul(hm, T(0, h + 1.75, 0)), wt * 0.62, 0.1, dt * 0.62, wall, 0);
+    tip = h + 1.8;
   }
-  // Chimney stacks with pots: tall and slightly bent.
-  const nst = opt.far ? (r() < 0.6 ? 1 : 0) : r() < 0.55 ? 2 : 1;
+  // Chimneys: too tall, too thin, kinked halfway up.
+  const nst = opt.far ? (r() < 0.6 ? 1 : 0) : 1 + Math.floor(r() * 2.2);
   for (let i = 0; i < nst; i++) {
-    const cx = (i === 0 ? -1 : i === 1 ? 1 : 0) * (w / 2 - 0.38);
-    const ch = kit.rr(SHAPE.chimney[0], SHAPE.chimney[1]);
-    const cy = kind < SHAPE.gable ? h + rh * 0.45 : h + 0.6;
-    const cz = kit.rr(-0.3, 0.3);
-    const cm = mul(hm, T(cx, cy, cz), RZ(kit.rr(-0.05, 0.05)));
-    kit.box(mul(cm, T(0, ch / 2, 0)), 0.52, ch, 0.4, wall, 0);
+    const cx = (i === 0 ? -1 : 1) * (wt / 2 - 0.35);
+    const c1 = kit.rr(SHAPE.chimney[0], SHAPE.chimney[1]);
+    const c2 = kit.rr(SHAPE.chimney[0] * 0.8, SHAPE.chimney[1] * 0.9);
+    const cy = h + (kind < SHAPE.gable + SHAPE.witch ? rh * 0.3 : 0.5);
+    const cz = kit.rr(-0.4, 0.4);
+    const a = kit.rr(-SHAPE.kink, SHAPE.kink);
+    const m1 = mul(hm, T(cx, cy, cz), RZ(a));
+    const m2 = mul(m1, T(0, c1, 0), RZ(-a * 2.2));
+    kit.box(mul(m1, T(0, c1 / 2, 0)), 0.42, c1 + 0.1, 0.38, wall, 0);
+    kit.box(mul(m2, T(0, c2 / 2, 0)), 0.35, c2, 0.31, wall, 0);
     if (!opt.far) {
-      kit.box(mul(cm, T(0, ch + 0.04, 0)), 0.65, 0.1, 0.5, P.trim, 0);
-      const np = 1 + Math.floor(r() * 2.2);
-      for (let p = 0; p < np; p++) kit.add(POT, mul(cm, T((p - (np - 1) / 2) * 0.18, ch + 0.27, 0)), P.pots, 0);
+      kit.box(mul(m2, T(0, c2 + 0.04, 0)), 0.58, 0.1, 0.48, trim, 0);
+      kit.add(POT, mul(m2, T(0, c2 + 0.27, 0)), tone(L, 1.2), 0);
     }
-    if (r() < (opt.smoke ?? (opt.far ? 0.08 : 0.12))) kit.smokes.push(new Vector3(cx, cy + ch + 0.5, cz).applyMatrix4(hm));
+    if (r() < (opt.smoke ?? (opt.far ? 0.08 : 0.12))) kit.smokes.push(new Vector3(0, c2 + 0.5, 0).applyMatrix4(m2));
   }
+  const [ww, wh] = SHAPE.window;
   if (opt.far) {
-    for (let f = 0; f < floors; f++) for (let b = 0; b < Math.floor(w / 1.2); b++) if (r() < 0.3) kit.win(hm, 0, d / 2, -w / 2 + 0.6 + b * 1.2, 1.05 + f * FH, 0.5, 0.75, true);
-    return top;
+    for (let f = 0; f < floors; f++) for (let b = 0; b < Math.max(1, Math.floor(w / (2.4 * K))); b++) if (r() < 0.24) kit.win(hm, 0, d / 2, -w / 2 + 0.6 + b * 1.2, 1.05 + f * FH, ww, wh * 0.82, true);
+    return tip * sc;
   }
-  const litness = opt.litness ?? (r() < 0.2 ? 0.05 : kit.rr(0.2, 0.75));
-  const bays = Math.max(2, Math.round(w / (2.3 * K)));
-  const shop = opt.shop ?? r() < 0.22;
+  const litness = opt.litness ?? (r() < 0.25 ? 0.04 : kit.rr(0.15, 0.6));
+  const bays = Math.max(1, Math.round(w / (2.2 * K)));
+  const shop = opt.shop ?? r() < 0.2;
+  // A face's half-depth at height y, as the walls widen toward the top.
+  const at = (half: number, y: number): number => half * (1 + ((top - 1) * y) / h);
   const faces: [number, number, number, number][] = [
     [0, d / 2, w, bays],
     [Math.PI, d / 2, w, opt.noBack ? 0 : bays],
@@ -83,35 +108,18 @@ export function house(kit: Kit, x: number, z: number, yaw: number, w: number, d:
   for (const [ang, half, span, nb] of faces) {
     for (let f = 0; f < floors; f++) {
       if (f === 0 && shop && ang === 0) {
-        kit.win(hm, 0, half, 0, 0.98, w - 0.75, 1.15, true, true);
-        kit.box(mul(hm, T(0, 1.72, half + 0.12)), w - 0.25, 0.28, 0.25, kit.pick(["#3a1f1c", "#1f3330", "#2c2a1c"]), 0);
+        kit.win(hm, 0, at(half, 1), 0, 0.98, w - 0.65, 1.15, true, true);
+        kit.box(mul(hm, T(0, 1.72, at(half, 1.7) + 0.12)), w - 0.2, 0.25, 0.25, tone(L, 1.6), 0);
         continue;
       }
       for (let b = 0; b < nb; b++) {
-        const u = -span / 2 + (span * (b + 0.5)) / nb;
-        kit.win(hm, ang, half, u, 1.08 + f * FH, f === 0 ? 0.58 : 0.5, f === floors - 1 ? 0.68 : 0.88, r() < litness);
+        const y = 1.08 + f * FH;
+        const u = (-span / 2 + (span * (b + 0.5)) / nb) * (1 + ((top - 1) * y) / h);
+        kit.win(hm, ang, at(half, y + 0.45), u, y, ww, f === floors - 1 ? wh * 0.72 : wh, r() < litness);
       }
     }
   }
-  if (kind < SHAPE.gable && r() < 0.45) dormer(kit, hm, w, d, h, rh, wall, roofC);
-  if (r() < 0.25 && floors > 1) bay(kit, hm, w, d, floors, wall, roofC);
-  return top;
-}
-
-function dormer(kit: Kit, hm: Matrix4, w: number, d: number, h: number, rh: number, wall: string, roofC: string): void {
-  const dm = mul(hm, T(kit.rr(-w / 5, w / 5), h + rh * 0.22, d * 0.3));
-  kit.box(mul(dm, T(0, 0.38, 0)), 0.75, 0.75, 0.8, wall, 0);
-  kit.add(gable(0.8, 0.75, 0.45, 0.08), mul(dm, T(0, 0.75, 0), RY(Math.PI / 2)), roofC, 0);
-  kit.win(dm, 0, 0.42, 0, 0.4, 0.45, 0.5, kit.r() < 0.5);
-}
-
-function bay(kit: Kit, hm: Matrix4, w: number, d: number, floors: number, wall: string, roofC: string): void {
-  const bw = w * 0.5;
-  const bh = FH * Math.min(2, floors - 1);
-  const bm = mul(hm, T(kit.rr(-w / 6, w / 6), 1.7 + bh / 2, d / 2 + 0.22));
-  kit.box(bm, bw, bh, 0.45, wall, 0);
-  kit.add(frustum(bw + 0.15, 0.6, 0.35, 0.5), mul(bm, T(0, bh / 2, 0)), roofC, 0);
-  kit.win(bm, 0, 0.23, 0, 0, bw - 0.35, bh - 0.6, kit.r() < 0.7);
+  return tip * sc;
 }
 
 export interface RowOpts extends HouseOpts {
@@ -134,17 +142,17 @@ export function row(kit: Kit, x0: number, x1: number, opt: RowOpts): void {
     const cx = x + w / 2;
     const z = opt.zAt(cx);
     if (opt.skip?.(cx, z)) {
-      x += 3;
+      x += 2.5;
       first = true;
       continue;
     }
-    const gap = kit.r() < 0.1;
+    const gap = kit.r() < 0.12;
     const slope = (opt.zAt(cx + 1) - opt.zAt(cx - 1)) / 2;
     const yaw = -Math.atan(slope) + (opt.south ? Math.PI : 0);
-    const fl = Math.max(2, Math.round(kit.rr(opt.min ?? 3, opt.max ?? 5.3)));
+    const fl = Math.max(2, Math.round(kit.rr(opt.min ?? 3, opt.max ?? 5.3) + (kit.r() < 0.15 ? 2 : 0)));
     const ends = opt.south ? { endL: gap, endR: first } : { endL: first, endR: gap };
-    house(kit, cx, z + kit.rr(-0.3, 0.3), yaw, w, kit.rr(SHAPE.depth[0], SHAPE.depth[1]), fl, { ...opt, ...ends });
-    x += w + (gap ? kit.rr(1.5, 2.5) : 0.01);
+    house(kit, cx, z + kit.rr(-0.8, 0.8), yaw, w, kit.rr(SHAPE.depth[0], SHAPE.depth[1]), fl, { ...opt, ...ends });
+    x += w + (gap ? kit.rr(1.25, 2.5) : -0.08);
     first = gap;
   }
 }

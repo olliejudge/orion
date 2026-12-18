@@ -1,7 +1,7 @@
 {
   "type": "snapshot",
   "view": "public",
-  "seq": 81,
+  "seq": 77,
   "ts": 1800000060000,
   "version": "fixture",
   "machines": [
@@ -29,12 +29,12 @@
         "orca"
       ],
       "state": "working",
-      "workspaces": 1,
+      "workspaces": 2,
       "agents": {
         "idle": 0,
         "working": 1,
         "waiting": 0,
-        "finished": 0
+        "finished": 1
       },
       "lastActivity": 1800000058000
     },
@@ -45,13 +45,13 @@
         "git",
         "orca"
       ],
-      "state": "finished",
-      "workspaces": 1,
+      "state": "working",
+      "workspaces": 3,
       "agents": {
         "idle": 0,
-        "working": 0,
+        "working": 3,
         "waiting": 0,
-        "finished": 1
+        "finished": 0
       },
       "lastActivity": 1800000058000
     },
@@ -62,15 +62,15 @@
         "git",
         "orca"
       ],
-      "state": "working",
-      "workspaces": 2,
+      "state": "finished",
+      "workspaces": 1,
       "agents": {
         "idle": 0,
-        "working": 2,
+        "working": 0,
         "waiting": 0,
-        "finished": 0
+        "finished": 1
       },
-      "lastActivity": 1800000058000
+      "lastActivity": 1800000018000
     },
     {
       "id": "p-9ad3945bb05e",
@@ -80,12 +80,12 @@
         "orca"
       ],
       "state": "working",
-      "workspaces": 2,
+      "workspaces": 1,
       "agents": {
         "idle": 0,
         "working": 1,
         "waiting": 0,
-        "finished": 1
+        "finished": 0
       },
       "lastActivity": 1800000058000
     },
@@ -93,16 +93,18 @@
       "id": "p-df802c1566d9",
       "name": "omnibus",
       "sources": [
-        "git"
+        "git",
+        "orca"
       ],
-      "state": "idle",
-      "workspaces": 0,
+      "state": "waiting",
+      "workspaces": 2,
       "agents": {
         "idle": 0,
         "working": 0,
-        "waiting": 0,
-        "finished": 0
-      }
+        "waiting": 1,
+        "finished": 1
+      },
+      "lastActivity": 1800000058000
     },
     {
       "id": "p-f5c5074eded9",
@@ -111,15 +113,15 @@
         "git",
         "orca"
       ],
-      "state": "finished",
+      "state": "waiting",
       "workspaces": 3,
       "agents": {
         "idle": 0,
         "working": 0,
-        "waiting": 0,
-        "finished": 3
+        "waiting": 1,
+        "finished": 2
       },
-      "lastActivity": 1800000058000
+      "lastActivity": 1800000052000
     }
   ],
   "bots": [
@@ -129,15 +131,16 @@
       "machine": "m-81c05a962eff",
       "agentType": "claude",
       "paused": false,
-      "state": "finished",
-      "workspaces": 0,
+      "state": "working",
+      "project": "p-2eeaff5c002a",
+      "workspaces": 2,
       "agents": {
         "idle": 0,
-        "working": 0,
+        "working": 1,
         "waiting": 0,
-        "finished": 1
+        "finished": 2
       },
-      "lastActivity": 1800000036000
+      "lastActivity": 1800000018000
     },
     {
       "id": "b-149ebf05833c",
@@ -145,14 +148,14 @@
       "machine": "m-81c05a962eff",
       "agentType": "claude",
       "paused": false,
-      "state": "working",
-      "project": "p-404fcc583b21",
-      "workspaces": 4,
+      "state": "waiting",
+      "project": "p-f5c5074eded9",
+      "workspaces": 3,
       "agents": {
         "idle": 0,
-        "working": 2,
-        "waiting": 0,
-        "finished": 3
+        "working": 1,
+        "waiting": 1,
+        "finished": 2
       },
       "lastActivity": 1800000058000
     },
@@ -163,13 +166,13 @@
       "agentType": "claude",
       "paused": false,
       "state": "working",
-      "project": "p-9ad3945bb05e",
-      "workspaces": 1,
+      "project": "p-0076ce7b30ab",
+      "workspaces": 4,
       "agents": {
         "idle": 0,
-        "working": 1,
+        "working": 2,
         "waiting": 0,
-        "finished": 1
+        "finished": 3
       },
       "lastActivity": 1800000058000
     },
@@ -179,16 +182,15 @@
       "machine": "m-81c05a962eff",
       "agentType": "claude",
       "paused": false,
-      "state": "working",
-      "project": "p-0076ce7b30ab",
-      "workspaces": 1,
+      "state": "finished",
+      "workspaces": 0,
       "agents": {
         "idle": 0,
-        "working": 1,
+        "working": 0,
         "waiting": 0,
         "finished": 1
       },
-      "lastActivity": 1800000058000
+      "lastActivity": 1800000008000
     },
     {
       "id": "b-4b6a5d005286",
@@ -196,14 +198,14 @@
       "machine": "m-81c05a962eff",
       "agentType": "claude",
       "paused": false,
-      "state": "working",
-      "project": "p-f5c5074eded9",
+      "state": "waiting",
+      "project": "p-df802c1566d9",
       "workspaces": 2,
       "agents": {
         "idle": 0,
         "working": 1,
-        "waiting": 0,
-        "finished": 2
+        "waiting": 1,
+        "finished": 1
       },
       "lastActivity": 1800000058000
     },
@@ -214,7 +216,7 @@
       "agentType": "claude",
       "paused": false,
       "state": "finished",
-      "project": "p-2eeaff5c002a",
+      "project": "p-0076ce7b30ab",
       "workspaces": 1,
       "agents": {
         "idle": 0,
@@ -222,50 +224,57 @@
         "waiting": 0,
         "finished": 2
       },
-      "lastActivity": 1800000058000
+      "lastActivity": 1800000046000
     }
   ],
   "workspaces": [
-    {
-      "id": "w-04c42bc4acc6",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-4b6a5d005286",
-      "home": false,
-      "state": "finished",
-      "agents": 1,
-      "pr": {
-        "number": 122,
-        "state": "open"
-      },
-      "createdAt": 1800000010000,
-      "lastActivity": 1800000058000
-    },
-    {
-      "id": "w-13a3d0075ad3",
-      "machine": "m-81c05a962eff",
-      "project": "p-0076ce7b30ab",
-      "bot": "b-3a8ba902b7d1",
-      "home": false,
-      "state": "working",
-      "agents": 1,
-      "createdAt": 1800000042000,
-      "lastActivity": 1800000058000
-    },
     {
       "id": "w-444428a9e5d8",
       "machine": "m-81c05a962eff",
       "project": "p-f5c5074eded9",
       "bot": "b-149ebf05833c",
       "home": false,
+      "state": "waiting",
+      "agents": 1,
+      "createdAt": 1800000018000,
+      "lastActivity": 1800000052000
+    },
+    {
+      "id": "w-44790b7fb93e",
+      "machine": "m-81c05a962eff",
+      "project": "p-df802c1566d9",
+      "bot": "b-4b6a5d005286",
+      "home": false,
+      "state": "waiting",
+      "agents": 1,
+      "createdAt": 1800000002000,
+      "lastActivity": 1800000058000
+    },
+    {
+      "id": "w-4c1199fd6515",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
+      "home": false,
       "state": "finished",
       "agents": 1,
       "pr": {
-        "number": 121,
+        "number": 117,
         "state": "open"
       },
       "createdAt": 1800000018000,
-      "lastActivity": 1800000048000
+      "lastActivity": 1800000038000
+    },
+    {
+      "id": "w-4ef4561b8640",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-279f8176311a",
+      "home": false,
+      "state": "working",
+      "agents": 1,
+      "createdAt": 1800000050000,
+      "lastActivity": 1800000058000
     },
     {
       "id": "w-5bc3c4845cd2",
@@ -276,11 +285,11 @@
       "state": "finished",
       "agents": 1,
       "pr": {
-        "number": 121,
+        "number": 119,
         "state": "open"
       },
       "createdAt": 1800000012000,
-      "lastActivity": 1800000046000
+      "lastActivity": 1800000048000
     },
     {
       "id": "w-5c7303345979",
@@ -290,18 +299,18 @@
       "state": "finished",
       "agents": 1,
       "createdAt": 1799913600000,
-      "lastActivity": 1800000022000
+      "lastActivity": 1800000050000
     },
     {
-      "id": "w-6f74bc068a9b",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
+      "id": "w-660b2b50d554",
+      "machine": "m-500714291add",
+      "project": "p-df802c1566d9",
+      "bot": "b-279f8176311a",
       "home": false,
-      "state": "working",
+      "state": "finished",
       "agents": 1,
-      "createdAt": 1800000052000,
-      "lastActivity": 1800000058000
+      "createdAt": 1800000022000,
+      "lastActivity": 1800000056000
     },
     {
       "id": "w-74a1210d7e5e",
@@ -311,17 +320,43 @@
       "state": "finished",
       "agents": 1,
       "createdAt": 1799913600000,
-      "lastActivity": 1800000000000
+      "lastActivity": 1800000028000
+    },
+    {
+      "id": "w-75377db89dca",
+      "machine": "m-81c05a962eff",
+      "project": "p-404fcc583b21",
+      "bot": "b-05558a307847",
+      "home": false,
+      "state": "finished",
+      "agents": 1,
+      "pr": {
+        "number": 113,
+        "state": "open"
+      },
+      "createdAt": 1800000006000,
+      "lastActivity": 1800000018000
     },
     {
       "id": "w-8fb8a05ccfc8",
       "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
+      "project": "p-2eeaff5c002a",
       "bot": "b-149ebf05833c",
       "home": false,
       "state": "working",
       "agents": 1,
-      "createdAt": 1800000046000,
+      "createdAt": 1800000054000,
+      "lastActivity": 1800000058000
+    },
+    {
+      "id": "w-90a58270966c",
+      "machine": "m-500714291add",
+      "project": "p-2eeaff5c002a",
+      "bot": "b-279f8176311a",
+      "home": false,
+      "state": "working",
+      "agents": 1,
+      "createdAt": 1800000058000,
       "lastActivity": 1800000058000
     },
     {
@@ -332,7 +367,7 @@
       "state": "finished",
       "agents": 1,
       "createdAt": 1799913600000,
-      "lastActivity": 1800000052000
+      "lastActivity": 1800000008000
     },
     {
       "id": "w-b41c9901e1c4",
@@ -340,10 +375,10 @@
       "project": "p-9ad3945bb05e",
       "bot": "b-4b6a5d005286",
       "home": false,
-      "state": "finished",
+      "state": "working",
       "agents": 1,
       "createdAt": 1800000000000,
-      "lastActivity": 1800000044000
+      "lastActivity": 1800000058000
     },
     {
       "id": "w-b8ec29fe4e88",
@@ -353,32 +388,43 @@
       "state": "finished",
       "agents": 1,
       "createdAt": 1799913600000,
-      "lastActivity": 1800000056000
+      "lastActivity": 1800000046000
     },
     {
       "id": "w-b98af5c3948d",
       "machine": "m-500714291add",
-      "project": "p-2eeaff5c002a",
-      "bot": "b-88677dd59b91",
+      "project": "p-f5c5074eded9",
+      "bot": "b-279f8176311a",
       "home": false,
       "state": "finished",
       "agents": 1,
       "pr": {
-        "number": 122,
+        "number": 116,
         "state": "open"
       },
-      "createdAt": 1800000020000,
-      "lastActivity": 1800000058000
+      "createdAt": 1800000030000,
+      "lastActivity": 1800000034000
+    },
+    {
+      "id": "w-d13f5dc676bf",
+      "machine": "m-81c05a962eff",
+      "project": "p-2eeaff5c002a",
+      "bot": "b-05558a307847",
+      "home": false,
+      "state": "working",
+      "agents": 1,
+      "createdAt": 1799996400000,
+      "lastActivity": 1799998200000
     },
     {
       "id": "w-d23fbc7ad44f",
       "machine": "m-81c05a962eff",
       "bot": "b-4b6a5d005286",
       "home": true,
-      "state": "working",
+      "state": "finished",
       "agents": 1,
       "createdAt": 1799913600000,
-      "lastActivity": 1800000058000
+      "lastActivity": 1800000000000
     },
     {
       "id": "w-f2f99acc7123",
@@ -388,18 +434,7 @@
       "state": "finished",
       "agents": 1,
       "createdAt": 1799913600000,
-      "lastActivity": 1800000036000
-    },
-    {
-      "id": "w-f910693a2567",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "home": false,
-      "state": "working",
-      "agents": 1,
-      "createdAt": 1800000034000,
-      "lastActivity": 1800000058000
+      "lastActivity": 1800000018000
     }
   ],
   "agents": [
@@ -412,8 +447,8 @@
       "agentType": "claude",
       "name": "Tinker",
       "state": "finished",
-      "since": 1800000022000,
-      "lastActivity": 1800000022000
+      "since": 1800000050000,
+      "lastActivity": 1800000050000
     },
     {
       "id": "a-15f5e64a0dba",
@@ -424,22 +459,22 @@
       "role": "worker",
       "agentType": "claude",
       "name": "Lamplighter",
-      "state": "finished",
-      "since": 1800000036000,
-      "lastActivity": 1800000036000
+      "state": "waiting",
+      "since": 1800000052000,
+      "lastActivity": 1800000052000
     },
     {
-      "id": "a-26ea85dc35b8",
+      "id": "a-221978c97534",
       "machine": "m-81c05a962eff",
-      "workspace": "w-04c42bc4acc6",
-      "project": "p-f5c5074eded9",
-      "bot": "b-4b6a5d005286",
+      "workspace": "w-d13f5dc676bf",
+      "project": "p-2eeaff5c002a",
+      "bot": "b-05558a307847",
       "role": "worker",
       "agentType": "claude",
-      "name": "Cartographer",
-      "state": "finished",
-      "since": 1800000054000,
-      "lastActivity": 1800000054000
+      "name": "Archivist",
+      "state": "working",
+      "since": 1799997000000,
+      "lastActivity": 1799998200000
     },
     {
       "id": "a-280fab6ae7c9",
@@ -450,8 +485,8 @@
       "agentType": "claude",
       "name": "Lamplighter",
       "state": "finished",
-      "since": 1799999940000,
-      "lastActivity": 1799999940000
+      "since": 1800000028000,
+      "lastActivity": 1800000028000
     },
     {
       "id": "a-5afd244ebeb9",
@@ -461,35 +496,22 @@
       "role": "chat",
       "agentType": "claude",
       "name": "Cartographer",
-      "state": "working",
-      "since": 1800000058000,
-      "lastActivity": 1800000058000
+      "state": "finished",
+      "since": 1799999940000,
+      "lastActivity": 1799999940000
     },
     {
-      "id": "a-60294c90c0ea",
-      "machine": "m-81c05a962eff",
-      "workspace": "w-6f74bc068a9b",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
+      "id": "a-721ff0278c52",
+      "machine": "m-500714291add",
+      "workspace": "w-660b2b50d554",
+      "project": "p-df802c1566d9",
+      "bot": "b-279f8176311a",
       "role": "worker",
       "agentType": "claude",
-      "name": "Lamplighter",
-      "state": "working",
-      "since": 1800000052000,
-      "lastActivity": 1800000058000
-    },
-    {
-      "id": "a-6aa424479437",
-      "machine": "m-81c05a962eff",
-      "workspace": "w-13a3d0075ad3",
-      "project": "p-0076ce7b30ab",
-      "bot": "b-3a8ba902b7d1",
-      "role": "worker",
-      "agentType": "claude",
-      "name": "Ferryman",
-      "state": "working",
-      "since": 1800000044000,
-      "lastActivity": 1800000058000
+      "name": "Tinker",
+      "state": "finished",
+      "since": 1800000056000,
+      "lastActivity": 1800000056000
     },
     {
       "id": "a-72c94064e9fa",
@@ -500,8 +522,8 @@
       "agentType": "claude",
       "name": "Ferryman",
       "state": "finished",
-      "since": 1800000052000,
-      "lastActivity": 1800000052000
+      "since": 1800000008000,
+      "lastActivity": 1800000008000
     },
     {
       "id": "a-8572cdb39950",
@@ -512,20 +534,46 @@
       "agentType": "claude",
       "name": "Archivist",
       "state": "finished",
-      "since": 1800000036000,
-      "lastActivity": 1800000036000
+      "since": 1800000018000,
+      "lastActivity": 1800000018000
+    },
+    {
+      "id": "a-874860e82fe6",
+      "machine": "m-81c05a962eff",
+      "workspace": "w-44790b7fb93e",
+      "project": "p-df802c1566d9",
+      "bot": "b-4b6a5d005286",
+      "role": "worker",
+      "agentType": "claude",
+      "name": "Cartographer",
+      "state": "waiting",
+      "since": 1800000058000,
+      "lastActivity": 1800000058000
     },
     {
       "id": "a-8abe7cba256b",
       "machine": "m-81c05a962eff",
       "workspace": "w-8fb8a05ccfc8",
-      "project": "p-404fcc583b21",
+      "project": "p-2eeaff5c002a",
       "bot": "b-149ebf05833c",
       "role": "worker",
       "agentType": "claude",
       "name": "Lamplighter",
       "state": "working",
-      "since": 1800000046000,
+      "since": 1800000054000,
+      "lastActivity": 1800000058000
+    },
+    {
+      "id": "a-90c3020f910b",
+      "machine": "m-500714291add",
+      "workspace": "w-4ef4561b8640",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-279f8176311a",
+      "role": "worker",
+      "agentType": "claude",
+      "name": "Tinker",
+      "state": "working",
+      "since": 1800000050000,
       "lastActivity": 1800000058000
     },
     {
@@ -537,9 +585,22 @@
       "role": "worker",
       "agentType": "claude",
       "name": "Cartographer",
-      "state": "finished",
+      "state": "working",
       "since": 1800000044000,
-      "lastActivity": 1800000044000
+      "lastActivity": 1800000058000
+    },
+    {
+      "id": "a-afbeeb560885",
+      "machine": "m-81c05a962eff",
+      "workspace": "w-75377db89dca",
+      "project": "p-404fcc583b21",
+      "bot": "b-05558a307847",
+      "role": "worker",
+      "agentType": "claude",
+      "name": "Archivist",
+      "state": "finished",
+      "since": 1800000016000,
+      "lastActivity": 1800000016000
     },
     {
       "id": "a-b22599b1d3ed",
@@ -550,34 +611,34 @@
       "agentType": "claude",
       "name": "Clockmaker",
       "state": "finished",
-      "since": 1800000056000,
-      "lastActivity": 1800000056000
-    },
-    {
-      "id": "a-b309e608d2a2",
-      "machine": "m-500714291add",
-      "workspace": "w-f910693a2567",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "role": "worker",
-      "agentType": "claude",
-      "name": "Tinker",
-      "state": "working",
-      "since": 1800000052000,
-      "lastActivity": 1800000058000
+      "since": 1800000046000,
+      "lastActivity": 1800000046000
     },
     {
       "id": "a-c3ba54cef15f",
       "machine": "m-500714291add",
       "workspace": "w-b98af5c3948d",
-      "project": "p-2eeaff5c002a",
-      "bot": "b-88677dd59b91",
+      "project": "p-f5c5074eded9",
+      "bot": "b-279f8176311a",
       "role": "worker",
       "agentType": "claude",
-      "name": "Clockmaker",
+      "name": "Tinker",
       "state": "finished",
-      "since": 1800000054000,
-      "lastActivity": 1800000054000
+      "since": 1800000032000,
+      "lastActivity": 1800000032000
+    },
+    {
+      "id": "a-dbbff0072cf4",
+      "machine": "m-500714291add",
+      "workspace": "w-90a58270966c",
+      "project": "p-2eeaff5c002a",
+      "bot": "b-279f8176311a",
+      "role": "worker",
+      "agentType": "claude",
+      "name": "Tinker",
+      "state": "working",
+      "since": 1800000058000,
+      "lastActivity": 1800000058000
     },
     {
       "id": "a-e1ab06cf2172",
@@ -589,15 +650,28 @@
       "agentType": "claude",
       "name": "Lamplighter",
       "state": "finished",
-      "since": 1800000042000,
-      "lastActivity": 1800000042000
+      "since": 1800000044000,
+      "lastActivity": 1800000044000
+    },
+    {
+      "id": "a-f83ee149c6ca",
+      "machine": "m-500714291add",
+      "workspace": "w-4c1199fd6515",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
+      "role": "worker",
+      "agentType": "claude",
+      "name": "Clockmaker",
+      "state": "finished",
+      "since": 1800000036000,
+      "lastActivity": 1800000036000
     }
   ],
   "totals": {
     "idle": 0,
     "working": 5,
-    "waiting": 0,
-    "finished": 10
+    "waiting": 2,
+    "finished": 11
   },
   "events": [
     {
@@ -952,34 +1026,24 @@
     {
       "id": 38,
       "ts": 1800000020000,
-      "kind": "workspace.opened",
+      "kind": "agent.started",
       "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa"
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-444428a9e5d8",
+      "agent": "a-15f5e64a0dba"
     },
     {
       "id": 39,
       "ts": 1800000020000,
-      "kind": "pr.merged",
+      "kind": "agent.started",
       "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-05558a307847",
-      "workspace": "w-75377db89dca",
-      "pr": 113
+      "bot": "b-149ebf05833c",
+      "workspace": "w-74a1210d7e5e",
+      "agent": "a-280fab6ae7c9"
     },
     {
       "id": 40,
-      "ts": 1800000020000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "agent": "a-64a03a26104e"
-    },
-    {
-      "id": 41,
       "ts": 1800000020000,
       "kind": "agent.started",
       "machine": "m-81c05a962eff",
@@ -989,81 +1053,97 @@
       "agent": "a-a21ad58a9ecd"
     },
     {
+      "id": 41,
+      "ts": 1800000022000,
+      "kind": "agent.waiting",
+      "machine": "m-81c05a962eff",
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-444428a9e5d8",
+      "agent": "a-15f5e64a0dba"
+    },
+    {
       "id": 42,
-      "ts": 1800000020000,
-      "kind": "workspace.opened",
-      "machine": "m-500714291add",
-      "project": "p-2eeaff5c002a",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-b98af5c3948d"
+      "ts": 1800000022000,
+      "kind": "agent.started",
+      "machine": "m-81c05a962eff",
+      "project": "p-df802c1566d9",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-44790b7fb93e",
+      "agent": "a-874860e82fe6"
     },
     {
       "id": 43,
-      "ts": 1800000020000,
-      "kind": "agent.started",
-      "machine": "m-500714291add",
-      "bot": "b-279f8176311a",
-      "workspace": "w-5c7303345979",
-      "agent": "a-0bb0950820f5"
+      "ts": 1800000022000,
+      "kind": "agent.waiting",
+      "machine": "m-81c05a962eff",
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-5bc3c4845cd2",
+      "agent": "a-e1ab06cf2172"
     },
     {
       "id": 44,
-      "ts": 1800000020000,
-      "kind": "agent.waiting",
+      "ts": 1800000022000,
+      "kind": "workspace.opened",
       "machine": "m-500714291add",
-      "project": "p-2eeaff5c002a",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-b98af5c3948d",
-      "agent": "a-c3ba54cef15f"
+      "project": "p-df802c1566d9",
+      "bot": "b-279f8176311a",
+      "workspace": "w-660b2b50d554"
     },
     {
       "id": 45,
-      "ts": 1800000020000,
-      "kind": "agent.waiting",
+      "ts": 1800000022000,
+      "kind": "agent.started",
       "machine": "m-500714291add",
-      "project": "p-0076ce7b30ab",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-4c1199fd6515",
-      "agent": "a-f83ee149c6ca"
+      "project": "p-df802c1566d9",
+      "bot": "b-279f8176311a",
+      "workspace": "w-660b2b50d554",
+      "agent": "a-721ff0278c52"
     },
     {
       "id": 46,
-      "ts": 1800000020000,
-      "kind": "merge",
-      "project": "p-404fcc583b21",
-      "files": 9
+      "ts": 1800000022000,
+      "kind": "commit",
+      "machine": "m-81c05a962eff",
+      "project": "p-f5c5074eded9",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-04c42bc4acc6",
+      "files": 3
     },
     {
       "id": 47,
-      "ts": 1800000022000,
-      "kind": "workspace.opened",
+      "ts": 1800000024000,
+      "kind": "agent.started",
       "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7"
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-5bc3c4845cd2",
+      "agent": "a-e1ab06cf2172"
     },
     {
       "id": 48,
-      "ts": 1800000022000,
-      "kind": "agent.started",
+      "ts": 1800000026000,
+      "kind": "agent.finished",
       "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
+      "project": "p-f5c5074eded9",
       "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7",
-      "agent": "a-34caeca50ae4"
+      "workspace": "w-04c42bc4acc6",
+      "agent": "a-26ea85dc35b8"
     },
     {
       "id": 49,
-      "ts": 1800000022000,
-      "kind": "agent.finished",
-      "machine": "m-500714291add",
-      "bot": "b-279f8176311a",
-      "workspace": "w-5c7303345979",
-      "agent": "a-0bb0950820f5"
+      "ts": 1800000026000,
+      "kind": "commit",
+      "machine": "m-81c05a962eff",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-b41c9901e1c4",
+      "files": 6
     },
     {
       "id": 50,
-      "ts": 1800000024000,
+      "ts": 1800000028000,
       "kind": "agent.started",
       "machine": "m-81c05a962eff",
       "project": "p-f5c5074eded9",
@@ -1073,145 +1153,55 @@
     },
     {
       "id": 51,
-      "ts": 1800000024000,
-      "kind": "agent.waiting",
+      "ts": 1800000028000,
+      "kind": "agent.finished",
       "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-04c42bc4acc6",
-      "agent": "a-26ea85dc35b8"
+      "bot": "b-149ebf05833c",
+      "workspace": "w-74a1210d7e5e",
+      "agent": "a-280fab6ae7c9"
     },
     {
       "id": 52,
-      "ts": 1800000024000,
-      "kind": "workspace.opened",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-d56577e61af3"
+      "ts": 1800000030000,
+      "kind": "agent.waiting",
+      "machine": "m-81c05a962eff",
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-5bc3c4845cd2",
+      "agent": "a-e1ab06cf2172"
     },
     {
       "id": 53,
-      "ts": 1800000024000,
+      "ts": 1800000030000,
+      "kind": "workspace.opened",
+      "machine": "m-500714291add",
+      "project": "p-f5c5074eded9",
+      "bot": "b-279f8176311a",
+      "workspace": "w-b98af5c3948d"
+    },
+    {
+      "id": 54,
+      "ts": 1800000030000,
       "kind": "agent.started",
       "machine": "m-500714291add",
-      "project": "p-2eeaff5c002a",
-      "bot": "b-88677dd59b91",
+      "project": "p-f5c5074eded9",
+      "bot": "b-279f8176311a",
       "workspace": "w-b98af5c3948d",
       "agent": "a-c3ba54cef15f"
     },
     {
-      "id": 54,
-      "ts": 1800000024000,
-      "kind": "agent.started",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-d56577e61af3",
-      "agent": "a-ebded76fb0ee"
-    },
-    {
       "id": 55,
-      "ts": 1800000024000,
-      "kind": "commit",
+      "ts": 1800000032000,
+      "kind": "pr.opened",
       "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
+      "project": "p-f5c5074eded9",
       "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7",
-      "files": 3
+      "workspace": "w-04c42bc4acc6",
+      "pr": 116
     },
     {
       "id": 56,
-      "ts": 1800000026000,
-      "kind": "agent.waiting",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-444428a9e5d8",
-      "agent": "a-15f5e64a0dba"
-    },
-    {
-      "id": 57,
-      "ts": 1800000026000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-04c42bc4acc6",
-      "agent": "a-26ea85dc35b8"
-    },
-    {
-      "id": 58,
-      "ts": 1800000026000,
-      "kind": "agent.waiting",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7",
-      "agent": "a-34caeca50ae4"
-    },
-    {
-      "id": 59,
-      "ts": 1800000028000,
-      "kind": "workspace.closed",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-05558a307847",
-      "workspace": "w-75377db89dca"
-    },
-    {
-      "id": 60,
-      "ts": 1800000028000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-444428a9e5d8",
-      "agent": "a-15f5e64a0dba"
-    },
-    {
-      "id": 61,
-      "ts": 1800000028000,
-      "kind": "agent.waiting",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-04c42bc4acc6",
-      "agent": "a-26ea85dc35b8"
-    },
-    {
-      "id": 62,
-      "ts": 1800000028000,
-      "kind": "agent.closed",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-05558a307847",
-      "workspace": "w-75377db89dca",
-      "agent": "a-afbeeb560885"
-    },
-    {
-      "id": 63,
-      "ts": 1800000028000,
-      "kind": "commit",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "files": 4
-    },
-    {
-      "id": 64,
-      "ts": 1800000030000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7",
-      "agent": "a-34caeca50ae4"
-    },
-    {
-      "id": 65,
-      "ts": 1800000030000,
+      "ts": 1800000032000,
       "kind": "pr.merged",
       "machine": "m-500714291add",
       "project": "p-df802c1566d9",
@@ -1220,9 +1210,86 @@
       "pr": 114
     },
     {
-      "id": 66,
-      "ts": 1800000030000,
+      "id": 57,
+      "ts": 1800000032000,
+      "kind": "agent.finished",
+      "machine": "m-500714291add",
+      "project": "p-f5c5074eded9",
+      "bot": "b-279f8176311a",
+      "workspace": "w-b98af5c3948d",
+      "agent": "a-c3ba54cef15f"
+    },
+    {
+      "id": 58,
+      "ts": 1800000032000,
+      "kind": "merge",
+      "project": "p-df802c1566d9",
+      "files": 8
+    },
+    {
+      "id": 59,
+      "ts": 1800000032000,
+      "kind": "commit",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-4c1199fd6515",
+      "files": 1
+    },
+    {
+      "id": 60,
+      "ts": 1800000034000,
+      "kind": "agent.waiting",
+      "machine": "m-81c05a962eff",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-b41c9901e1c4",
+      "agent": "a-a21ad58a9ecd"
+    },
+    {
+      "id": 61,
+      "ts": 1800000034000,
+      "kind": "pr.opened",
+      "machine": "m-500714291add",
+      "project": "p-f5c5074eded9",
+      "bot": "b-279f8176311a",
+      "workspace": "w-b98af5c3948d",
+      "pr": 116
+    },
+    {
+      "id": 62,
+      "ts": 1800000034000,
+      "kind": "commit",
+      "machine": "m-500714291add",
+      "project": "p-df802c1566d9",
+      "bot": "b-279f8176311a",
+      "workspace": "w-660b2b50d554",
+      "files": 6
+    },
+    {
+      "id": 63,
+      "ts": 1800000036000,
       "kind": "agent.started",
+      "machine": "m-81c05a962eff",
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-5bc3c4845cd2",
+      "agent": "a-e1ab06cf2172"
+    },
+    {
+      "id": 64,
+      "ts": 1800000036000,
+      "kind": "agent.waiting",
+      "machine": "m-500714291add",
+      "project": "p-df802c1566d9",
+      "bot": "b-279f8176311a",
+      "workspace": "w-660b2b50d554",
+      "agent": "a-721ff0278c52"
+    },
+    {
+      "id": 65,
+      "ts": 1800000036000,
+      "kind": "agent.finished",
       "machine": "m-500714291add",
       "project": "p-0076ce7b30ab",
       "bot": "b-88677dd59b91",
@@ -1230,172 +1297,46 @@
       "agent": "a-f83ee149c6ca"
     },
     {
-      "id": 67,
-      "ts": 1800000030000,
-      "kind": "commit",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "files": 2
-    },
-    {
-      "id": 68,
-      "ts": 1800000030000,
-      "kind": "merge",
-      "project": "p-df802c1566d9",
-      "files": 5
-    },
-    {
-      "id": 69,
-      "ts": 1800000032000,
-      "kind": "agent.finished",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7",
-      "agent": "a-34caeca50ae4"
-    },
-    {
-      "id": 70,
-      "ts": 1800000032000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "bot": "b-05558a307847",
-      "workspace": "w-f2f99acc7123",
-      "agent": "a-8572cdb39950"
-    },
-    {
-      "id": 71,
-      "ts": 1800000032000,
-      "kind": "agent.finished",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-d56577e61af3",
-      "agent": "a-ebded76fb0ee"
-    },
-    {
-      "id": 72,
-      "ts": 1800000032000,
-      "kind": "commit",
-      "machine": "m-500714291add",
-      "project": "p-2eeaff5c002a",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-b98af5c3948d",
-      "files": 3
-    },
-    {
-      "id": 73,
-      "ts": 1800000034000,
-      "kind": "agent.waiting",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "agent": "a-64a03a26104e"
-    },
-    {
-      "id": 74,
-      "ts": 1800000034000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-44790b7fb93e",
-      "agent": "a-874860e82fe6"
-    },
-    {
-      "id": 75,
-      "ts": 1800000034000,
+      "id": 66,
+      "ts": 1800000038000,
       "kind": "pr.opened",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-d56577e61af3",
-      "pr": 119
-    },
-    {
-      "id": 76,
-      "ts": 1800000034000,
-      "kind": "workspace.opened",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-f910693a2567"
-    },
-    {
-      "id": 77,
-      "ts": 1800000034000,
-      "kind": "agent.started",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-f910693a2567",
-      "agent": "a-b309e608d2a2"
-    },
-    {
-      "id": 78,
-      "ts": 1800000034000,
-      "kind": "commit",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-444428a9e5d8",
-      "files": 4
-    },
-    {
-      "id": 79,
-      "ts": 1800000034000,
-      "kind": "commit",
       "machine": "m-500714291add",
       "project": "p-0076ce7b30ab",
       "bot": "b-88677dd59b91",
       "workspace": "w-4c1199fd6515",
-      "files": 6
+      "pr": 117
     },
     {
-      "id": 80,
-      "ts": 1800000036000,
-      "kind": "agent.finished",
+      "id": 67,
+      "ts": 1800000038000,
+      "kind": "workspace.opened",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-e1464893ed87"
+    },
+    {
+      "id": 68,
+      "ts": 1800000038000,
+      "kind": "commit",
       "machine": "m-81c05a962eff",
       "project": "p-f5c5074eded9",
       "bot": "b-149ebf05833c",
-      "workspace": "w-444428a9e5d8",
-      "agent": "a-15f5e64a0dba"
+      "workspace": "w-5bc3c4845cd2",
+      "files": 6
     },
     {
-      "id": 81,
-      "ts": 1800000036000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "agent": "a-64a03a26104e"
+      "id": 69,
+      "ts": 1800000040000,
+      "kind": "workspace.opened",
+      "machine": "m-500714291add",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-d56577e61af3"
     },
     {
-      "id": 82,
-      "ts": 1800000036000,
-      "kind": "agent.finished",
-      "machine": "m-81c05a962eff",
-      "bot": "b-05558a307847",
-      "workspace": "w-f2f99acc7123",
-      "agent": "a-8572cdb39950"
-    },
-    {
-      "id": 83,
-      "ts": 1800000036000,
-      "kind": "agent.finished",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-44790b7fb93e",
-      "agent": "a-874860e82fe6"
-    },
-    {
-      "id": 84,
-      "ts": 1800000038000,
+      "id": 70,
+      "ts": 1800000040000,
       "kind": "workspace.closed",
       "machine": "m-500714291add",
       "project": "p-df802c1566d9",
@@ -1403,18 +1344,27 @@
       "workspace": "w-df5d9ae95bef"
     },
     {
-      "id": 85,
-      "ts": 1800000038000,
-      "kind": "agent.waiting",
+      "id": 71,
+      "ts": 1800000040000,
+      "kind": "agent.started",
       "machine": "m-500714291add",
-      "project": "p-2eeaff5c002a",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-b98af5c3948d",
-      "agent": "a-c3ba54cef15f"
+      "bot": "b-279f8176311a",
+      "workspace": "w-5c7303345979",
+      "agent": "a-0bb0950820f5"
     },
     {
-      "id": 86,
-      "ts": 1800000038000,
+      "id": 72,
+      "ts": 1800000040000,
+      "kind": "agent.started",
+      "machine": "m-500714291add",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-d56577e61af3",
+      "agent": "a-ebded76fb0ee"
+    },
+    {
+      "id": 73,
+      "ts": 1800000040000,
       "kind": "agent.closed",
       "machine": "m-500714291add",
       "project": "p-df802c1566d9",
@@ -1423,142 +1373,68 @@
       "agent": "a-58a8a1f97c52"
     },
     {
-      "id": 87,
-      "ts": 1800000038000,
-      "kind": "commit",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-f910693a2567",
-      "files": 1
-    },
-    {
-      "id": 88,
-      "ts": 1800000040000,
-      "kind": "pr.opened",
+      "id": 74,
+      "ts": 1800000042000,
+      "kind": "agent.waiting",
       "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7",
-      "pr": 119
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-444428a9e5d8",
+      "agent": "a-15f5e64a0dba"
     },
     {
-      "id": 89,
-      "ts": 1800000040000,
-      "kind": "pr.opened",
+      "id": 75,
+      "ts": 1800000042000,
+      "kind": "agent.waiting",
       "machine": "m-81c05a962eff",
       "project": "p-df802c1566d9",
       "bot": "b-4b6a5d005286",
       "workspace": "w-44790b7fb93e",
-      "pr": 119
+      "agent": "a-874860e82fe6"
     },
     {
-      "id": 90,
-      "ts": 1800000040000,
-      "kind": "agent.finished",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "agent": "a-64a03a26104e"
-    },
-    {
-      "id": 91,
-      "ts": 1800000040000,
-      "kind": "pr.merged",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-d56577e61af3",
-      "pr": 119
-    },
-    {
-      "id": 92,
-      "ts": 1800000040000,
+      "id": 76,
+      "ts": 1800000042000,
       "kind": "agent.started",
       "machine": "m-500714291add",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-b8ec29fe4e88",
-      "agent": "a-b22599b1d3ed"
+      "project": "p-df802c1566d9",
+      "bot": "b-279f8176311a",
+      "workspace": "w-660b2b50d554",
+      "agent": "a-721ff0278c52"
     },
     {
-      "id": 93,
-      "ts": 1800000040000,
+      "id": 77,
+      "ts": 1800000042000,
       "kind": "agent.finished",
       "machine": "m-500714291add",
-      "project": "p-0076ce7b30ab",
+      "project": "p-9ad3945bb05e",
       "bot": "b-88677dd59b91",
-      "workspace": "w-4c1199fd6515",
-      "agent": "a-f83ee149c6ca"
+      "workspace": "w-d56577e61af3",
+      "agent": "a-ebded76fb0ee"
     },
     {
-      "id": 94,
-      "ts": 1800000040000,
-      "kind": "commit",
+      "id": 78,
+      "ts": 1800000044000,
+      "kind": "pr.merged",
+      "machine": "m-81c05a962eff",
+      "project": "p-f5c5074eded9",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-04c42bc4acc6",
+      "pr": 116
+    },
+    {
+      "id": 79,
+      "ts": 1800000044000,
+      "kind": "agent.started",
       "machine": "m-81c05a962eff",
       "project": "p-9ad3945bb05e",
       "bot": "b-4b6a5d005286",
       "workspace": "w-b41c9901e1c4",
-      "files": 6
+      "agent": "a-a21ad58a9ecd"
     },
     {
-      "id": 95,
-      "ts": 1800000040000,
-      "kind": "merge",
-      "project": "p-9ad3945bb05e",
-      "files": 8
-    },
-    {
-      "id": 96,
-      "ts": 1800000040000,
-      "kind": "commit",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-f910693a2567",
-      "files": 6
-    },
-    {
-      "id": 97,
-      "ts": 1800000042000,
-      "kind": "workspace.opened",
-      "machine": "m-81c05a962eff",
-      "project": "p-0076ce7b30ab",
-      "bot": "b-3a8ba902b7d1",
-      "workspace": "w-13a3d0075ad3"
-    },
-    {
-      "id": 98,
-      "ts": 1800000042000,
-      "kind": "pr.opened",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "pr": 120
-    },
-    {
-      "id": 99,
-      "ts": 1800000042000,
-      "kind": "workspace.closed",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-44790b7fb93e"
-    },
-    {
-      "id": 100,
-      "ts": 1800000042000,
-      "kind": "agent.waiting",
-      "machine": "m-81c05a962eff",
-      "project": "p-0076ce7b30ab",
-      "bot": "b-3a8ba902b7d1",
-      "workspace": "w-13a3d0075ad3",
-      "agent": "a-6aa424479437"
-    },
-    {
-      "id": 101,
-      "ts": 1800000042000,
+      "id": 80,
+      "ts": 1800000044000,
       "kind": "agent.finished",
       "machine": "m-81c05a962eff",
       "project": "p-f5c5074eded9",
@@ -1567,391 +1443,82 @@
       "agent": "a-e1ab06cf2172"
     },
     {
-      "id": 102,
-      "ts": 1800000042000,
-      "kind": "agent.closed",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-44790b7fb93e",
-      "agent": "a-874860e82fe6"
-    },
-    {
-      "id": 103,
-      "ts": 1800000042000,
-      "kind": "agent.waiting",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-f910693a2567",
-      "agent": "a-b309e608d2a2"
-    },
-    {
-      "id": 104,
+      "id": 81,
       "ts": 1800000044000,
-      "kind": "pr.merged",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7",
-      "pr": 119
-    },
-    {
-      "id": 105,
-      "ts": 1800000044000,
-      "kind": "pr.merged",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "pr": 120
-    },
-    {
-      "id": 106,
-      "ts": 1800000044000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-04c42bc4acc6",
-      "agent": "a-26ea85dc35b8"
-    },
-    {
-      "id": 107,
-      "ts": 1800000044000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-0076ce7b30ab",
-      "bot": "b-3a8ba902b7d1",
-      "workspace": "w-13a3d0075ad3",
-      "agent": "a-6aa424479437"
-    },
-    {
-      "id": 108,
-      "ts": 1800000044000,
-      "kind": "agent.finished",
-      "machine": "m-81c05a962eff",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-b41c9901e1c4",
-      "agent": "a-a21ad58a9ecd"
-    },
-    {
-      "id": 109,
-      "ts": 1800000044000,
-      "kind": "merge",
-      "project": "p-df802c1566d9",
-      "files": 4
-    },
-    {
-      "id": 110,
-      "ts": 1800000044000,
-      "kind": "merge",
-      "project": "p-df802c1566d9",
-      "files": 2
-    },
-    {
-      "id": 111,
-      "ts": 1800000046000,
-      "kind": "pr.opened",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-5bc3c4845cd2",
-      "pr": 121
-    },
-    {
-      "id": 112,
-      "ts": 1800000046000,
-      "kind": "workspace.opened",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-8fb8a05ccfc8"
-    },
-    {
-      "id": 113,
-      "ts": 1800000046000,
-      "kind": "agent.waiting",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-04c42bc4acc6",
-      "agent": "a-26ea85dc35b8"
-    },
-    {
-      "id": 114,
-      "ts": 1800000046000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-8fb8a05ccfc8",
-      "agent": "a-8abe7cba256b"
-    },
-    {
-      "id": 115,
-      "ts": 1800000046000,
       "kind": "pr.opened",
       "machine": "m-500714291add",
       "project": "p-0076ce7b30ab",
       "bot": "b-88677dd59b91",
-      "workspace": "w-4c1199fd6515",
-      "pr": 121
+      "workspace": "w-e1464893ed87",
+      "pr": 119
     },
     {
-      "id": 116,
+      "id": 82,
+      "ts": 1800000044000,
+      "kind": "workspace.opened",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-f910693a2567"
+    },
+    {
+      "id": 83,
+      "ts": 1800000044000,
+      "kind": "agent.started",
+      "machine": "m-500714291add",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-b8ec29fe4e88",
+      "agent": "a-b22599b1d3ed"
+    },
+    {
+      "id": 84,
+      "ts": 1800000044000,
+      "kind": "agent.started",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-f910693a2567",
+      "agent": "a-b309e608d2a2"
+    },
+    {
+      "id": 85,
+      "ts": 1800000044000,
+      "kind": "merge",
+      "project": "p-f5c5074eded9",
+      "files": 8
+    },
+    {
+      "id": 86,
       "ts": 1800000046000,
-      "kind": "commit",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-8fb8a05ccfc8",
-      "files": 1
-    },
-    {
-      "id": 117,
-      "ts": 1800000048000,
-      "kind": "pr.opened",
+      "kind": "agent.started",
       "machine": "m-81c05a962eff",
       "project": "p-f5c5074eded9",
       "bot": "b-149ebf05833c",
       "workspace": "w-444428a9e5d8",
-      "pr": 121
+      "agent": "a-15f5e64a0dba"
     },
     {
-      "id": 118,
-      "ts": 1800000048000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-04c42bc4acc6",
-      "agent": "a-26ea85dc35b8"
-    },
-    {
-      "id": 119,
-      "ts": 1800000048000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "bot": "b-3a8ba902b7d1",
-      "workspace": "w-91edb3b6265f",
-      "agent": "a-72c94064e9fa"
-    },
-    {
-      "id": 120,
-      "ts": 1800000048000,
-      "kind": "pr.merged",
-      "machine": "m-500714291add",
-      "project": "p-0076ce7b30ab",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-4c1199fd6515",
-      "pr": 121
-    },
-    {
-      "id": 121,
-      "ts": 1800000048000,
-      "kind": "workspace.closed",
+      "id": 87,
+      "ts": 1800000046000,
+      "kind": "pr.opened",
       "machine": "m-500714291add",
       "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-d56577e61af3"
-    },
-    {
-      "id": 122,
-      "ts": 1800000048000,
-      "kind": "agent.started",
-      "machine": "m-500714291add",
-      "project": "p-2eeaff5c002a",
       "bot": "b-88677dd59b91",
-      "workspace": "w-b98af5c3948d",
-      "agent": "a-c3ba54cef15f"
-    },
-    {
-      "id": 123,
-      "ts": 1800000048000,
-      "kind": "agent.closed",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
       "workspace": "w-d56577e61af3",
-      "agent": "a-ebded76fb0ee"
+      "pr": 119
     },
     {
-      "id": 124,
-      "ts": 1800000048000,
-      "kind": "commit",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-8fb8a05ccfc8",
-      "files": 3
-    },
-    {
-      "id": 125,
-      "ts": 1800000048000,
-      "kind": "merge",
-      "project": "p-0076ce7b30ab",
-      "files": 8
-    },
-    {
-      "id": 126,
-      "ts": 1800000050000,
-      "kind": "commit",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-04c42bc4acc6",
-      "files": 4
-    },
-    {
-      "id": 127,
-      "ts": 1800000052000,
-      "kind": "workspace.opened",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-6f74bc068a9b"
-    },
-    {
-      "id": 128,
-      "ts": 1800000052000,
-      "kind": "workspace.closed",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7"
-    },
-    {
-      "id": 129,
-      "ts": 1800000052000,
-      "kind": "workspace.closed",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa"
-    },
-    {
-      "id": 130,
-      "ts": 1800000052000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-6f74bc068a9b",
-      "agent": "a-60294c90c0ea"
-    },
-    {
-      "id": 131,
-      "ts": 1800000052000,
-      "kind": "agent.finished",
-      "machine": "m-81c05a962eff",
-      "bot": "b-3a8ba902b7d1",
-      "workspace": "w-91edb3b6265f",
-      "agent": "a-72c94064e9fa"
-    },
-    {
-      "id": 132,
-      "ts": 1800000052000,
-      "kind": "agent.closed",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-36ca7814efa7",
-      "agent": "a-34caeca50ae4"
-    },
-    {
-      "id": 133,
-      "ts": 1800000052000,
-      "kind": "agent.closed",
-      "machine": "m-81c05a962eff",
-      "project": "p-df802c1566d9",
-      "bot": "b-05558a307847",
-      "workspace": "w-664c63dc88aa",
-      "agent": "a-64a03a26104e"
-    },
-    {
-      "id": 134,
-      "ts": 1800000052000,
-      "kind": "agent.started",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-f910693a2567",
-      "agent": "a-b309e608d2a2"
-    },
-    {
-      "id": 135,
-      "ts": 1800000052000,
-      "kind": "commit",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-6f74bc068a9b",
-      "files": 1
-    },
-    {
-      "id": 136,
-      "ts": 1800000054000,
-      "kind": "agent.finished",
-      "machine": "m-81c05a962eff",
-      "project": "p-f5c5074eded9",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-04c42bc4acc6",
-      "agent": "a-26ea85dc35b8"
-    },
-    {
-      "id": 137,
-      "ts": 1800000054000,
-      "kind": "agent.finished",
-      "machine": "m-500714291add",
-      "project": "p-2eeaff5c002a",
-      "bot": "b-88677dd59b91",
-      "workspace": "w-b98af5c3948d",
-      "agent": "a-c3ba54cef15f"
-    },
-    {
-      "id": 138,
-      "ts": 1800000054000,
-      "kind": "commit",
-      "machine": "m-81c05a962eff",
-      "project": "p-0076ce7b30ab",
-      "bot": "b-3a8ba902b7d1",
-      "workspace": "w-13a3d0075ad3",
-      "files": 1
-    },
-    {
-      "id": 139,
-      "ts": 1800000054000,
-      "kind": "commit",
-      "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-8fb8a05ccfc8",
-      "files": 1
-    },
-    {
-      "id": 140,
-      "ts": 1800000054000,
-      "kind": "commit",
-      "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
-      "bot": "b-279f8176311a",
-      "workspace": "w-f910693a2567",
-      "files": 2
-    },
-    {
-      "id": 141,
-      "ts": 1800000056000,
+      "id": 88,
+      "ts": 1800000046000,
       "kind": "workspace.closed",
       "machine": "m-500714291add",
       "project": "p-0076ce7b30ab",
       "bot": "b-88677dd59b91",
-      "workspace": "w-4c1199fd6515"
+      "workspace": "w-e1464893ed87"
     },
     {
-      "id": 142,
-      "ts": 1800000056000,
+      "id": 89,
+      "ts": 1800000046000,
       "kind": "agent.finished",
       "machine": "m-500714291add",
       "bot": "b-88677dd59b91",
@@ -1959,63 +1526,304 @@
       "agent": "a-b22599b1d3ed"
     },
     {
-      "id": 143,
-      "ts": 1800000056000,
+      "id": 90,
+      "ts": 1800000046000,
+      "kind": "agent.finished",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-f910693a2567",
+      "agent": "a-b309e608d2a2"
+    },
+    {
+      "id": 91,
+      "ts": 1800000046000,
       "kind": "agent.closed",
       "machine": "m-500714291add",
       "project": "p-0076ce7b30ab",
       "bot": "b-88677dd59b91",
-      "workspace": "w-4c1199fd6515",
-      "agent": "a-f83ee149c6ca"
+      "workspace": "w-e1464893ed87",
+      "agent": "a-43b2f6e076da"
     },
     {
-      "id": 144,
-      "ts": 1800000056000,
+      "id": 92,
+      "ts": 1800000046000,
       "kind": "commit",
       "machine": "m-81c05a962eff",
-      "project": "p-404fcc583b21",
-      "bot": "b-149ebf05833c",
-      "workspace": "w-8fb8a05ccfc8",
-      "files": 3
+      "project": "p-9ad3945bb05e",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-b41c9901e1c4",
+      "files": 4
     },
     {
-      "id": 145,
-      "ts": 1800000058000,
+      "id": 93,
+      "ts": 1800000048000,
       "kind": "pr.opened",
+      "machine": "m-81c05a962eff",
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-5bc3c4845cd2",
+      "pr": 119
+    },
+    {
+      "id": 94,
+      "ts": 1800000048000,
+      "kind": "agent.started",
+      "machine": "m-81c05a962eff",
+      "project": "p-df802c1566d9",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-44790b7fb93e",
+      "agent": "a-874860e82fe6"
+    },
+    {
+      "id": 95,
+      "ts": 1800000048000,
+      "kind": "pr.merged",
+      "machine": "m-500714291add",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-d56577e61af3",
+      "pr": 119
+    },
+    {
+      "id": 96,
+      "ts": 1800000048000,
+      "kind": "merge",
+      "project": "p-9ad3945bb05e",
+      "files": 6
+    },
+    {
+      "id": 97,
+      "ts": 1800000050000,
+      "kind": "workspace.opened",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-279f8176311a",
+      "workspace": "w-4ef4561b8640"
+    },
+    {
+      "id": 98,
+      "ts": 1800000050000,
+      "kind": "agent.finished",
+      "machine": "m-500714291add",
+      "bot": "b-279f8176311a",
+      "workspace": "w-5c7303345979",
+      "agent": "a-0bb0950820f5"
+    },
+    {
+      "id": 99,
+      "ts": 1800000050000,
+      "kind": "agent.started",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-279f8176311a",
+      "workspace": "w-4ef4561b8640",
+      "agent": "a-90c3020f910b"
+    },
+    {
+      "id": 100,
+      "ts": 1800000050000,
+      "kind": "commit",
+      "machine": "m-81c05a962eff",
+      "project": "p-df802c1566d9",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-44790b7fb93e",
+      "files": 6
+    },
+    {
+      "id": 101,
+      "ts": 1800000052000,
+      "kind": "workspace.closed",
+      "machine": "m-81c05a962eff",
+      "project": "p-f5c5074eded9",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-04c42bc4acc6"
+    },
+    {
+      "id": 102,
+      "ts": 1800000052000,
+      "kind": "agent.waiting",
+      "machine": "m-81c05a962eff",
+      "project": "p-f5c5074eded9",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-444428a9e5d8",
+      "agent": "a-15f5e64a0dba"
+    },
+    {
+      "id": 103,
+      "ts": 1800000052000,
+      "kind": "agent.closed",
       "machine": "m-81c05a962eff",
       "project": "p-f5c5074eded9",
       "bot": "b-4b6a5d005286",
       "workspace": "w-04c42bc4acc6",
-      "pr": 122
+      "agent": "a-26ea85dc35b8"
     },
     {
-      "id": 146,
-      "ts": 1800000058000,
-      "kind": "agent.started",
-      "machine": "m-81c05a962eff",
-      "bot": "b-4b6a5d005286",
-      "workspace": "w-d23fbc7ad44f",
-      "agent": "a-5afd244ebeb9"
-    },
-    {
-      "id": 147,
-      "ts": 1800000058000,
+      "id": 104,
+      "ts": 1800000052000,
       "kind": "pr.opened",
       "machine": "m-500714291add",
-      "project": "p-2eeaff5c002a",
+      "project": "p-0076ce7b30ab",
       "bot": "b-88677dd59b91",
-      "workspace": "w-b98af5c3948d",
-      "pr": 122
+      "workspace": "w-f910693a2567",
+      "pr": 120
     },
     {
-      "id": 148,
-      "ts": 1800000058000,
+      "id": 105,
+      "ts": 1800000052000,
+      "kind": "commit",
+      "machine": "m-81c05a962eff",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-b41c9901e1c4",
+      "files": 4
+    },
+    {
+      "id": 106,
+      "ts": 1800000052000,
+      "kind": "commit",
+      "machine": "m-81c05a962eff",
+      "project": "p-df802c1566d9",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-44790b7fb93e",
+      "files": 6
+    },
+    {
+      "id": 107,
+      "ts": 1800000052000,
       "kind": "commit",
       "machine": "m-500714291add",
-      "project": "p-9ad3945bb05e",
+      "project": "p-0076ce7b30ab",
       "bot": "b-279f8176311a",
+      "workspace": "w-4ef4561b8640",
+      "files": 1
+    },
+    {
+      "id": 108,
+      "ts": 1800000054000,
+      "kind": "workspace.opened",
+      "machine": "m-81c05a962eff",
+      "project": "p-2eeaff5c002a",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-8fb8a05ccfc8"
+    },
+    {
+      "id": 109,
+      "ts": 1800000054000,
+      "kind": "agent.started",
+      "machine": "m-81c05a962eff",
+      "project": "p-2eeaff5c002a",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-8fb8a05ccfc8",
+      "agent": "a-8abe7cba256b"
+    },
+    {
+      "id": 110,
+      "ts": 1800000054000,
+      "kind": "workspace.closed",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-f910693a2567"
+    },
+    {
+      "id": 111,
+      "ts": 1800000054000,
+      "kind": "agent.closed",
+      "machine": "m-500714291add",
+      "project": "p-0076ce7b30ab",
+      "bot": "b-88677dd59b91",
       "workspace": "w-f910693a2567",
-      "files": 4
+      "agent": "a-b309e608d2a2"
+    },
+    {
+      "id": 112,
+      "ts": 1800000054000,
+      "kind": "commit",
+      "machine": "m-81c05a962eff",
+      "project": "p-2eeaff5c002a",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-8fb8a05ccfc8",
+      "files": 2
+    },
+    {
+      "id": 113,
+      "ts": 1800000056000,
+      "kind": "workspace.closed",
+      "machine": "m-500714291add",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-d56577e61af3"
+    },
+    {
+      "id": 114,
+      "ts": 1800000056000,
+      "kind": "agent.finished",
+      "machine": "m-500714291add",
+      "project": "p-df802c1566d9",
+      "bot": "b-279f8176311a",
+      "workspace": "w-660b2b50d554",
+      "agent": "a-721ff0278c52"
+    },
+    {
+      "id": 115,
+      "ts": 1800000056000,
+      "kind": "agent.closed",
+      "machine": "m-500714291add",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-88677dd59b91",
+      "workspace": "w-d56577e61af3",
+      "agent": "a-ebded76fb0ee"
+    },
+    {
+      "id": 116,
+      "ts": 1800000056000,
+      "kind": "commit",
+      "machine": "m-81c05a962eff",
+      "project": "p-9ad3945bb05e",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-b41c9901e1c4",
+      "files": 1
+    },
+    {
+      "id": 117,
+      "ts": 1800000056000,
+      "kind": "commit",
+      "machine": "m-81c05a962eff",
+      "project": "p-2eeaff5c002a",
+      "bot": "b-149ebf05833c",
+      "workspace": "w-8fb8a05ccfc8",
+      "files": 2
+    },
+    {
+      "id": 118,
+      "ts": 1800000058000,
+      "kind": "agent.waiting",
+      "machine": "m-81c05a962eff",
+      "project": "p-df802c1566d9",
+      "bot": "b-4b6a5d005286",
+      "workspace": "w-44790b7fb93e",
+      "agent": "a-874860e82fe6"
+    },
+    {
+      "id": 119,
+      "ts": 1800000058000,
+      "kind": "workspace.opened",
+      "machine": "m-500714291add",
+      "project": "p-2eeaff5c002a",
+      "bot": "b-279f8176311a",
+      "workspace": "w-90a58270966c"
+    },
+    {
+      "id": 120,
+      "ts": 1800000058000,
+      "kind": "agent.started",
+      "machine": "m-500714291add",
+      "project": "p-2eeaff5c002a",
+      "bot": "b-279f8176311a",
+      "workspace": "w-90a58270966c",
+      "agent": "a-dbbff0072cf4"
     }
   ]
 }

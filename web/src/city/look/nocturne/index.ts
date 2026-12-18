@@ -1,12 +1,16 @@
-// The nocturne look (docs/city/art-direction.md): a Grimshaw nocturne cut
-// out of paper. Flat-shaded silhouettes in layers that lighten toward a
-// green-gold haze, painted light, and wet reflections on the river and the
-// streets. Every tier draws the same set; the higher ones add planar
-// reflections, shadows and (in view/post.ts) bloom and a grade.
+// The nocturne look (docs/city/art-direction.md, round 3): a crooked blue
+// stage set. Flat-shaded silhouettes staged in depth layers that step from
+// ink to pale mist blue, painted light (warm windows and gas lamps, black-light
+// lanterns for the agents, ghost-light on the Crooked Hour), and wet
+// reflections on the river and the streets. Every tier draws the same set;
+// the higher ones add planar reflections, shadows and (in view/post.ts) bloom
+// and a grade.
 
 import {
   AmbientLight,
   BufferGeometry,
+  CanvasTexture,
+  CircleGeometry,
   Color,
   DataTexture,
   DirectionalLight,
@@ -15,6 +19,7 @@ import {
   InstancedMesh,
   LineBasicMaterial,
   LineSegments,
+  type Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
@@ -22,26 +27,27 @@ import {
   PlaneGeometry,
   RGBAFormat,
   ShaderMaterial,
+  SRGBColorSpace,
   Vector3,
   type Camera,
   type PerspectiveCamera,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { RIVER } from "../../plan/layout";
+import { RIVER, riverZ } from "../../plan/layout";
 import type { Point } from "../../plan/neighbourhood";
 import { rng } from "../../rand";
 import type { CityLook, CityScene, Moment } from "../index";
 import { ATMO, buildSky, installAtmosphere, MOON_DIR } from "./atmo";
-import { buildFabric } from "./fabric";
+import { buildFabric, towerFoot } from "./fabric";
 import { buildFigures } from "./figures";
 import { Sparks } from "./fx";
 import { buildGround } from "./ground";
 import { house } from "./houses";
-import { BOX, K, Kit, mul, RY, S, T, type Instance } from "./kit";
-import { buildLandmark, type LandmarkInfo } from "./landmarks";
+import { BOX, K, Kit, mul, RY, S, seg, T, type Instance } from "./kit";
+import { buildLandmark, crookedHour, type LandmarkInfo } from "./landmarks";
 import { Mirror } from "./mirror";
-import { buildCards, buildStreaks, Glows, Pools } from "./sprites";
-import { botColor, P } from "./style";
+import { buildCards, buildShafts, buildStreaks, Glows, Pools } from "./sprites";
+import { botColor, P, setBots, SHAPE } from "./style";
 
 export { MOON_DIR, installAtmosphere };
 
@@ -65,7 +71,7 @@ function windowMaterial(): ShaderMaterial {
         vec2 q = abs(vUv - 0.5);
         float bar = max(step(0.42, max(q.x, q.y)), max(step(abs(vUv.x - 0.5), 0.035), step(abs(vUv.y - 0.62), 0.03)));
         float lum = dot(vC, vec3(0.3, 0.5, 0.2));
-        vec3 barC = lum > 0.3 ? vec3(0.006, 0.008, 0.01) : vec3(0.05, 0.065, 0.065);
+        vec3 barC = lum > 0.3 ? vec3(0.004, 0.006, 0.016) : vec3(0.03, 0.045, 0.1);
         // Lit panes are brighter at the bottom, as if lit by a lamp inside.
         vec3 col = mix(vC * (1.0 - 0.35 * vUv.y), barC, bar);
         col = applyAtmo(col, cameraPosition, vW);
@@ -76,17 +82,79 @@ function windowMaterial(): ShaderMaterial {
   });
 }
 
-/** A gas lamp post: base, fluted post, lantern with a cap; its glass is self-lit. */
-function lampPost(kit: Kit, x: number, z: number, s = 1): void {
-  const m = mul(T(x, 0, z), RY(kit.rr(0, 6.28)));
-  const h = 2.5 * s;
-  kit.box(mul(m, T(0, 0.15, 0)), 0.26 * s, 0.3, 0.26 * s, P.iron, 0);
-  kit.box(mul(m, T(0, h / 2, 0)), 0.09 * s, h, 0.09 * s, P.iron, 0);
-  kit.box(mul(m, T(0, h + 0.03, 0)), 0.2 * s, 0.06, 0.2 * s, P.iron, 0);
-  kit.addLit(BOX, mul(m, T(0, h + 0.25, 0), S(0.22 * s, 0.38 * s, 0.22 * s)), new Color(P.gaslight).multiplyScalar(2.2));
-  kit.box(mul(m, T(0, h + 0.5, 0)), 0.3 * s, 0.07, 0.3 * s, P.iron, 0);
-  kit.glow(x, h + 0.25, z, P.gaslight, 4.6 * s * K * 2 * 0.75, 1.9, 1);
-  kit.pool(x, z, 4.2 * s, "#ff9a3a", 0.3);
+/**
+ * A gas lamp post, too tall and a little crooked: a post that kinks once, an
+ * arm that bends out over the street, and a lantern hanging from it. Its
+ * glass is self-lit. No curls (art direction, "Restraint").
+ */
+function lampPost(kit: Kit, x: number, z: number, s = 1, yaw = kit.rr(0, 6.28)): void {
+  const m = mul(T(x, 0, z), RY(yaw));
+  const h = 3.1 * s;
+  const lean = kit.rr(-0.12, 0.12) * s;
+  const at = (px: number, py: number, pz: number): Vector3 => new Vector3(px, py, pz).applyMatrix4(m);
+  const iron = new Color(P.iron);
+  kit.box(mul(m, T(0, 0.12, 0)), 0.28 * s, 0.24, 0.28 * s, P.iron, 0);
+  const k1 = at(lean * 0.4, h * 0.55, 0);
+  const k2 = at(lean, h, 0);
+  const arm = at(lean + 0.75 * s, h + 0.18 * s, 0);
+  kit.add(seg(at(0, 0.2, 0), k1, 0.07 * s, 0.055 * s, 4), mul(), iron, 0);
+  kit.add(seg(k1, k2, 0.055 * s, 0.045 * s, 4), mul(), iron, 0);
+  kit.add(seg(k2, arm, 0.04 * s, 0.035 * s, 4), mul(), iron, 0);
+  const lx = arm.x;
+  const lz = arm.z;
+  const ly = arm.y - 0.42 * s;
+  kit.box(T(lx, arm.y - 0.1 * s, lz), 0.03, 0.2 * s, 0.03, P.iron, 0);
+  kit.addLit(BOX, mul(T(lx, ly, lz), RY(yaw), S(0.2 * s, 0.32 * s, 0.2 * s)), new Color(P.gaslight).multiplyScalar(2.2));
+  kit.box(mul(T(lx, ly + 0.2 * s, lz), RY(yaw + 0.78)), 0.28 * s, 0.07, 0.28 * s, P.iron, 0);
+  kit.glow(lx, ly, lz, P.gaslight, 4.6 * s * K * 2 * 0.7, 1.7, 1);
+  kit.pool(lx, lz, 3.8 * s, P.gaslight, 0.15);
+}
+
+/** The Crooked Hour's dial: thirteen hours, crooked hands, a pale warm face. */
+function dialTexture(): CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d");
+  if (!g) return null;
+  g.fillStyle = "#fff3d6";
+  g.beginPath();
+  g.arc(128, 128, 126, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = "#1a1530";
+  g.fillStyle = "#1a1530";
+  g.lineWidth = 7;
+  g.beginPath();
+  g.arc(128, 128, 116, 0, Math.PI * 2);
+  g.stroke();
+  for (let i = 0; i < 13; i++) {
+    const a = (i / 13) * Math.PI * 2 + 0.07 * Math.sin(i * 3.1);
+    const r0 = i % 3 === 0 ? 82 : 94;
+    g.lineWidth = i % 3 === 0 ? 11 : 6;
+    g.beginPath();
+    g.moveTo(128 + Math.sin(a) * r0, 128 - Math.cos(a) * r0);
+    g.lineTo(128 + Math.sin(a) * 108, 128 - Math.cos(a) * 108);
+    g.stroke();
+  }
+  // The hands: long and thin, one kinked, both wrong.
+  const hand = (a: number, len: number, w: number, kink: number): void => {
+    g.lineWidth = w;
+    g.beginPath();
+    g.moveTo(128, 128);
+    const mx = 128 + Math.sin(a) * len * 0.55;
+    const my = 128 - Math.cos(a) * len * 0.55;
+    g.lineTo(mx, my);
+    g.lineTo(mx + Math.sin(a + kink) * len * 0.45, my - Math.cos(a + kink) * len * 0.45);
+    g.stroke();
+  };
+  hand(-0.6, 70, 9, 0.3);
+  hand(2.3, 98, 5, -0.15);
+  g.beginPath();
+  g.arc(128, 128, 9, 0, Math.PI * 2);
+  g.fill();
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
 }
 
 export const nocturneLook: CityLook = {
@@ -107,21 +175,26 @@ export const nocturneLook: CityLook = {
     const ground = buildGround(layout, kit, mirrors, dummy);
     const fabric = buildFabric(layout, kit);
 
+    // The Crooked Hour, at the end of the vanishing street, the moon behind it.
+    const dials: { m: Matrix4; r: number }[] = [];
+    crookedHour(kit, towerFoot(), (m, r) => dials.push({ m, r }));
+
     // Neighbourhoods: houses (whose windows the project relights), landmark, lamps.
     kit.detail = 2;
     const marks: LandmarkInfo[] = layout.hoods.map((h, i) => {
       kit.hood = i;
+      const layer = Math.abs(h.plot.z - riverZ(h.plot.x)) < 42 ? 1 : 2;
       for (const hs of h.houses) {
-        const floors = Math.max(2, Math.min(4, Math.round(hs.h / 1.9)));
-        house(kit, hs.x, hs.z, hs.rotY, hs.w * 1.15, Math.max(3, hs.d), floors, { wall: hs.wall, roof: hs.roof, lean: hs.lean, shop: hs.jetty, endL: true, endR: true, litness: 0, smoke: hs.chimney ? 0.25 : 0 });
+        const floors = Math.max(3, Math.min(6, Math.round(hs.h / 1.4) + 1));
+        house(kit, hs.x, hs.z, hs.rotY, Math.min(hs.w, SHAPE.width[1] * 1.3), Math.max(3, hs.d), floors, { layer, lean: [hs.lean * 2, 0], shop: hs.jetty, endL: true, endR: true, litness: 0, smoke: hs.chimney ? 0.25 : 0 });
       }
       kit.hood = -1;
-      const lm = buildLandmark(kit, h.plot.landmark, mul(T(h.landmark.x, 0, h.landmark.z), RY(h.landmark.rotY)));
+      const lm = buildLandmark(kit, h.plot.landmark, mul(T(h.landmark.x, 0, h.landmark.z), RY(h.landmark.rotY)), layer + 1);
       return lm;
     });
     kit.detail = 1;
-    const lampFeet: Point[] = [...ground.lamps, ...fabric.lamps, ...layout.hoods.flatMap((h) => h.lamps)];
-    for (const l of lampFeet) lampPost(kit, l.x, l.z, 1);
+    const lampFeet: (Point & { s?: number; yaw?: number })[] = [...ground.lamps, ...fabric.lamps, ...layout.hoods.flatMap((h) => h.lamps)];
+    for (const l of lampFeet) lampPost(kit, l.x, l.z, l.s ?? 1, l.yaw);
 
     // Solids, chunked for culling.
     const solidMat = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -137,7 +210,15 @@ export const nocturneLook: CityLook = {
     if (kit.twigs.length) {
       const g = new BufferGeometry();
       g.setAttribute("position", new Float32BufferAttribute(kit.twigs, 3));
-      root.add(new LineSegments(g, new LineBasicMaterial({ color: "#0b0f12" })));
+      root.add(new LineSegments(g, new LineBasicMaterial({ color: P.iron })));
+    }
+    for (const o of kit.extras) root.add(o);
+    const shafts = buildShafts(kit.shafts);
+    if (shafts) root.add(shafts);
+    const dialTex = dialTexture();
+    if (dials.length) {
+      const g = mergeGeometries(dials.map(({ m, r }) => new CircleGeometry(r, 32).applyMatrix4(m)));
+      if (g) root.add(new Mesh(g, new MeshBasicMaterial({ map: dialTex, color: new Color("#ffe0a8").multiplyScalar(1.25) })));
     }
     root.add(ground.ground, ground.water);
 
@@ -171,7 +252,7 @@ export const nocturneLook: CityLook = {
     // Sky and light: the moon is a low back light, so everything is rim-lit.
     const sky = buildSky();
     root.add(sky);
-    const moon = new DirectionalLight("#c9d6a8", opts.tier === "low" ? 2.0 : 2.4);
+    const moon = new DirectionalLight(P.moonlight, opts.tier === "low" ? 2.0 : 2.4);
     moon.position.copy(MOON_DIR).multiplyScalar(400).add(new Vector3(0, 0, -20));
     moon.target.position.set(0, 0, -20);
     moon.castShadow = opts.shadows;
@@ -179,9 +260,9 @@ export const nocturneLook: CityLook = {
     Object.assign(moon.shadow.camera, { left: -260, right: 260, top: 200, bottom: -200, near: 50, far: 900 });
     moon.shadow.bias = -0.0006;
     moon.shadow.normalBias = 0.2;
-    const fill = new DirectionalLight("#4a7d86", 1.15);
+    const fill = new DirectionalLight(P.fill, 1.0);
     fill.position.set(60, 80, 130);
-    root.add(moon, moon.target, fill, new HemisphereLight("#3a6670", "#0b1114", 2.3), new AmbientLight("#000000", 0));
+    root.add(moon, moon.target, fill, new HemisphereLight("#35539a", "#060a18", 2.2), new AmbientLight("#000000", 0));
 
     const figures = buildFigures(opts.capacity);
     root.add(figures.root);
@@ -229,12 +310,21 @@ export const nocturneLook: CityLook = {
     };
     const top = (i: number): Vector3 => marks[i]?.top.clone() ?? new Vector3();
     let pxScale = 500;
+    let botKey = "";
 
     const scene: CityScene = {
       root,
       moonLight: moon,
       lanternOf: figures.lanternOf,
       landmarkTop: top,
+      setBots(ids) {
+        const key = [...new Set(ids)].sort().join(",");
+        if (key === botKey) return;
+        botKey = key;
+        setBots(ids);
+        figures.clearColors();
+        layout.hoods.forEach((_, i) => relight(i));
+      },
       setActivity(hood, ratio, bots = []) {
         base[hood] = ratio;
         tint[hood] = bots;
@@ -260,7 +350,7 @@ export const nocturneLook: CityLook = {
             break;
           }
           case "agent.waiting":
-            if (mo.at) sparks.emit({ x: mo.at.x, y: 2.2, z: mo.at.z, color: new Color(P.seaGlass).multiplyScalar(2), life: 1.8, size: 3 });
+            if (mo.at) sparks.emit({ x: mo.at.x, y: 2.2, z: mo.at.z, color: new Color(P.waiting).multiplyScalar(2), life: 1.8, size: 3 });
             break;
           case "agent.finished":
             if (lm) sparks.emit({ x: lm.top.x, y: lm.top.y - 1, z: lm.top.z, color, life: 2, size: 2.5, vy: 0.6 });
@@ -309,7 +399,7 @@ export const nocturneLook: CityLook = {
           const u = (cards.material as ShaderMaterial).uniforms.time;
           if (u) u.value = t;
         }
-        figures.update(figs, t, dt, pxScale);
+        figures.update(figs, t, dt, pxScale, camera);
         sparks.update(dt, t, pxScale);
       },
     };
