@@ -113,7 +113,7 @@ export function buildFabric(layout: CityLayout, kit: Kit): Fabric {
       layer: rw.layer,
       far: true,
       // The far skyline favours tall accents over ordinary roofs.
-      accents: 0.14,
+      accents: 0.05,
       min: rw.floors[0],
       max: rw.floors[1],
       skip: (x) => Math.abs(x - MAIN.x) < 8 && rw.z < 120,
@@ -254,7 +254,7 @@ function fadedRow(kit: Kit, x0: number, x1: number, fade: (x: number) => number,
         max: Math.max(2.4, (opt.max ?? 5.3) * s),
         litness: (opt.litness ?? 0.3) * k * k,
         // What stands out of the mist at the rim is tall: spires, belfries, mills, tanks.
-        accents: Math.max(opt.accents ?? 0, 0.06 + 0.3 * (1 - k)),
+        accents: Math.max(opt.accents ?? 0, 0.03 + 0.15 * (1 - k)),
         // Gaps widen: a stretch of the row is left out by a hash of where it stands.
         skip: (x, z) => (skip?.(x, z) ?? false) || hash(Math.floor(x / 5)) > k * 1.1,
       });
