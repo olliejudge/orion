@@ -25,6 +25,10 @@
   let sess = $state.raw<Session | null>(null);
   let loginOpen = $state(false);
   let hover = $state.raw<Hover | null>(null);
+  let helpOpen = $state(false);
+  // A one-line hint on the first visit only; the "?" stays for later.
+  const HINT_KEY = "orion:city-keys-seen";
+  let firstHint = $state(false);
   let focused: string | null = null;
   let view: CityView | null = null;
   const search = location.search;
@@ -44,7 +48,13 @@
   }
   function onFocus(a: CityAgent): void {
     focused = a.id;
+    view?.focusAgent(a.id);
     hover = hoverOf(a);
+  }
+  /** Where a card belongs now: on its agent's lantern or its neighbourhood, as the camera moves. */
+  function pickAt(p: Pick): Pick {
+    const at = p.kind === "agent" ? view?.screenOf(p.agent.id) : view?.hoodScreenOf(p.project.id);
+    return at ? { ...p, ...at } : p;
   }
   function onBlur(): void {
     focused = null;
@@ -54,6 +64,7 @@
     const at = view?.screenOf(a.id);
     if (!at || !snap) return;
     pick = { kind: "agent", agent: a, project: snap.projects.find((p) => p.id === a.projectId) ?? null, ...at };
+    view?.focusAgent(a.id);
   }
   const offline = $derived(snap ? snap.machines.filter((m) => !m.online).map((m) => m.name) : []);
 
@@ -67,6 +78,7 @@
         fixedTier: picked.forced,
         ceiling: picked.ceiling,
         shot,
+        rideAt: Number(new URLSearchParams(search).get("ride") ?? 0) || 0,
         reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
       });
       tier = v.tier;
@@ -93,6 +105,7 @@
     const ticker = setInterval(tick, 5000);
     // The status line follows the figure it is about.
     const follow = setInterval(() => {
+      if (pick) pick = pickAt(pick);
       if (!hover || !snap) return;
       const a = snap.agents.find((x) => x.id === hover?.agent.id);
       hover = a ? hoverOf(a) : null;
@@ -123,6 +136,8 @@
     const onUp = (e: PointerEvent): void => {
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5 || e.button !== 0) return;
       pick = v.pick(e.clientX, e.clientY);
+      if (pick?.kind === "agent") v.focusAgent(pick.agent.id);
+      else if (pick?.kind === "hood") v.focusHood(pick.project.id);
     };
     let hoverFrame = 0;
     const onMove = (e: PointerEvent): void => {
@@ -138,13 +153,28 @@
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerleave", onLeave);
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") pick = null;
+      const onCity = document.activeElement === el;
+      if (e.key === "Escape") {
+        if (helpOpen) helpOpen = false;
+        else if (pick) pick = null;
+        else if (onCity) v.tour();
+      } else if (e.key === "?" && onCity) helpOpen = !helpOpen;
     };
+    try {
+      if (!shot && !localStorage.getItem(HINT_KEY)) {
+        firstHint = true;
+        localStorage.setItem(HINT_KEY, "1");
+      }
+    } catch {
+      // Storage blocked: no hint, the "?" is still there.
+    }
+    const hintOff = setTimeout(() => (firstHint = false), 12_000);
     window.addEventListener("keydown", onKey);
     return () => {
       stop();
       clearInterval(ticker);
       clearInterval(follow);
+      clearTimeout(hintOff);
       cancelAnimationFrame(hoverFrame);
       for (const ev of ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"]) window.removeEventListener(ev, input, { capture: true });
       document.removeEventListener("visibilitychange", tick);
@@ -159,7 +189,21 @@
   });
 </script>
 
-<div class="city" data-testid="city" bind:this={el} role="img" aria-label="Orion city: every project as a neighbourhood, every agent as a lantern"></div>
+<!-- The city takes the camera keys, so it must hold focus: an ARIA application is meant to. -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div
+  class="city"
+  data-testid="city"
+  bind:this={el}
+  role="application"
+  tabindex="0"
+  aria-roledescription="city map"
+  aria-label="Orion city: every project as a neighbourhood, every agent as a lantern"
+  aria-describedby="city-keys"
+></div>
+<p id="city-keys" class="sr-only">
+  Camera: W A S D or the arrow keys move, Q and E turn, R and F or plus and minus zoom, Shift goes faster, Home or Escape returns to the tour. Question mark lists the keys.
+</p>
 
 {#if failed}
   <div class="note" role="alert">This browser couldn’t start WebGL, so the city can’t be drawn.{#if !standalone} <a href="/stars">Open the star map</a>{/if}</div>
@@ -189,9 +233,47 @@
       {/if}
     {/if}
     <SnowToggle />
+    {#if firstHint && !helpOpen}<span class="hint" data-testid="city-keys-hint">drag to move · scroll to zoom · ? for keys</span>{/if}
+    <button
+      class="linkish help"
+      data-testid="city-keys-open"
+      aria-expanded={helpOpen}
+      aria-controls="city-help"
+      aria-label="Camera controls"
+      title="Camera controls"
+      onclick={() => (helpOpen = !helpOpen)}>?</button
+    >
     {#if tier}<span class="tier" title="Rendering quality, picked from this machine's frame times">{tier}</span>{/if}
     {#if !standalone}<a href="/stars" data-testid="stars-link">star map</a>{/if}
   </nav>
+{/if}
+
+{#if helpOpen && !shot}
+  <div id="city-help" class="help-panel" data-testid="city-help" role="region" aria-label="Camera controls">
+    <dl>
+      <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</dt>
+      <dd>move</dd>
+      <dt><kbd>Q</kbd> <kbd>E</kbd></dt>
+      <dd>turn</dd>
+      <dt><kbd>R</kbd> <kbd>F</kbd> or <kbd>+</kbd> <kbd>−</kbd></dt>
+      <dd>zoom in, out</dd>
+      <dt><kbd>Shift</kbd></dt>
+      <dd>faster</dd>
+      <dt><kbd>Home</kbd> or <kbd>Esc</kbd></dt>
+      <dd>back to the tour</dd>
+      <dt>drag</dt>
+      <dd>move</dd>
+      <dt>right-drag, <kbd>Ctrl</kbd>/<kbd>Alt</kbd>-drag</dt>
+      <dd>turn and tilt</dd>
+      <dt>scroll, pinch</dt>
+      <dd>zoom</dd>
+      <dt>touch</dt>
+      <dd>one finger moves; two pinch and twist</dd>
+      <dt>click a lantern or a neighbourhood</dt>
+      <dd>go there</dd>
+    </dl>
+    <p>The tour comes back after half a minute without input. Click the city first for the keys.</p>
+  </div>
 {/if}
 
 {#if hover}
@@ -224,6 +306,85 @@
   }
   .city:active {
     cursor: grabbing;
+  }
+  .city:focus {
+    outline: none;
+  }
+  .city:focus-visible {
+    outline: 1px solid rgba(230, 226, 207, 0.35);
+    outline-offset: -3px;
+  }
+  .sr-only {
+    position: fixed;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .help {
+    width: 16px;
+    height: 16px;
+    border: 1px solid rgba(230, 226, 207, 0.3);
+    border-radius: 50%;
+    line-height: 14px;
+    text-align: center;
+    font-size: 10.5px;
+  }
+  .help:focus-visible {
+    outline: 1px solid #e6e2cf;
+  }
+  .hint {
+    opacity: 0.8;
+    animation: hint-out 1.2s ease 10s forwards;
+  }
+  @keyframes hint-out {
+    to {
+      opacity: 0;
+    }
+  }
+  .help-panel {
+    position: fixed;
+    right: 18px;
+    bottom: 38px;
+    max-width: 300px;
+    padding: 10px 14px;
+    background: rgba(7, 11, 28, 0.82);
+    border: 1px solid rgba(230, 226, 207, 0.14);
+    border-radius: 6px;
+    color: rgba(230, 226, 207, 0.78);
+    font: 11.5px/1.5 Georgia, serif;
+  }
+  .help-panel dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 12px;
+    margin: 0;
+  }
+  .help-panel dt {
+    color: #e6e2cf;
+  }
+  .help-panel dd {
+    margin: 0;
+  }
+  .help-panel p {
+    margin: 8px 0 0;
+    opacity: 0.7;
+  }
+  kbd {
+    display: inline-block;
+    min-width: 1.1em;
+    padding: 0 3px;
+    margin-right: 2px;
+    border: 1px solid rgba(230, 226, 207, 0.25);
+    border-radius: 3px;
+    font: 10.5px ui-monospace, Menlo, monospace;
+    text-align: center;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hint {
+      animation: none;
+    }
   }
   .title {
     position: fixed;
