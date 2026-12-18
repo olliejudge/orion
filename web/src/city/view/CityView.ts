@@ -7,6 +7,7 @@ import type { CityAgent, CityEvent, CityProject, CitySnapshot } from "../feed/ty
 import type { CityLook, CityScene } from "../look";
 import { installAtmosphere, nocturneLook } from "../look/nocturne";
 import { P } from "../look/nocturne/style";
+import { Snow, snow } from "../look/snow";
 import { ARCHETYPE_NAMES } from "../plan/landmarks";
 import { planCity } from "../plan/layout";
 import { buildLayout, type CityLayout } from "../plan/streets";
@@ -54,6 +55,7 @@ export class CityView {
   #t = 0;
   #first = true;
   #capacity = 64;
+  #snow: Snow;
   readonly #pixel = new Uint8Array(4);
   #resize = new ResizeObserver(() => this.#onResize());
   onTier: (t: Tier) => void = () => {};
@@ -77,6 +79,8 @@ export class CityView {
     el.appendChild(r.domElement);
     // Only switches fog on: the atmosphere's shader chunks do the work.
     this.#scene.fog = new FogExp2(0x000000, 0.001);
+    this.#snow = new Snow(snow, { reducedMotion: opts.reducedMotion, instant: !!opts.shot });
+    this.#scene.add(this.#snow.object);
     this.#resize.observe(el);
     this.#applyPixelRatio();
   }
@@ -130,6 +134,7 @@ export class CityView {
       this.#t = 20 + i * dt;
       this.#crowd?.step(dt);
       this.#city.update(this.#t, dt, this.#rig.camera, this.#crowd?.figures.values() ?? [], this.#el.clientHeight);
+      this.#snow.update(dt, this.#rig.camera, this.#el.clientHeight);
     }
     this.#rig.camera.updateMatrixWorld();
     this.#render(dt);
@@ -174,6 +179,7 @@ export class CityView {
     this.#resize.disconnect();
     this.#rig?.dispose();
     this.#post?.dispose();
+    this.#snow.dispose();
     this.#renderer.dispose();
     this.#renderer.domElement.remove();
   }
@@ -198,6 +204,7 @@ export class CityView {
     const s = TIERS[this.#tier];
     this.#city = this.#look.build(this.#layout, { tier: this.#tier, shadows: s.shadows, rich: s.rich, capacity });
     this.#scene.add(this.#city.root);
+    this.#snow.attach(this.#city.root, this.#layout, this.#tier);
     this.#capacity = capacity;
     if (this.#snap) this.#activity();
   }
@@ -245,6 +252,7 @@ export class CityView {
     this.#crowd?.step(dt);
     this.#rig.update(dt, this.#t, !this.#opts.reducedMotion);
     this.#city.update(this.#t, dt, this.#rig.camera, this.#crowd?.figures.values() ?? [], this.#el.clientHeight * this.#renderer.getPixelRatio());
+    this.#snow.update(dt, this.#rig.camera, this.#el.clientHeight * this.#renderer.getPixelRatio());
     const t0 = performance.now();
     this.#render(dt);
     if (this.#first) {
