@@ -4,6 +4,22 @@ Checked 2026-12-18. Everything in the main tables is CC0 (public domain dedicati
 
 Nothing has been downloaded into this repo.
 
+## Used in the round 2 style frames
+
+Downloaded from Poly Haven (CC0) on 2026-12-18 for the throwaway frame scene, loaded as glTF, textures stripped and flat palette colours applied. They are not committed here.
+
+| Use | Asset | As downloaded | Target for shipping |
+| --- | --- | --- | --- |
+| Landmark tall ship | [Dutch Ship Large 01](https://polyhaven.com/a/dutch_ship_large_01) | 110k triangles, hull, rigging and sails as separate meshes | About 15k triangles, no textures, Meshopt-compressed: roughly 250 KB |
+| Second ship | [Dutch Ship Medium](https://polyhaven.com/a/dutch_ship_medium) | 69k triangles | About 10k |
+| Distant ship | [Ship Pinnace](https://polyhaven.com/a/ship_pinnace) | 168k triangles, includes an interior | About 8k; delete the interior |
+| Gas lamp | [Street Lamp 01](https://polyhaven.com/a/street_lamp_01) | 30k triangles, 3.9 m tall | Under 1k triangles; instanced |
+| Wet cobble pattern | [Cobblestone Floor 04](https://polyhaven.com/a/cobblestone_floor_04) | 1k diffuse and normal maps | 512 px, one channel each |
+
+Also downloaded and inspected, not used yet: [Modular Factory Facade](https://polyhaven.com/a/modular_factory_facade) and [Modular Urban Apartments Facade](https://polyhaven.com/a/modular_urban_apartments_facade) (well-modelled sash windows, doors and cornices as separate pieces; useful as shape reference for the generated houses), [Modular Wooden Pier](https://polyhaven.com/a/modular_wooden_pier), [Overhead Crane](https://polyhaven.com/a/overhead_crane), [Wooden Barrels 01](https://polyhaven.com/a/wooden_barrels_01), [Lantern 01](https://polyhaven.com/a/Lantern_01).
+
+The ships are the lesson: a photoreal CC0 model with its textures removed and a flat colour applied makes a better silhouette than any low-poly kit ship, because the rigging and spars are all there.
+
 ## Recommended set
 
 | Use | Asset | Licence | Formats | Notes |
@@ -36,7 +52,7 @@ Licence statements: [Poly Haven](https://polyhaven.com/license), [ambientCG](htt
 
 | Use | Asset | Licence | Formats | Caveat |
 | --- | --- | --- | --- | --- |
-| Hero tall ship | [Poly Haven: Dutch Ship Large 01](https://polyhaven.com/a/dutch_ship_large_01), [Ship Pinnace](https://polyhaven.com/a/ship_pinnace) | CC0 | glTF, FBX, Blend | Photoreal and heavy. Would need decimating and flat-shading to match the style; good as a proportion reference |
+| Hero tall ship | [Poly Haven: Dutch Ship Large 01](https://polyhaven.com/a/dutch_ship_large_01), [Ship Pinnace](https://polyhaven.com/a/ship_pinnace) | CC0 | glTF, FBX, Blend | Now the recommended ships: see the round 2 table above. Heavy as downloaded; decimate and strip textures |
 | Gas lamp | [Poly Haven: Street Lamp 01](https://polyhaven.com/a/street_lamp_01), [Street Lamp 02](https://polyhaven.com/a/street_lamp_02) | CC0 | glTF, FBX, Blend | Photoreal. A lamp is simple enough to model procedurally instead |
 | Lanterns | [Poly Haven: Vintage Oil Lamp](https://polyhaven.com/a/vintage_oil_lamp), [Wooden Lantern 01](https://polyhaven.com/a/wooden_lantern_01) | CC0 | glTF, FBX, Blend | Same caveat |
 | Gas lamp | [OpenGameArt: Street Lamp](https://opengameart.org/content/street-lamp-0) | CC0 | .blend only | Needs exporting to glTF |
@@ -49,7 +65,7 @@ Licence statements: [Poly Haven](https://polyhaven.com/license), [ambientCG](htt
 
 These have to be made, which suits the brief since they carry the original look:
 
-- Clock tower, observatory dome and telescope, gasholder frame, lighthouse, crooked bookshop, printing house, telegraph office, theatre. The style frames build the first six from primitives in a few dozen lines each.
+- Clock tower, observatory dome and telescope, gasholder frame, lighthouse, crooked bookshop, printing house, telegraph office, theatre. The round 2 frames generate a clock tower and a gasholder in code as stand-ins; the real set should be modelled.
 - Fog banks, moon, glow sprites, lamp pools, water: all shader or canvas-generated; no asset needed.
 - Period-correct street furniture (pillar boxes, gas lamps, railings) in a matching low-poly style: quick to model procedurally.
 
@@ -63,6 +79,6 @@ One CC-BY item appears in [references.md](references.md) for inspiration only: *
 
 ## Handling notes
 
-- Convert everything to GLB with Draco or Meshopt compression, strip unused animations, and merge each kit's materials into one palette texture so houses can be instanced and recoloured in a shader.
-- Budget: the whole city's static assets should stay under about 5 MB compressed, since they are embedded in the Go binary.
+- Convert everything to GLB with Meshopt compression (gltfpack), strip textures and unused animations, and bake palette colours into vertex colours so one flat-shaded material covers every model.
+- Budget: at most 600 KB gzipped for the first 3D frame and 3 MB in total over the wire, as set out in [art-direction.md](art-direction.md). Houses, lamps, trees, fog and sky are generated in code and cost nothing to download.
 - Keep a `LICENSES/` folder with each pack's licence file, even for CC0, so provenance is clear.
