@@ -500,7 +500,8 @@ export function buildSmoke(sources: readonly Vector3[], seed: () => number, o: S
       map: { value: blobTexture(seed) },
       time: { value: 0 },
       wind: { value: new Vector2(1, 0) },
-      haze: { value: new Color(P.mist).multiplyScalar(0.5) },
+      // Smoke is grey, only a little blued by the night: not the mist's colour.
+      haze: { value: new Color("#7f8aa0").multiplyScalar(0.5) },
       gas: { value: new Color(P.gaslight) },
       moon: { value: new Color(P.moonlight) },
     },
@@ -519,7 +520,7 @@ export function buildSmoke(sources: readonly Vector3[], seed: () => number, o: S
         vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
         vW = c + right * position.x * s.x + vec3(0.0, 1.0, 0.0) * position.y * s.y;
         vUv = uv; vT = t; vTone = par.zw;
-        vA = 0.2 * par.y * smoothstep(0.0, 0.1, t) * pow(1.0 - t, 1.6);
+        vA = 0.65 * par.y * smoothstep(0.0, 0.1, t) * pow(1.0 - t, 1.6);
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
     fragmentShader: /* glsl */ `
@@ -529,11 +530,11 @@ export function buildSmoke(sources: readonly Vector3[], seed: () => number, o: S
       ${RAW_OUT}
       void main() {
         float a = texture2D(map, vUv).a * vA;
-        vec3 col = haze * 1.9 * vTone.x;
+        vec3 col = haze * 3.0 * vTone.x;
         // Cool on top where the moon catches it; warm underneath near a lamp, while it is low.
-        col += moon * 0.12 * smoothstep(0.35, 0.9, vUv.y);
+        col += moon * 0.3 * smoothstep(0.3, 0.9, vUv.y);
         col = mix(col, gas * 0.55, vTone.y * (1.0 - smoothstep(0.0, 0.45, vT)) * (1.0 - smoothstep(0.2, 0.7, vUv.y)));
-        col = mix(col, atmoColor(normalize(vW - cameraPosition)), 0.45 * fogAmount(cameraPosition, vW) + 0.2);
+        col = mix(col, atmoColor(normalize(vW - cameraPosition)), 0.6 * fogAmount(cameraPosition, vW));
         gl_FragColor = vec4(rawOut(col), rawAlpha(a * 2.2));
       }`,
   });

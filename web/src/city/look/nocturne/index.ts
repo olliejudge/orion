@@ -172,7 +172,7 @@ export const nocturneLook: CityLook = {
     const lampFeet: (Point & { s?: number; yaw?: number })[] = [...ground.lamps, ...fabric.lamps, ...layout.hoods.flatMap((h) => h.lamps)];
     for (const l of lampFeet) lampPost(kit, l.x, l.z, l.s ?? 1, l.yaw);
     // Chimney smoke: only some stacks, fewer on the low tier.
-    const smoke = buildSmoke(kit.smokes, rng(1888), { lamps: lampFeet, share: opts.tier === "low" ? 0.35 : 0.55 });
+    const smoke = buildSmoke(kit.smokes, rng(1888), { lamps: lampFeet, share: opts.tier === "low" ? 0.2 : 0.3 });
     if (smoke) root.add(smoke);
 
     // Solids, chunked for culling.
