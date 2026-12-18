@@ -86,6 +86,12 @@ export function gable(w: number, d: number, rh: number, ov = 0.35 * K, sweep = 0
   return g;
 }
 
+/** A fixed pseudo-random number in 0..1 for n, so detail can vary without drawing from the city's dice. */
+export const noise = (n: number): number => {
+  const v = Math.sin(n * 12.9898 + 4.1) * 43758.5453;
+  return v - Math.floor(v);
+};
+
 /** Drops the zero-area triangles a profile leaves where it touches the axis. */
 function withoutSlivers(g: Geo): Geo {
   const flat = g.index ? g.toNonIndexed() : g;
