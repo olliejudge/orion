@@ -3,7 +3,7 @@
   import { openCityFeed, session } from "../feed/adapter";
   import type { Session } from "../feed/wire";
   import type { CitySnapshot } from "../feed/types";
-  import type { ShotName } from "../view/camera";
+  import { SHOT_NAMES, type ShotName } from "../view/camera";
   import { CityView, type Pick } from "../view/CityView";
   import { pickTier, type Tier } from "../view/tier";
   import LabelCard from "./LabelCard.svelte";
@@ -18,7 +18,7 @@
   let loginOpen = $state(false);
   const search = location.search;
   const shotParam = new URLSearchParams(search).get("shot");
-  const shot: ShotName | null = shotParam === "overview" || shotParam === "river" || shotParam === "neighbourhood" ? shotParam : null;
+  const shot: ShotName | null = SHOT_NAMES.find((n) => n === shotParam) ?? null;
 
   const working = $derived(snap ? snap.agents.filter((a) => a.state === "working").length : 0);
   const offline = $derived(snap ? snap.machines.filter((m) => !m.online).map((m) => m.name) : []);

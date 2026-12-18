@@ -71,7 +71,8 @@ function coldSpots(kit: Kit, m: Matrix4, h: number, spread: number): void {
 // px high against the sky, no two alike, built from sections that disagree
 // about which way is up, with one proportion plainly wrong and one light of
 // its own (the neighbourhood's status light). No domes, nothing nameable,
-// and no curls: that ornament belongs to the Crooked Hour.
+// and no curls: that ornament belongs to the Crooked Hour alone (art
+// direction, "Restraint").
 const BUILDERS: Record<Archetype, Builder> = {
   // The regulator: a crooked iron trestle twice as tall as it needs to be,
   // with a pendulum longer than the trestle swinging in it, and on top a

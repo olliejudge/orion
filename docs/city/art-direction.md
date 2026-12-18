@@ -12,10 +12,10 @@ What each influence is for. We take the job, never the designs:
 
 | Influence | What we take from it |
 | --- | --- |
-| Tim Burton's films and their production design | Shape language and proportion only: tall-and-thin, top-heavy, leaning, a curl at the end of everything, and the hand-made look of a stop-motion miniature. No character, set, prop or landmark from any film is to be copied or evoked closely enough to be named |
+| Tim Burton's films and their production design | Shape language and proportion only: tall-and-thin, top-heavy, leaning, and the hand-made look of a stop-motion miniature. Inspired by, never a quotation: see [Restraint](#restraint). No character, set, prop or landmark from any film is to be copied or evoked closely enough to be named |
 | German expressionist sets and toy theatres | The stage: painted flats that lean and overlap, wings at the sides, a street that narrows faster than it should |
 | Gustave Doré, *London: A Pilgrimage* | Depth by value. A street as a deep slot, crowds and houses in ranks, each rank paler than the one in front, light arriving from the far end |
-| Harry Clarke and Arthur Rackham | The line: needle-thin verticals, spirals, branches like fingers, ornament only at the edges of a black mass |
+| Harry Clarke and Arthur Rackham | The line: needle-thin verticals, branches like fingers, ornament only at the edges of a black mass |
 | Dark rides | The staging: tableaux lit by their own spots, darkness between them, scrims and painted backdrops, a pale ghost-light, colours that glow as if under black light, and a camera on a track |
 | Grimshaw, *Dredge*, *Alto*, Olly Moss, Chuck Jones backgrounds (round 2) | Still the base: moon behind the city, reflections in wet stone and water, flat facets, layered silhouettes, few colours, pushed perspective |
 
@@ -146,13 +146,22 @@ Every generated or modelled shape follows these. They are written as numbers so 
 - **Tall and thin.** Houses are 4 to 6.5 metres wide and four to seven storeys high: at least three times taller than wide, before the roof.
 - **Top-heavy.** Walls widen toward the top by up to 22%. A house looks as if it is leaning over to look at you.
 - **Leaning.** Each house is sheared up to 6 degrees sideways and 2 degrees forward; houses on the main street lean 3 to 9 degrees in over it. Neighbours lean different ways, so the gaps between them are wedges.
-- **Steep hats.** Roofs are 5.5 to 11 metres tall: narrow gables, or a four-sided "witch hat" that tapers to a point and curls over.
+- **Steep hats.** Roofs are 5.5 to 11 metres tall: narrow gables, or a four-sided "witch hat" that tapers to a point bent off true.
 - **Chimneys too tall and bent.** Two sections with a kink of up to 20 degrees halfway, a cap, one pot.
 - **No window hangs straight.** Each is rotated a few degrees and is tall and narrow (0.85 by 1.95 metres).
-- **One ornament: the curl.** A tapering shaft that bends and ends in a spiral of a little more than one turn. It finishes spires, roof tips, the tower, lamp posts and every branch of every tree, and the sky repeats it as faint spiral arms around the moon. Use it everywhere and use nothing else: no gargoyles, no tracery, no stripes.
+- **One ornament, used once: the curl.** A tapering shaft that bends and ends in a spiral of a little more than one turn. It finishes the Crooked Hour's hat and almost nothing else (see [Restraint](#restraint)). Ordinary shapes get their character from lean, taper, kinks and bent points instead. No gargoyles, no tracery, no stripes.
 - **Spindly supports.** Lamp posts, cranes, masts, legs and bridge railings are thinner than they could stand up on.
 - **Hand-made.** Facets stay visible, edges are not perfectly parallel, and paper grain sits over the image. Walkers, flicker and smoke are animated on twos (12 steps a second) so movement looks like stop-motion; this also halves the work.
 - **Nothing nameable.** No domes, no recognisable real building, no shape that belongs to a particular film. If a reviewer can say what something is copied from, it is redrawn.
+
+## Restraint
+
+Added after the round-3 review: the city is *inspired by* that sensibility, not a Tim Burton swirl on everything. A curl means something only if it is rare.
+
+- **At most two curls in the whole city.** The Crooked Hour's hat carries one, with the ghost-light lantern hanging from its tip. At most one other landmark may carry a second. Today none does.
+- **Never on ordinary things.** No curls on roofs, chimneys, chimney pots, lamp posts, trees, smoke, mist, clouds or the moon's halo. Houses get their character from lean, taper, a kinked chimney and a hat bent off true.
+- **No ornament to replace it.** Don't swap the curl for another flourish (scrolls, spirals, curly brackets). Plain crooked silhouettes are the look.
+- **Test:** squint at a frame. If the eye goes to the curls before it goes to the lit windows, the lanterns and the tower, there are too many.
 
 ## Rendering plan
 
@@ -218,7 +227,7 @@ The frame scene is not optimised and should not be used as a performance referen
 
 Full tables and licences are in [assets.md](assets.md). The plan in brief:
 
-- **Generated in code (zero download):** houses, chimneys, windows, quays, bridge, crooked lamp posts, curled trees, scrims, painted backdrops, spot cones, smoke, sky, water. The generator in the frame scene is short (one function covers every house, and one "curl" function makes every spire tip, finial, lamp post and branch end) and is the right starting point.
+- **Generated in code (zero download):** houses, chimneys, windows, quays, bridge, crooked lamp posts, bare forked trees, scrims, painted backdrops, spot cones, smoke, sky, water. The generator in the frame scene is short (one function covers every house) and is the right starting point; its "curl" function is now used only for the Crooked Hour (see [Restraint](#restraint)), so the frames show more curls than the city does.
 - **CC0 models, restyled:** Poly Haven's *Dutch Ship Large 01*, *Dutch Ship Medium* and *Ship Pinnace* for tall ships are used in the frames with their textures stripped and flat colours applied. The rigging makes a fine silhouette, but the hulls are now the straightest things in the city: bend the masts and exaggerate the sterns when they are decimated (the large ship from 110k to about 15k triangles). The round 2 lamp model is gone; lamps are generated.
 - **CC0 kits for props and figures:** Quaternius (Fantasy Props MegaKit, Universal Base Characters and Animation Library), KayKit and Kenney for barrels, crates, carts, stalls and a rigged base figure. Flat-colour them to the palette; never ship their default colours.
 - **CC0 textures:** Poly Haven *Cobblestone Floor 04* (used in the frames for the wet-street pattern). One paper-grain texture from ambientCG for the hand-made feel.
@@ -246,7 +255,7 @@ Nothing in it is taken from a real clock tower: no square plan, no belfry stage,
 ### Standard for the rest
 
 - **Designed as a silhouette first.** Recognisable as a flat shape at 64 pixels high against the sky. If two landmarks could be confused in silhouette, one is redrawn.
-- **Built from the shape language, pushed further:** stacked sections that disagree about which way is up, one proportion that is plainly wrong, and at least one curl. A lighthouse that corkscrews; an observatory whose telescope is longer than the building; a ship moored among chimneys.
+- **Built from the shape language, pushed further:** stacked sections that disagree about which way is up and one proportion that is plainly wrong. No domes. A lighthouse that corkscrews; an observatory whose telescope is longer than the building; a ship moored among chimneys; a clock on an iron trestle with a pendulum longer than the trestle.
 - **One layer paler than its surroundings**, so it separates from the houses at its foot.
 - **One light of its own**, which is the neighbourhood's status indicator and must read from the overview: a lit dial, a ghost-light masthead, a furnace door.
 - **Staged as a tableau:** two cold spots crossing on it from below, a clear space at its foot, and mist behind it.
@@ -287,7 +296,7 @@ The stagecraft is general technique. The route, the scenes and every design in t
 2. **Get the depth ladder into the generator, not the art.** A building's colour comes from its layer. This one rule produces most of the set look and cannot drift.
 3. **Treat the wet reflection as the signature effect** on Mid and High, as before.
 4. **Spend modelling time on landmarks and the figure, and generate everything else.** Start with the Crooked Hour and one lamplighter.
-5. **Keep the curl as the only ornament and the palette locked.** Review every new asset as a flat shape in its layer colour before it goes in.
+5. **Keep the curl rare and the palette locked.** Review every new asset as a flat shape in its layer colour before it goes in, and against [Restraint](#restraint).
 6. **Give agents the follow spot before anything else in the working view.** It is what made frame 3 readable.
 7. **Hold the budget in CI.** Fail the build if the first-frame payload passes 600 KB or the Low tier exceeds its draw-call and triangle limits on the demo repo.
 8. **Have someone check originality before anything ships.** The brief is a sensibility, and the test is simple: nothing in the city should be nameable as coming from a particular film, ride or real place.

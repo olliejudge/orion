@@ -1,6 +1,7 @@
 // Renders the city in the art direction's four fixed shots (overview, river
 // and neighbourhood on the chosen tier, then the overview on the low tier,
-// which must hold up with every effect off) and saves PNGs to
+// which must hold up with every effect off), plus the Crooked Hour close up
+// and an ordinary street at eye level, and saves PNGs to
 // docs/city/screens/, so progress can be compared with docs/city/frames/.
 //
 //   pnpm -C web city:shots                 # the still demo city, via Vite
@@ -31,6 +32,8 @@ const shots = [
   ["river", "02-river.png", tier],
   ["neighbourhood", "03-neighbourhood.png", tier],
   ["overview", "04-overview-low-tier.png", "low"],
+  ["tower", "05-tower.png", tier],
+  ["street", "06-street.png", tier],
 ].filter(([, file]) => !only || only.has(file.slice(0, 2)));
 
 let server = null;
