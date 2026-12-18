@@ -253,7 +253,7 @@ export class CityView {
       disposeTree(this.#city.root);
     }
     const s = TIERS[this.#tier];
-    this.#city = this.#look.build(this.#layout, { tier: this.#tier, shadows: s.shadows, rich: s.rich, capacity });
+    this.#city = this.#look.build(this.#layout, { tier: this.#tier, shadows: s.shadows, rich: s.rich, capacity, reducedMotion: this.#opts.reducedMotion });
     this.#scene.add(this.#city.root);
     this.#snow.attach(this.#city.root, this.#layout, this.#tier, this.#city.lampFeet);
     this.#capacity = capacity;
