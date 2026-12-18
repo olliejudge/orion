@@ -2,7 +2,7 @@
 
 The city view draws every machine, project, Orca bot, workspace and agent, live. This document is the contract between Orion's back end (`internal/city`) and the city front end. The back end serves the whole world as a **snapshot**, then a **stream** of deltas and events. It comes in two **views**:
 
-- **public**: no login. Machine, project, bot and agent names, states, counts, PR numbers, times and events. No task text, prompts, replies, branch names, workspace names, PR titles, commit subjects or paths.
+- **public**: no login. Machine, project, bot and agent names, states, codes (why an agent is stuck, what it waits on, what it is doing), counts, PR numbers, times and events. No task text, prompts, replies, questions, statuses, branch names, workspace names, PR titles, commit subjects or paths.
 - **private**: behind a login. The same data, plus a `private` object on workspaces, agents and events that holds that text.
 
 The feed is on when Orion runs with `--city` (or any other `--city-*` flag). Without it, none of the `/api/city/` routes exist.
@@ -52,14 +52,28 @@ es.addEventListener("delta", (m) => { applyDelta(world, JSON.parse(m.data)); });
 
 Applying a delta: for each kind, replace the entities in `upsert` by `id` (an upsert is always the whole entity), drop the ids in `remove`, append `events`, and take `totals` as the new totals.
 
+### Reloading after a deploy
+
+Every `snapshot` and every `delta` carries `version`, the serving Orion's version. A page notes the version of the first snapshot it gets; when a later snapshot or delta (or a `version` event) names another one, the server it talks to has been replaced, and the page should reload itself to pick up the matching front end. A deploy restarts Orion, so the stream drops, `EventSource` reconnects after 3 s, and the new snapshot carries the new version.
+
+```js
+es.addEventListener("snapshot", (m) => { const s = JSON.parse(m.data); if (loaded && s.version !== loaded) location.reload(); loaded ??= s.version; /* … */ });
+```
+
 ## Types
 
 TypeScript, as the front end would declare them. Times are unix milliseconds (`number`). Fields marked `?` are left out when empty. Every id is an opaque string with a kind prefix (`m-`, `p-`, `b-`, `w-`, `a-`) and is stable across server restarts.
 
 ```ts
-type State = "idle" | "working" | "waiting" | "finished";
+type State = "idle" | "working" | "waiting" | "finished" | "stuck";
 
-interface Counts { idle: number; working: number; waiting: number; finished: number }
+type StuckCode = "failed" | "stopped" | "usage-limit" | "error";
+type WaitCode = "owner" | "ci" | "review" | "bot" | "deploy" | "paused" | "other";
+type Activity = "reading" | "editing" | "running" | "testing" | "reviewing" | "talking" | "thinking";
+
+// Every agent is in exactly one of idle, working, waiting, finished, stuck.
+// needsOwner counts the waiting agents that wait on the owner: it is part of waiting.
+interface Counts { idle: number; working: number; waiting: number; finished: number; stuck: number; needsOwner: number }
 
 interface Snapshot {
   type: "snapshot";
@@ -81,6 +95,7 @@ interface Delta {
   view: "public" | "private";
   seq: number;
   ts: number;
+  version?: string;        // the serving Orion's version, as on the snapshot
   upsert: { machines: Machine[]; projects: Project[]; bots: Bot[]; workspaces: Workspace[]; agents: Agent[] };
   remove: { machines?: string[]; projects?: string[]; bots?: string[]; workspaces?: string[]; agents?: string[] };
   events: Event[];         // new events, oldest first
@@ -139,13 +154,22 @@ interface Agent {
   project?: string;
   bot?: string;
   parent?: string;         // the agent that started it, when Orca knows
+  lead?: string;           // a worker's lead: the Bot id that dispatched it, when Orca knows
   role: "chat" | "worker"; // chat: in a bot's home; worker: anywhere else
   agentType?: string;
   name: string;            // its bot's name, else its agent type
   state: State;
+  stuck?: StuckCode;       // why, when state is "stuck"
+  needsOwner?: boolean;    // true when state is "waiting" on the owner
+  waitCode?: WaitCode;     // what it waits on, when state is "waiting" ("owner" with needsOwner)
+  activity?: Activity;     // what it is doing, when state is "working"
   since?: number;          // when it entered its current Orca state
   lastActivity?: number;
-  private?: { title?: string; task?: string; lastSaid?: string; branch?: string };
+  private?: {
+    title?: string; task?: string; lastSaid?: string; branch?: string;
+    status?: string;       // one line on what it is doing (a worker's progress note)
+    question?: string;     // what it waits on: the question to the owner, or the wait note
+  };
 }
 
 interface Event {
@@ -157,8 +181,12 @@ interface Event {
   bot?: string;
   workspace?: string;
   agent?: string;
+  toBot?: string;          // agent.reported: the lead's Bot id; bot.handoff: the Bot it went to
+  toAgent?: string;        // agent.reported: the lead's Agent id, when known
+  code?: string;           // agent.stuck: a StuckCode; agent.waiting: a WaitCode
   pr?: number;             // pr.* events
   files?: number;          // commit, merge
+  version?: string;        // version
   private?: { text?: string; branch?: string; sha?: string; url?: string };
 }
 ```
@@ -169,12 +197,23 @@ An event's ids may name an entity that has since gone (a closed workspace, say);
 
 | State | Agent | Workspace, bot, project |
 |---|---|---|
-| `working` | taking a turn | some agent is working |
-| `waiting` | needs a person (Orca's `blocked` or `waiting`) | some agent is waiting |
-| `finished` | finished a turn in the last 10 minutes | some agent finished, none working or waiting |
+| `working` | taking a turn; `activity` says how | some agent is working |
+| `waiting` | waits: on the owner (`needsOwner`, `waitCode: "owner"`) or on something else (another `waitCode`) | some agent is waiting |
+| `stuck` | failed, stopped, errored or held by a usage limit; `stuck` says which | some agent is stuck |
+| `finished` | finished a turn in the last 10 minutes | some agent finished, none busier |
 | `idle` | anything else, or its machine is offline | no agent busier than idle |
 
-A rollup takes its busiest member, in the order `waiting` > `working` > `finished` > `idle`: a project with one waiting agent reads `waiting` so the city can call for attention.
+A rollup takes its busiest member, in the order `waiting` > `stuck` > `working` > `finished` > `idle`: a project with one waiting agent reads `waiting` so the city can call for attention. To tell whether the owner is needed, read `agents.needsOwner` on a project or bot (or `totals.needsOwner`), not its state.
+
+An agent's state is decided in this order: Orca's own state first (`working` is working, whatever else is known; Orca's `blocked` and `waiting`, a permission prompt or a question in the chat, are waiting on the owner); then a wait on the owner; then a stuck code; then any other wait; then finished or idle.
+
+**Stuck codes.** `failed`: its dispatch failed (it could not start, or Orca lost it). `stopped`: a worker that was interrupted or stopped before it reported back (a chat the owner stopped is just idle). `usage-limit`: held by a provider usage limit that has not reset yet. `error`: its last turn ended in an error.
+
+**Wait codes.** `owner`: an Orca item set to Needs you on the bot's chat, or a permission prompt; the question is `private.question`. `bot`: it asked another agent or bot a question that has no answer yet. Otherwise from an Orca item set to Waiting (its note, read on the reporting machine and never sent public) or a background command the agent waits on: `ci` (checks, builds), `review`, `deploy` (deploys, releases, go-lives), `paused` (the owner paused it), `bot` (another bot), else `other`.
+
+**Activities.** From the tool the agent is using right now, never from its text: `reading` (Read, Grep, Glob, web fetches, read-only commands), `editing` (Edit, Write), `testing` (a test command), `reviewing` (`git diff`, `gh pr view`, review tools), `talking` (messages to people or agents, sub-agents), `running` (any other command or tool), `thinking` (working, between tools).
+
+**Leads.** A worker's `lead` is the bot whose chat dispatched it (Orca's dispatch record), else the bot whose home the workspace was made from. `parent` is the agent itself, when Orca knows it.
 
 ### Events
 
@@ -186,14 +225,18 @@ A rollup takes its busiest member, in the order `waiting` > `working` > `finishe
 | `bot.added` / `bot.removed` | a bot appeared on or left a machine | machine, bot | |
 | `workspace.opened` / `workspace.closed` | an Orca workspace appeared or went away | machine, project, bot, workspace | name, branch |
 | `agent.started` | an agent started a turn (new, or from any other state) | …, agent | title or task, branch |
-| `agent.waiting` | an agent needs a person | …, agent | title or task, branch |
+| `agent.waiting` | an agent started waiting, or what it waits on changed; `code` is the wait code | …, agent | the question, else title or task; branch |
 | `agent.finished` | an agent finished a turn | …, agent | title or task, branch |
 | `agent.closed` | an agent session went away | …, agent | title or task, branch |
+| `agent.stuck` | an agent became stuck, or its reason changed; `code` is the stuck code | …, agent | title or task, branch |
+| `agent.reported` | a worker reported back to its lead (Orca's `worker_done`); walk it from `agent` to `toAgent` | machine, project, bot, workspace, agent, `toBot`, `toAgent` | |
+| `bot.handoff` | a bot handed work to another bot (Orca's `handoff` mail) | machine, `bot` (from), `toBot` | |
+| `version` | the serving Orion's version changed; `version` is the new one | | |
 | `pr.opened` / `pr.merged` / `pr.closed` | a workspace's linked PR appeared or changed state | …, workspace, `pr` | PR title, URL, branch |
 | `commit` | Orion saw commits on a branch of a mapped repo | project (+ machine, bot, workspace when an Orca workspace is on that branch), `files` | subject, sha, branch |
 | `merge` | Orion saw work merged into a mapped repo's base branch | project, `files` | sha |
 
-Entity events come only from machines that were online before and after the change. A machine coming online, or Orion restarting, gives one `machine.online` rather than an event for everything it has.
+Entity events come only from machines that were online before and after the change. A machine coming online, or Orion restarting, gives one `machine.online` rather than an event for everything it has; the same goes for the mail behind `agent.reported` and `bot.handoff`, which is news only once, from a machine that was already online.
 
 ## Example payloads
 
@@ -208,12 +251,12 @@ One of each entity, private view (the public view is the same without the `priva
   ],
   "projects": [
     { "id": "p-f5c5074eded9", "name": "inkwell", "sources": ["git", "orca"], "state": "finished", "workspaces": 3,
-      "agents": { "idle": 0, "working": 0, "waiting": 0, "finished": 3 }, "lastActivity": 1800000058000 }
+      "agents": { "idle": 0, "working": 0, "waiting": 0, "finished": 3, "stuck": 0, "needsOwner": 0 }, "lastActivity": 1800000058000 }
   ],
   "bots": [
     { "id": "b-4b6a5d005286", "name": "Cartographer", "machine": "m-81c05a962eff", "agentType": "claude", "paused": false,
       "state": "working", "project": "p-f5c5074eded9", "workspaces": 2,
-      "agents": { "idle": 0, "working": 1, "waiting": 0, "finished": 2 }, "lastActivity": 1800000058000 }
+      "agents": { "idle": 0, "working": 1, "waiting": 0, "finished": 2, "stuck": 0, "needsOwner": 0 }, "lastActivity": 1800000058000 }
   ],
   "workspaces": [
     { "id": "w-04c42bc4acc6", "machine": "m-81c05a962eff", "project": "p-f5c5074eded9", "bot": "b-4b6a5d005286",
@@ -233,18 +276,56 @@ One of each entity, private view (the public view is the same without the `priva
 }
 ```
 
+Agents in each of the new states, private view (public: the same without `private`):
+
+```json
+[
+  { "id": "a-0881b2778981", "machine": "m-500714291add", "workspace": "w-d09996f279c7", "project": "p-df802c1566d9",
+    "bot": "b-279f8176311a", "lead": "b-279f8176311a", "role": "worker", "agentType": "claude", "name": "Tinker",
+    "state": "working", "activity": "reviewing", "since": 1800000054000, "lastActivity": 1800000058000,
+    "private": { "title": "Synthetic task 32: Light the lamp posts", "branch": "synthetic/task-32",
+                 "status": "Synthetic status: reviewing for Synthetic task 32: Light the lamp posts" } },
+  { "id": "a-72c94064e9fa", "machine": "m-81c05a962eff", "workspace": "w-91edb3b6265f", "bot": "b-3a8ba902b7d1",
+    "role": "chat", "agentType": "claude", "name": "Ferryman",
+    "state": "waiting", "needsOwner": true, "waitCode": "owner", "since": 1800000054000,
+    "private": { "title": "Ferryman home chat", "question": "Synthetic question for the owner from Ferryman" } },
+  { "id": "a-5b0c7e2d6f11", "machine": "m-500714291add", "workspace": "w-1f0e3a9b7c42", "project": "p-404fcc583b21",
+    "bot": "b-88677dd59b91", "lead": "b-88677dd59b91", "role": "worker", "agentType": "claude", "name": "Clockmaker",
+    "state": "waiting", "waitCode": "ci", "since": 1800000040000,
+    "private": { "title": "Synthetic task 19: Chart the fog index", "question": "Synthetic wait note on Synthetic task 19: Chart the fog index" } },
+  { "id": "a-a21ad58a9ecd", "machine": "m-81c05a962eff", "workspace": "w-b41c9901e1c4", "project": "p-f5c5074eded9",
+    "bot": "b-4b6a5d005286", "lead": "b-4b6a5d005286", "role": "worker", "agentType": "claude", "name": "Cartographer",
+    "state": "stuck", "stuck": "stopped", "since": 1800000028000 }
+]
+```
+
+(Some fields are left out above for space; `private.task` and `private.lastSaid` are as before.) Events for a worker reporting back, a hand-off and a stuck agent, public view:
+
+```json
+[
+  { "id": 41, "ts": 1800000022000, "kind": "agent.reported", "machine": "m-500714291add", "project": "p-0076ce7b30ab",
+    "bot": "b-88677dd59b91", "workspace": "w-df5d9ae95bef", "agent": "a-58a8a1f97c52",
+    "toBot": "b-88677dd59b91", "toAgent": "a-b22599b1d3ed" },
+  { "id": 46, "ts": 1800000024000, "kind": "bot.handoff", "machine": "m-500714291add",
+    "bot": "b-88677dd59b91", "toBot": "b-279f8176311a" },
+  { "id": 56, "ts": 1800000028000, "kind": "agent.stuck", "machine": "m-81c05a962eff", "project": "p-f5c5074eded9",
+    "bot": "b-4b6a5d005286", "workspace": "w-b41c9901e1c4", "agent": "a-a21ad58a9ecd", "code": "stopped" },
+  { "id": 90, "ts": 1800000060000, "kind": "version", "version": "1.4.0" }
+]
+```
+
 A delta carrying one commit, public view:
 
 ```json
 {
-  "type": "delta", "view": "public", "seq": 14, "ts": 1797620683209,
+  "type": "delta", "view": "public", "seq": 14, "ts": 1797620683209, "version": "1.3.0",
   "upsert": { "machines": [], "projects": [], "bots": [], "workspaces": [], "agents": [] },
   "remove": {},
   "events": [
     { "id": 19, "ts": 1797620683208, "kind": "commit", "machine": "m-500714291add", "project": "p-9ad3945bb05e",
       "bot": "b-88677dd59b91", "workspace": "w-33f3ebf11080", "files": 4 }
   ],
-  "totals": { "idle": 0, "working": 6, "waiting": 0, "finished": 7 }
+  "totals": { "idle": 0, "working": 6, "waiting": 0, "finished": 7, "stuck": 0, "needsOwner": 0 }
 }
 ```
 
@@ -255,6 +336,13 @@ The same event in the private view adds `"private": { "text": "Synthetic commit 
 - **Projects** are the repos Orion maps (its `--repos-file`), plus any repo Orca has a workspace in. They match by name, ignoring case.
 - **Commits and merges** are the ones Orion's map already sees, in every worktree of every mapped repo.
 - **Machines, bots, workspaces and agents** come from each machine's **report**: its Orca state, read through the `orca` CLI (`orca host list`, `orca bot list`, `orca worktree ps`, all with `--json`) and normalized. A report comes either from Orion itself polling the local Orca (`--city-orca orca`) or from a reporter pushing to `POST /api/city/report` (see [reporter.md](reporter.md)).
+- **Activity** comes from `orca worktree ps`: each agent's current `toolName` (and, for a shell tool, its command preview, read on the reporting machine only to tell tests and reviews apart).
+- **Stuck, waits, leads and mail** come also from Orca's own stores in its data folder (`~/.config/orca` on Linux, `~/Library/Application Support/orca` on a Mac), which the CLI does not show. The reporter reads them **read-only** with the `sqlite3` CLI (`-readonly`, `mode=ro`) and never writes to Orca:
+  - `bot-items.sqlite`: items set to Needs you (the owner's question) or Waiting (the wait note), on the bot chat that owns them; snoozed items are left out.
+  - `orchestration.db`: dispatches (a worker's lead, whether it failed, was stopped or reported, its progress note), the last 10 minutes of `worker_done` and `handoff` mail, and questions of the last day that have no answer yet.
+  - `agent-session-domain.db`: sessions held by a usage limit until a reset time, and sessions whose last turn failed or was interrupted.
+
+  Without `sqlite3` or those files, a report simply lacks these fields; the reporter warns and sends the rest. A store whose shape changes in a new Orca makes that part empty, never wrong text in public: every public value derived from them is one of the fixed codes above, and a code the server does not know is dropped.
 - **Paired computers**: the bots a machine's Orca lists for its paired computers (`orca bot list`'s `clients`) make those computers machines in the city too, offline with their bots until they report themselves. An away laptop is simply offline, never an error.
 
 ## Push protocol
@@ -309,13 +397,29 @@ interface Report {
       lastSaid?: string;         // lastAssistantMessage
       stateSince?: number;       // stateStartedAt
       updatedAt?: number;
+      lead?: string;             // the name of the bot that dispatched this worker
+      activity?: Activity;       // derived from its current tool on the reporting machine
+      stuck?: StuckCode;
+      wait?: { owner?: boolean; code?: WaitCode; question?: string };  // question: private
+      status?: string;           // private: one line, e.g. a worker's progress note
     }[];
   }[];
   peers?: { name: string; bots?: { id: string; name: string; agent?: string }[] }[];  // `orca bot list` clients
+  mail?: {                       // the last few minutes of hand-overs; each id becomes an event once
+    id: string;                  // Orca's message id (hashed by the server)
+    kind: "report" | "handoff";  // report: a worker reported to its lead; handoff: bot to bot
+    at: number;
+    agent?: string;              // report: the worker's paneKey
+    bot?: string;                // the sender's bot name
+    toBot?: string;              // the lead (report) or the receiving bot (handoff)
+    toAgent?: string;            // report: the lead's paneKey
+  }[];
 }
 ```
 
-Leave out archived workspaces and rows that `orca worktree ps` gives for another host (`hostId` other than `local`). Limits: 500 bots, 5000 workspaces, 50 agents per workspace; names over 120 characters and text over 500 are cut. The reference reporter, `cmd/orion-reporter`, builds exactly this from the CLI (`city.BuildReport`); `orion-reporter --print` shows what it would send.
+The new agent fields and `mail` are optional, so a reporter that sends none of them is still a valid version 1 reporter. A code (`activity`, `stuck`, `wait.code`) the server does not know is dropped; `wait.owner` makes the code `owner`.
+
+Leave out archived workspaces and rows that `orca worktree ps` gives for another host (`hostId` other than `local`). Limits: 500 bots, 5000 workspaces, 50 agents per workspace, 1000 mail; names over 120 characters and text over 500 are cut, and `status` to its first line. The reference reporter, `cmd/orion-reporter`, builds exactly this from the CLI (`city.BuildReport`); `orion-reporter --print` shows what it would send.
 
 ## Fixtures and replay
 
@@ -330,9 +434,11 @@ bin/orion --no-open --city-replay docs/city/fixtures/recording.jsonl .   # plays
 
 `.` is any repo for the map itself; in replay mode the city ignores it. The synthetic city has two machines (`harbour`, a Linux server, and `attic`, a Mac that sleeps for 24 s every 160 s), six bots, six projects, and workers that start, wait, finish, commit, and open and merge PRs, one step every 2 s. A replayed report has its times moved to now, so it reads live.
 
-For a fixed state, serve or mock with [`fixtures/snapshot-public.json`](fixtures/snapshot-public.json) and [`fixtures/snapshot-private.json`](fixtures/snapshot-private.json): the synthetic city after 30 steps on a fixed clock. `go test ./internal/city -run TestSynthetic -update` rewrites all three fixtures; the test fails when they are stale, or when the public one holds any private text.
+For a fixed state, serve or mock with [`fixtures/snapshot-public.json`](fixtures/snapshot-public.json) and [`fixtures/snapshot-private.json`](fixtures/snapshot-private.json): the synthetic city after 30 steps on a fixed clock. `go test ./internal/city -run TestSynthetic -update` rewrites all three fixtures; the test fails when they are stale, or when the public one holds any private text. The synthetic city has every state: workers that get stuck, wait on the owner or on CI, review or deploy, report back to their lead, and bots that hand work to each other.
 
-To record the live feed for a replay later, add `--city-record FILE`: every input (reports, project list, commits) is appended as a line of JSON. The file holds private data (task text, branches), is created `0600`, and must never be committed.
+[`fixtures/real-public.jsonl`](fixtures/real-public.jsonl) is **real** data: a few minutes of a live box with a dozen bots, cut down to the public stream (each public `delta`, then the final public `snapshot`, one per line) and made anonymous. Every machine, project and bot name is a stand-in (`machine-1`, `project-3`, `bot-7`), every id and PR number is renumbered, and times start at the synthetic epoch; the states, codes, counts, events and their timing are as they happened. Use it to check the city against real proportions: many idle agents, a few working, several waiting on the owner. `TestRealFixture` runs the public redaction over it and fails if that changes anything or if any string in it is not a stand-in, an id or a code.
+
+To record the live feed for a replay later, add `--city-record FILE`: every input (reports, project list, commits) is appended as a line of JSON. The file holds private data (task text, branches), is created `0600`, and must never be committed. To turn one into the real fixture: `ORION_CITY_REAL_RECORDING=FILE go test ./internal/city -run TestRealFixture -update`, which also fails if any name or text from the recording would survive.
 
 With `make dev`, Vite proxies `/api` to Orion as well as `/ws`, so a dev UI can use the same paths.
 
@@ -344,6 +450,7 @@ The flags and secrets the server takes:
 |---|---|
 | `--city` | Serve the feed. |
 | `--city-orca CLI` | Poll this machine's Orca through this CLI (e.g. `orca`) every `--city-poll` (default 5s). Needs the CLI and Orca's runtime reachable from Orion's process. |
+| `--city-orca-data DIR` | The folder of Orca's stores that `--city-orca` also reads, read-only, with `sqlite3`. Default: Orca's folder for this OS; `-` to skip. `orion-reporter --orca-data` is the same. |
 | `--city-reporter-tokens FILE` | Reporter tokens, as above. Default: the systemd credential `orion-city-reporter-tokens`, else `$ORION_CITY_REPORTER_TOKEN` (one shared token). |
 | `--city-password-file FILE` | The login password. Default: the systemd credential `orion-city-password`, else `$ORION_CITY_PASSWORD`. |
 | `--city-replay SOURCE` | `synthetic`, `synthetic:SEED` or a recording, instead of live data. |
@@ -355,4 +462,5 @@ A secret file must not be readable by group or others, or Orion refuses to start
 
 - Anything that may hold task text, a prompt, a reply, a branch, a workspace name, a PR title or URL, a commit subject or sha, or a path goes in a `private` object, never on the entity itself.
 - `internal/city/redact_test.go` runs every kind of change with marker text in every private input and fails if any public payload carries it. It also lists every string field a public payload can hold: adding one fails the test until it is either moved under `private` or added to that list on purpose.
-- Fixtures are synthetic. Never commit a recording of a real feed.
+- Fixtures are synthetic, except `real-public.jsonl`, which is public view only and anonymous (see [Fixtures and replay](#fixtures-and-replay)). Never commit a recording, or a real name of a box's projects, bots or machines.
+- A public field that is derived from private text (a wait note, a command) must be one of a fixed set of codes, checked by the server (`Report.Validate`).
