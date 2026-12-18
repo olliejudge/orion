@@ -38,6 +38,7 @@ const shots = [
   ["street", "06-street.png", tier],
   ["bridge", "07-bridge.png", tier],
   ["works", "08-works.png", tier],
+  ["span", "12-span.png", tier],
   ["high", "09-high.png", tier],
   ["attract", "10-attract.png", tier],
   ["corner", "11-corner.png", tier],

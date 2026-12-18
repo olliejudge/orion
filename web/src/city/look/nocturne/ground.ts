@@ -4,13 +4,14 @@
 // sampled from planar mirrors on the tiers that have them, from the sky and
 // painted streaks on the low tier.
 
-import { BufferAttribute, BufferGeometry, Color, ExtrudeGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshLambertMaterial, Path, ShaderMaterial, Shape, type Texture } from "three";
+import { BufferAttribute, BufferGeometry, Color, Float32BufferAttribute, Matrix4, Mesh, MeshLambertMaterial, ShaderMaterial, type Texture } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { EMBANKMENT_ROAD, RIVER, riverZ } from "../../plan/layout";
 import type { Point } from "../../plan/neighbourhood";
 import type { CityLayout } from "../../plan/streets";
 import { ATMO, lin, RAW_OUT } from "./atmo";
-import { K, Kit, mul, RY, T } from "./kit";
+import { BRIDGE_HALF_WIDTH, bridge } from "./bridges";
+import { Kit, mul, RY, T } from "./kit";
 import { P } from "./style";
 
 /** How far the ground and water reach beyond the city. */
@@ -98,12 +99,13 @@ export interface GroundLayer {
   water: Mesh;
   waterMaterial: ShaderMaterial;
   groundMaterial: MeshLambertMaterial;
-  /** Lamp feet along both embankments. */
-  lamps: Point[];
+  /** Lamp feet along both embankments and on the bridges (those with their deck's height). */
+  lamps: (Point & { y?: number; s?: number; yaw?: number })[];
 }
 
 export function buildGround(layout: CityLayout, kit: Kit, mirrors: Mirrors, dummy: Texture): GroundLayer {
   const L = layout.plan.halfLength + REACH;
+  const nearBridge = (x: number, d: number): boolean => layout.plan.bridges.some((bx) => Math.abs(x - bx) < d);
   const edge = (side: number) => (x: number) => riverZ(x) + side * RIVER.halfWidth;
   const parts: BufferGeometry[] = [band(-L, L, edge(-1), () => -REACH, 0, P.ground), band(-L, L, edge(1), () => REACH, 0, P.ground)];
   for (const bank of ["north", "south"] as const) parts.push(ribbon(layout.roads[bank], EMBANKMENT_ROAD, 0.02, P.street));
@@ -122,6 +124,8 @@ export function buildGround(layout: CityLayout, kit: Kit, mirrors: Mirrors, dumm
     kit.add(face, new Matrix4(), P.quay, 0);
     face.dispose();
     for (let x = -layout.plan.halfLength - 200; x < layout.plan.halfLength + 200; x += 4.5) {
+      // The bridges' ramps run over the quay here.
+      if (nearBridge(x, 3.2)) continue;
       const z = edge(side)(x) + side * 0.25;
       const slope = (riverZ(x + 1) - riverZ(x - 1)) / 2;
       const m = mul(T(x, 0, z), RY(-Math.atan(slope)));
@@ -129,12 +133,17 @@ export function buildGround(layout: CityLayout, kit: Kit, mirrors: Mirrors, dumm
       kit.box(mul(m, T(2.25, 0.38, 0)), 0.55, 0.75, 0.5, P.trim, 0);
     }
   }
-  // Bridges: stone arches from one extruded profile.
-  for (const bx of layout.plan.bridges) bridge(kit, bx);
+  // Bridges (bridges.ts), and the lamps they carry.
+  const bridgeLamps = layout.plan.bridges.flatMap((bx) => bridge(kit, bx));
 
   // Lamps along both embankments, on the river side of the road.
-  const lamps: Point[] = [];
-  for (const side of [-1, 1]) for (let x = -layout.plan.halfLength - 80; x <= layout.plan.halfLength + 80; x += 8.5) lamps.push({ x: x + (side > 0 ? 4 : 0) + kit.rr(-0.4, 0.4), z: edge(side)(x) + side * 1.3 });
+  const lamps: GroundLayer["lamps"] = [];
+  for (const side of [-1, 1])
+    for (let x = -layout.plan.halfLength - 80; x <= layout.plan.halfLength + 80; x += 8.5) {
+      const lx = x + (side > 0 ? 4 : 0) + kit.rr(-0.4, 0.4);
+      if (!nearBridge(lx, BRIDGE_HALF_WIDTH + 1.2)) lamps.push({ x: lx, z: edge(side)(lx) + side * 1.3 });
+    }
+  lamps.push(...bridgeLamps);
 
   const waterMaterial = riverMaterial(mirrors, dummy);
   const water = new Mesh(waterGeometry(L), waterMaterial);
@@ -154,54 +163,6 @@ function waterGeometry(L: number): BufferGeometry {
   const g = new BufferGeometry();
   g.setAttribute("position", new Float32BufferAttribute(pos, 3));
   return g;
-}
-
-function bridge(kit: Kit, bx: number): void {
-  const half = RIVER.halfWidth + 3;
-  const deck = 4.2;
-  const s = new Shape();
-  s.moveTo(-half, RIVER.waterY - 2);
-  s.lineTo(-half, 0.3);
-  s.quadraticCurveTo(0, deck + 1.6, half, 0.3);
-  s.lineTo(half, RIVER.waterY - 2);
-  s.closePath();
-  const n = 3;
-  const span = (half * 2 - 6) / n;
-  for (let i = 0; i < n; i++) {
-    const cx = -half + 3 + span * (i + 0.5);
-    const r = span * 0.36;
-    const top = RIVER.waterY + 1.4;
-    const hole = new Path();
-    hole.moveTo(cx - r, RIVER.waterY - 2);
-    hole.lineTo(cx - r, top);
-    hole.absarc(cx, top, r, Math.PI, 0, true);
-    hole.lineTo(cx + r, RIVER.waterY - 2);
-    hole.closePath();
-    s.holes.push(hole);
-  }
-  const g = new ExtrudeGeometry(s, { depth: 5.5, bevelEnabled: false, curveSegments: 10 });
-  g.translate(0, 0, -2.75);
-  g.rotateY(-Math.PI / 2);
-  const zc = riverZ(bx);
-  kit.add(g, T(bx, 0, zc), P.quay, 0);
-  g.dispose();
-  for (let i = -4; i <= 4; i++) {
-    const z = (i / 4) * (half - 1);
-    const y = 0.3 + (deck + 1.6 - 0.3) * 0.5 * (1 - (z / half) ** 2);
-    for (const sx of [-2.6, 2.6]) {
-      kit.box(T(bx + sx, y + 0.5, zc + z), 0.45, 1.1, 0.45, P.stone, 0);
-      if (i % 2 === 0) kit.glow(bx + sx, y + 1.9 * K * 2, zc + z, P.gaslight, 2.4, 1.9, 1);
-    }
-  }
-  for (const sx of [-2.7, 2.7]) for (let i = -4; i < 4; i++) {
-    const z0 = (i / 4) * (half - 1);
-    const z1 = ((i + 1) / 4) * (half - 1);
-    const y0 = 0.3 + (deck + 1.6 - 0.3) * 0.5 * (1 - (z0 / half) ** 2);
-    const y1 = 0.3 + (deck + 1.6 - 0.3) * 0.5 * (1 - (z1 / half) ** 2);
-    const len = Math.hypot(z1 - z0, y1 - y0);
-    const m = mul(T(bx + sx, (y0 + y1) / 2 + 0.55, zc + (z0 + z1) / 2), new Matrix4().makeRotationX(-Math.atan2(y1 - y0, z1 - z0)));
-    kit.box(m, 0.25, 0.5, len + 0.05, P.stone, 0);
-  }
 }
 
 /** Wet cobbles: a flat colour with a cobble pattern, and on the higher tiers the street mirror smeared into vertical streaks. */

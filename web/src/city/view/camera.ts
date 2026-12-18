@@ -12,8 +12,8 @@ import type { CityLayout } from "../plan/streets";
 const MOON_THETA = Math.atan2(-MOON_DIR.x, -MOON_DIR.z);
 const ATTRACT_AFTER_MS = 60_000;
 
-export type ShotName = "overview" | "river" | "neighbourhood" | "tower" | "street" | "bridge" | "works" | "high" | "attract" | "corner";
-export const SHOT_NAMES: readonly ShotName[] = ["overview", "river", "neighbourhood", "tower", "street", "bridge", "works", "high", "attract", "corner"];
+export type ShotName = "overview" | "river" | "neighbourhood" | "tower" | "street" | "bridge" | "span" | "works" | "high" | "attract" | "corner";
+export const SHOT_NAMES: readonly ShotName[] = ["overview", "river", "neighbourhood", "tower", "street", "bridge", "span", "works", "high", "attract", "corner"];
 
 /** The highest, steepest view the set is dressed for: the edges (mist, flats) hold up to here. */
 export const VIEW_LIMITS = {
@@ -71,6 +71,13 @@ export function shotFor(name: ShotName, layout: CityLayout, busiest: number): Sh
       const bx = layout.plan.bridges[Math.floor(layout.plan.bridges.length / 2)] ?? 0;
       const z = riverZ(bx);
       return { position: new Vector3(bx - 9, 2.3, z - 33), target: new Vector3(bx + 1, 2.5, z + 6), fov: 52 };
+    }
+    case "span": {
+      // From the water downstream, a bridge side on: arches, piers, lamps
+      // and their reflections.
+      const bx = layout.plan.bridges[Math.floor(layout.plan.bridges.length / 2)] ?? 0;
+      const x0 = bx + 30;
+      return { position: new Vector3(x0, 5, riverZ(x0) - 8), target: new Vector3(bx, 1, riverZ(bx) + 2), fov: 46 };
     }
     case "works": {
       // The works landmark (the foundry's sawtooth roof) from a roof or two up.

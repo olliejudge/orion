@@ -83,8 +83,8 @@ function windowMaterial(): ShaderMaterial {
  * arm that bends out over the street, and a lantern hanging from it. Its
  * glass is self-lit. No curls (art direction, "Restraint").
  */
-function lampPost(kit: Kit, x: number, z: number, s = 1, yaw = kit.rr(0, 6.28)): void {
-  const m = mul(T(x, 0, z), RY(yaw));
+function lampPost(kit: Kit, x: number, z: number, s = 1, yaw = kit.rr(0, 6.28), y = 0): void {
+  const m = mul(T(x, y, z), RY(yaw));
   const h = 3.1 * s;
   const lean = kit.rr(-0.12, 0.12) * s;
   const at = (px: number, py: number, pz: number): Vector3 => new Vector3(px, py, pz).applyMatrix4(m);
@@ -103,7 +103,7 @@ function lampPost(kit: Kit, x: number, z: number, s = 1, yaw = kit.rr(0, 6.28)):
   kit.addLit(BOX, mul(T(lx, ly, lz), RY(yaw), S(0.2 * s, 0.32 * s, 0.2 * s)), new Color(P.gaslight).multiplyScalar(2.2));
   kit.box(mul(T(lx, ly + 0.2 * s, lz), RY(yaw + 0.78)), 0.28 * s, 0.07, 0.28 * s, P.iron, 0);
   kit.glow(lx, ly, lz, P.gaslight, 4.6 * s * K * 2 * 0.7, 1.7, 1);
-  kit.pool(lx, lz, 3.8 * s, P.gaslight, 0.15);
+  kit.pool(lx, lz, 3.8 * s, P.gaslight, 0.15, y + 0.04);
 }
 
 export const nocturneLook: CityLook = {
@@ -144,8 +144,8 @@ export const nocturneLook: CityLook = {
       return lm;
     });
     kit.detail = 1;
-    const lampFeet: (Point & { s?: number; yaw?: number })[] = [...ground.lamps, ...fabric.lamps, ...layout.hoods.flatMap((h) => h.lamps)];
-    for (const l of lampFeet) lampPost(kit, l.x, l.z, l.s ?? 1, l.yaw);
+    const lampFeet: (Point & { y?: number; s?: number; yaw?: number })[] = [...ground.lamps, ...fabric.lamps, ...layout.hoods.flatMap((h) => h.lamps)];
+    for (const l of lampFeet) lampPost(kit, l.x, l.z, l.s ?? 1, l.yaw, l.y ?? 0);
 
     // Solids, chunked for culling.
     const solidMat = Kit.shade(new MeshLambertMaterial({ vertexColors: true, flatShading: true }));
