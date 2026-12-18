@@ -279,6 +279,19 @@ function blur(a: Float64Array, sigma: number, w?: Float64Array): Float64Array {
   return out;
 }
 
+/** The largest value within `r` samples of each sample, round the loop. */
+function spread(a: Float64Array, r: number): Float64Array {
+  const n = a.length;
+  const k = Math.min(Math.floor(n / 2) - 1, Math.ceil(r));
+  const out = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let m = -Infinity;
+    for (let d = -k; d <= k; d++) m = Math.max(m, a[(((i + d) % n) + n) % n] ?? 0);
+    out[i] = m;
+  }
+  return out;
+}
+
 /** Eases a value past `knee` towards `limit` without ever reaching it: smooth, unlike a clamp. */
 function soften(x: number, knee: number, limit: number): number {
   if (x <= knee) return x;
@@ -433,7 +446,9 @@ export class Ride {
       const cz = v1[0] * a[1] - v1[1] * a[0];
       kappa[j] = Math.hypot(cx, cy, cz) / Math.max(1e-9, Math.hypot(...v1) ** 3);
     }
-    this.#kappa = blur(kappa, 3 / H);
+    // The tightest bend near each sample, then smoothed: a blur alone halves a
+    // sharp corner's curvature and lets the car take it too fast.
+    this.#kappa = blur(spread(kappa, 4 / H), 3 / H);
     // A bigger city rides a little faster, so a loop stays a few minutes.
     this.#vmax = RIDE_SPEED * clamp(this.length / 1400, 1, 2);
     this.#activity = [...activity];
