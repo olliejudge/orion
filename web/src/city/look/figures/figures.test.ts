@@ -1,4 +1,4 @@
-import { Frustum, InstancedMesh, Matrix4, PerspectiveCamera } from "three";
+import { Frustum, InstancedMesh, Matrix4, PerspectiveCamera, ShaderLib, type WebGLProgramParametersWithUniforms } from "three";
 import { describe, expect, it } from "vitest";
 import type { CityAgent } from "../../feed/types";
 import { displayOf, COURIER } from "../../sim/display";
@@ -14,6 +14,7 @@ import { nocturneLook } from "../nocturne";
 import { dressOf, LETTER } from "./dress";
 import { buildKit, OPTIONS } from "./kit";
 import { buildFigures } from "./layer";
+import { figureMaterials, MOON_RIM } from "./material";
 import { actionOf, poseFor, REST, STEPS, type Action } from "./pose";
 
 function agent(over: Partial<CityAgent> = {}): CityAgent {
@@ -208,6 +209,49 @@ describe("the layer", () => {
       expect(Number.isFinite(p.x + p.y + p.z)).toBe(true);
       expect(p.y).toBeGreaterThan(0);
     }
+  });
+
+  it("traces each figure's edge with a faint cool rim of moonlight, and keeps the coat dark", () => {
+    const { body } = figureMaterials(new Float32Array(9), false);
+    const shader = { uniforms: {}, vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader } as unknown as WebGLProgramParametersWithUniforms;
+    body.onBeforeCompile?.(shader, undefined as never);
+    expect(shader.fragmentShader).toContain("totalEmissiveRadiance += moonRim");
+    // The rim reads after the normal it needs.
+    expect(shader.fragmentShader.indexOf("moonRim *")).toBeGreaterThan(shader.fragmentShader.indexOf("#include <normal_fragment_begin>"));
+    const rim = (shader.uniforms as Record<string, { value: { r: number; g: number; b: number } }>).moonRim?.value;
+    expect(rim && rim.b > rim.r).toBe(true);
+    expect(MOON_RIM).toBeLessThanOrEqual(0.08);
+  });
+
+  it("lays a short warm streak under each lantern toward the eye, and none on snow", () => {
+    const layer = buildFigures(4);
+    const crowd = [0, 1, 2].map((i) => figure({ id: `s${i}`, x: i * 4 - 4, z: i * 3 }, { id: `s${i}`, state: "working" }));
+    const cam = new PerspectiveCamera(35, 16 / 9, 0.5, 2000);
+    cam.position.set(6, 5, 30);
+    cam.lookAt(0, 0, 0);
+    cam.updateMatrixWorld();
+    layer.update(crowd, 1, 1 / 60, 600, cam);
+    let sheen: InstancedMesh | undefined;
+    layer.root.traverse((o) => {
+      if (o instanceof InstancedMesh && o.name === "lantern-sheen") sheen = o;
+    });
+    expect(sheen?.count).toBe(3);
+    const m = new Matrix4();
+    for (let i = 0; i < 3; i++) {
+      sheen?.getMatrixAt(i, m);
+      const e = m.elements;
+      const at = { x: e[12] ?? 0, z: e[14] ?? 0 };
+      const along = { x: e[8] ?? 0, z: e[10] ?? 0 };
+      const to = { x: cam.position.x - at.x, z: cam.position.z - at.z };
+      const len = Math.hypot(along.x, along.z);
+      // Its long axis points at the eye, and it stays short.
+      expect((along.x * to.x + along.z * to.z) / (len * Math.hypot(to.x, to.z))).toBeGreaterThan(0.999);
+      expect(len).toBeLessThanOrEqual(2.6);
+      expect(Math.hypot(e[0] ?? 0, e[2] ?? 0)).toBeLessThan(len);
+    }
+    layer.setSnow(true);
+    layer.update(crowd, 1.1, 1 / 60, 600, cam);
+    expect(sheen?.count).toBe(0);
   });
 
   it("puts a lead's lantern above its head and a worker's at its hand", () => {

@@ -212,6 +212,15 @@ export class Pools {
     this.mesh.setColorAt(i, c);
   }
 
+  /** A pool stretched into a streak: `w` wide, `len` long, its long axis along yaw (radians about y, 0 = +z). */
+  streak(i: number, x: number, y: number, z: number, w: number, len: number, yaw: number, c: Color): void {
+    const cs = Math.cos(yaw);
+    const sn = Math.sin(yaw);
+    this.#m.set(w * cs, 0, len * sn, x, 0, 1, 0, y, -w * sn, 0, len * cs, z, 0, 0, 0, 1);
+    this.mesh.setMatrixAt(i, this.#m);
+    this.mesh.setColorAt(i, c);
+  }
+
   fill(list: readonly PoolRec[]): void {
     list.forEach((p, i) => this.set(i, p.x, p.y, p.z, p.r, p.c));
     this.commit(list.length);

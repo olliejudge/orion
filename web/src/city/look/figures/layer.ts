@@ -166,9 +166,13 @@ export function buildFigures(capacity: number, options: FigureOptions = {}): Fig
     .replace(", 150.0);", ", 150.0));")
     .replace("uniform float pxScale;", "uniform float pxScale;\n  uniform float minPx;");
   const pools = new Pools(capacity);
+  // The lantern's reflection on the wet cobbles: a short warm streak from its
+  // foot toward the eye (none on snow, which does not shine).
+  const sheen = new Pools(capacity);
+  sheen.mesh.name = "lantern-sheen";
   const spots = new Spots(MAX_SPOTS);
   const marks = new Marks(capacity);
-  root.add(glows.points, pools.mesh, spots.mesh, marks.points);
+  root.add(glows.points, pools.mesh, sheen.mesh, spots.mesh, marks.points);
 
   const mtx = new Matrix4();
   const q = new Quaternion();
@@ -252,6 +256,7 @@ export function buildFigures(capacity: number, options: FigureOptions = {}): Fig
       let n = 0;
       let ng = 0;
       let nm = 0;
+      let nr = 0;
       work.length = 0;
       spotCands.length = 0;
       if (camera) {
@@ -311,6 +316,17 @@ export function buildFigures(capacity: number, options: FigureOptions = {}): Fig
           }
         // A small warm spill at the feet, never a coloured pool.
         pools.set(n, at.x, f.y + 0.05, at.z, (lead ? 1.8 : 1.2) * (0.4 + 0.6 * glow), lc.copy(c).multiplyScalar(0.22 * glow));
+        if (camera && !snow && glow > 0.05) {
+          const dx = camPos.x - at.x;
+          const dz = camPos.z - at.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 1) {
+            // Longer the higher it hangs and the lower the eye looks across the ground.
+            const len = Math.min(2.6, (0.5 + 0.9 * (at.y - f.y)) * (1 + 6 / Math.max(2, camPos.y - f.y)) * 0.5);
+            const back = 0.2 + len / 2;
+            sheen.streak(nr++, at.x + (dx / dist) * back, f.y + 0.06, at.z + (dz / dist) * back, lead ? 0.6 : 0.45, len, Math.atan2(dx, dz), lc.copy(c).multiplyScalar(0.75 * glow));
+          }
+        }
         if (key === "working") work.push({ x: f.x, z: f.z, color: c });
         const spotC = stuck ? spotStuck : owner ? spotOwner : key === "working" ? spotWork : key === "waiting" ? spotMoon : null;
         if (lead && spotC && f.presence > 0.5 && (!camera || frustum.containsPoint(v.set(f.x, f.y + 6, f.z))))
@@ -347,6 +363,7 @@ export function buildFigures(capacity: number, options: FigureOptions = {}): Fig
       glows.commit(ng);
       glows.update(t, pxScale);
       pools.commit(n);
+      sheen.commit(nr);
       marks.commit(nm, pxScale);
     },
   };

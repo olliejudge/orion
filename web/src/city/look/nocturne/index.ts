@@ -78,7 +78,9 @@ function lampPost(kit: Kit, x: number, z: number, s = 1, yaw = kit.rr(0, 6.28), 
   kit.addLit(BOX, mul(T(lx, ly, lz), RY(yaw), S(0.2 * s, 0.32 * s, 0.2 * s)), new Color(P.gaslight).multiplyScalar(2.2));
   kit.box(mul(T(lx, ly + 0.2 * s, lz), RY(yaw + 0.78)), 0.28 * s, 0.07, 0.28 * s, P.iron, 0);
   kit.glow(lx, ly, lz, P.gaslight, 4.6 * s * K * 2 * 0.7, 1.7, 1);
-  kit.pool(lx, lz, 3.8 * s, P.gaslight, 0.15, y + 0.04);
+  // A pool of gaslight on the cobbles, bright enough that a figure walking
+  // through it reads as a dark cut-out against it.
+  kit.pool(lx, lz, 4.2 * s, P.gaslight, 0.26, y + 0.04);
 }
 
 /** Landmarks whose builder draws its own door at the front (the foundry's furnace door). */
