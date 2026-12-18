@@ -156,7 +156,7 @@ function basePose(action: Action, kind: Kind, t: number, o: { stride?: number; l
       p.lean = 0.05 - 0.15 * l;
       p.head = -0.35 * l;
       if (lead) {
-        p.armR = -0.35 - 2.2 * l;
+        p.armR = -0.35 - 1.7 * l;
         p.armROut = 0.25 * l + wave * 0.12 * l;
         p.armL = -0.2 * l;
         p.armLOut = 0.5 * l;
@@ -171,8 +171,8 @@ function basePose(action: Action, kind: Kind, t: number, o: { stride?: number; l
     }
     case "stuck": {
       // A slump: head down, shoulders forward, arms hanging, one knee gone. Still.
-      p.lean = lead ? 0.26 : 0.36;
-      p.head = 0.55;
+      p.lean = lead ? 0.2 : 0.36;
+      p.head = lead ? 0.3 : 0.55;
       p.list = q.list * 2 + 0.1;
       p.armL = 0.15;
       p.armR = lead ? 0.1 : 0.15;
@@ -258,13 +258,15 @@ function workPose(p: Pose, kind: Kind, ts: number, activity: string | null): Pos
       p.armR = lead ? -0.35 : 0;
       return p;
     case "thinking":
-      // A hand to the chin, a slow sway.
-      p.armL = -2.05;
-      p.armLOut = -0.45;
-      p.lean = 0.05;
-      p.head = 0.15;
-      p.list += Math.sin(ts * 0.6) * 0.05;
-      p.armR = lead ? -0.35 : 0;
+      // Hands behind the back, looking up, a slow sway: the figure stops to think.
+      p.armL = 0.5;
+      p.armLOut = -0.14;
+      p.armR = lead ? -0.3 : 0.5;
+      p.armROut = lead ? 0 : -0.14;
+      p.lean = -0.06;
+      p.head = -0.35;
+      p.headTurn = Math.sin(ts * 0.4) * 0.35;
+      p.list += Math.sin(ts * 0.6) * 0.06;
       return p;
     default:
       // Running, or no verb: small busy work at the building, both hands at it.
