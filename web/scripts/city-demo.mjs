@@ -3,8 +3,11 @@
 // Writes web/dist/city-demo (index.html plus assets, relative paths, no
 // calls to Orion) and prints its gzipped size: what the first frame needs
 // (the page, its entry chunk and that chunk's static imports and CSS) and
-// the whole folder. Fails when either is over budget.
-import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+// the whole folder. Fails when either is over budget. Also writes
+// version.json (git sha, build time) and bakes the same sha into the bundle,
+// so a page left open reloads when the folder is swapped to a newer build.
+import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -15,7 +18,14 @@ const TOTAL_BUDGET = 3 * 1024 * 1024;
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = resolve(web, "dist/city-demo");
-await build({ configFile: resolve(web, "vite.demo.config.ts"), logLevel: "warn" });
+let sha = "unknown";
+try {
+  sha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: web, encoding: "utf8" }).trim() || sha;
+} catch {
+  // Not a git checkout: the page still works, it just never sees a new build.
+}
+await build({ configFile: resolve(web, "vite.demo.config.ts"), logLevel: "warn", define: { __CITY_DEMO_SHA__: JSON.stringify(sha) } });
+writeFileSync(join(out, "version.json"), `${JSON.stringify({ sha, built: new Date().toISOString() })}\n`);
 
 const manifestPath = join(out, ".vite/manifest.json");
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
