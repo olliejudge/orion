@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { displayOf } from "../sim/display";
   import type { Pick } from "../view/CityView";
 
   // Task text and branch are private: shown only in the private view (logged in, or the demo's).
@@ -9,9 +10,15 @@
     working: "Working",
     waiting: "Waiting for someone",
     finished: "Finished, heading home",
+    stuck: "Stuck",
     offline: "Offline (machine away)",
   };
 
+  const agentState = $derived.by(() => {
+    if (pick.kind !== "agent") return "";
+    const d = displayOf(pick.agent);
+    return `${d.label[0]?.toUpperCase() ?? ""}${d.label.slice(1)}${d.verb ? `, ${d.verb}` : ""}`;
+  });
   const left = $derived(Math.min(pick.x + 14, (typeof window === "undefined" ? 1200 : window.innerWidth) - 290));
   const top = $derived(Math.max(12, pick.y - 20));
 </script>
@@ -23,7 +30,8 @@
     <h2>{pick.agent.name}</h2>
     <dl>
       <dt>State</dt>
-      <dd>{STATE[pick.agent.state] ?? pick.agent.state}</dd>
+      <dd>{agentState}</dd>
+      {#if privateView && pick.agent.needsOwner && pick.agent.question}<dt>Asks</dt><dd class="text">{pick.agent.question}</dd>{/if}
       {#if pick.project}<dt>Project</dt><dd>{pick.project.name}</dd>{/if}
       <dt>Machine</dt>
       <dd>{pick.agent.host}</dd>

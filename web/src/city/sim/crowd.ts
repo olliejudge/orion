@@ -146,6 +146,7 @@ export class Crowd {
       display: COURIER,
       lift: 0,
       courier: true,
+      isBot: false,
       ...start,
       heading: 0,
       mode: "stand",
