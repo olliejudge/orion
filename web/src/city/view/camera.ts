@@ -344,6 +344,11 @@ export class CameraRig {
     return this.#clock.idleMs(performance.now());
   }
 
+  /** Whether the ride is gliding in, or braking into, crawling through or leaving a scene: no time for a hitch. */
+  get inRideScene(): boolean {
+    return this.#onRide && (this.#glide < 1 || this.#ride.inScene);
+  }
+
   /** Whether the attract ride has the camera. */
   get attracting(): boolean {
     return this.#clock.attracting;
