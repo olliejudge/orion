@@ -1,6 +1,6 @@
 // The post-processing chain for the mid and high tiers, loaded after the
 // first frame so it never delays it: bloom on what shines, then tone mapping,
-// a print-like grade (teal shadows, gold highlights, lifted blacks), a
+// a print-like grade (indigo shadows, barely warm highlights, lifted blacks), a
 // vignette and grain, and SMAA on high. The low tier gets its vignette and
 // grain from CSS instead (ui/CityApp.svelte).
 
@@ -36,9 +36,11 @@ const GradeShader = {
       vec3 c = texture2D(tDiffuse, vUv).rgb;
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = mix(vec3(l), c, 1.12);
-      c = mix(c, c * vec3(0.86, 1.02, 1.06), 1.0 - smoothstep(0.0, 0.35, l));
-      c = mix(c, c * vec3(1.08, 1.02, 0.86), smoothstep(0.45, 1.0, l));
-      c = c * 0.97 + 0.012;
+      // Round 3: indigo shadows, deepened mids, highlights only a touch
+      // warm (and only the brightest), lifted blacks. The sky stays blue.
+      c = mix(c, c * vec3(0.9, 0.94, 1.1), 1.0 - smoothstep(0.0, 0.4, l));
+      c = mix(c, c * vec3(1.04, 1.0, 0.95), smoothstep(0.7, 1.0, l));
+      c = c * 0.97 + vec3(0.006, 0.008, 0.018);
       vec2 d = vUv - 0.5;
       c *= 1.0 - vignette * smoothstep(0.28, 0.85, length(d * vec2(1.25, 1.0)) * 1.3);
       float n = h(vUv * 1000.0 + fract(time) * 100.0) - 0.5;

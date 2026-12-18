@@ -4,7 +4,7 @@
 // away from it. Three's fog chunks are replaced once for the whole page, so
 // every built-in material gets analytic height fog without post-processing.
 
-import { BackSide, Color, Mesh, ShaderChunk, ShaderMaterial, SphereGeometry, Vector3 } from "three";
+import { BackSide, Color, Matrix3, Mesh, ShaderChunk, ShaderMaterial, SphereGeometry, Vector3 } from "three";
 import { RIVER } from "../../plan/layout";
 import { FOG, P } from "./style";
 
@@ -53,6 +53,63 @@ float vnoise(vec2 p) {
 float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
 `;
 
+/** A GLSL mat3 literal for the inverse of a matrix given by its columns, as three's shaders write them. */
+function invMat3(c0: number[], c1: number[], c2: number[]): string {
+  const m = new Matrix3().set(c0[0] ?? 0, c1[0] ?? 0, c2[0] ?? 0, c0[1] ?? 0, c1[1] ?? 0, c2[1] ?? 0, c0[2] ?? 0, c1[2] ?? 0, c2[2] ?? 0).invert();
+  return `mat3(${Array.from(m.elements, (e) => e.toFixed(6)).join(", ")})`;
+}
+
+/**
+ * The look's own shaders (sky, water, glows, pools, scrims, spots) write the
+ * colour wanted on screen, untouched, as the frames do. Drawn straight to the
+ * canvas (low tier) that is what shows. Drawn into the post-processing
+ * target (mid and high), three's OutputPass would tone-map and encode it a
+ * second time and the dark blues would come out about four times lighter:
+ * the "mist washes out the middle rows" fault. There, rawOut() returns the
+ * linear value that ACES filmic (exposure 1) and sRGB encoding map back to
+ * the wanted colour, so every tier shows the same picture. three defines
+ * TONE_MAPPING only when a material renders to the screen.
+ */
+export const RAW_OUT = /* glsl */ `
+// Blending happens in linear light on the post path, where a pale scrim over
+// dark blue covers much more than it does on screen: thin it to match.
+float rawAlpha(float a) {
+#ifdef TONE_MAPPING
+  return a;
+#else
+  return a * 0.35;
+#endif
+}
+vec3 rawOut(vec3 c) {
+#ifdef TONE_MAPPING
+  return c;
+#else
+  const mat3 INV_OUT = ${invMat3([1.60475, -0.10208, -0.00327], [-0.53108, 1.10813, -0.07276], [-0.07367, -0.00605, 1.07602])};
+  const mat3 INV_IN = ${invMat3([0.59719, 0.076, 0.0284], [0.35458, 0.90834, 0.13383], [0.04823, 0.01566, 0.83777])};
+  c = clamp(c, 0.0, 0.999);
+  vec3 lin = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+  // Capped, so the moon comes back about 2 (it blooms) rather than 12.
+  vec3 y = clamp(INV_OUT * lin, 0.0, 0.9);
+  vec3 A = 0.983729 * y - 1.0;
+  vec3 B = 0.432951 * y - 0.0245786;
+  vec3 C = 0.238081 * y + 0.000090537;
+  vec3 v = (-B - sqrt(max(B * B - 4.0 * A * C, 0.0))) / (2.0 * A);
+  return max(INV_IN * v * 0.6, 0.0);
+#endif
+}
+#ifndef TONE_MAPPING
+// three's ACES filmic (exposure 1) and sRGB encoding: what OutputPass will show.
+vec3 toDisplay(vec3 c) {
+  const mat3 ACES_IN = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
+  const mat3 ACES_OUT = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
+  c = ACES_IN * (c / 0.6);
+  c = (c * (c + 0.0245786) - 0.000090537) / (c * (0.983729 * c + 0.4329510) + 0.238081);
+  c = clamp(ACES_OUT * c, 0.0, 1.0);
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+#endif
+`;
+
 let installed = false;
 
 /** Replaces three's fog chunks with the atmosphere. Idempotent; call before any material compiles. */
@@ -69,8 +126,22 @@ export function installAtmosphere(): void {
     " vFogW = (modelMatrix * fogWp).xyz;",
     "#endif",
   ].join("\n");
-  ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG\n varying vec3 vFogW;\n uniform vec3 fogColor;\n uniform float fogDensity;\n${ATMO}\n#endif`;
-  ShaderChunk.fog_fragment = "#ifdef USE_FOG\n gl_FragColor.rgb = applyAtmo(gl_FragColor.rgb, cameraPosition, vFogW);\n#endif";
+  // three applies fog after tone mapping, so on screen the haze is mixed in
+  // display space. On the post path the colour is still linear here: mix it
+  // in display space too, and keep what was brighter than the screen shows
+  // (lamps, lit glass) so it still blooms.
+  ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG\n varying vec3 vFogW;\n uniform vec3 fogColor;\n uniform float fogDensity;\n${ATMO}\n${RAW_OUT}\n#endif`;
+  ShaderChunk.fog_fragment = [
+    "#ifdef USE_FOG",
+    "#ifdef TONE_MAPPING",
+    " gl_FragColor.rgb = applyAtmo(gl_FragColor.rgb, cameraPosition, vFogW);",
+    "#else",
+    " { vec3 lin = gl_FragColor.rgb; vec3 disp = toDisplay(lin);",
+    "   vec3 excess = max(lin - rawOut(disp), 0.0) * (1.0 - fogAmount(cameraPosition, vFogW));",
+    "   gl_FragColor.rgb = rawOut(applyAtmo(disp, cameraPosition, vFogW)) + excess; }",
+    "#endif",
+    "#endif",
+  ].join("\n");
 }
 
 /** The sky: gradient, two bands of flat cloud shapes, a big haloed moon, a few stars. */
@@ -90,6 +161,7 @@ export function buildSky(): Mesh {
       }`,
     fragmentShader:
       ATMO +
+      RAW_OUT +
       /* glsl */ `
       uniform float time;
       varying vec3 vDir;
@@ -120,10 +192,14 @@ export function buildSky(): Mesh {
         float disc = smoothstep(0.99738, 0.99762, dot(d, MOON_DIR));
         float mare = fbm(d.xy * 38.0 + 4.0);
         col = mix(col, ${lin(P.moon)} * (1.05 - 0.22 * smoothstep(0.42, 0.62, mare)), disc);
-        if (h < 0.0) col = haze;
         // Written without tone mapping or sRGB encoding, as in the style
         // frames: the sky stays darker than the fogged buildings against it.
-        gl_FragColor = vec4(col, 1.0);
+        #ifndef TONE_MAPPING
+        // On the post path keep the moon under the bloom threshold, so its
+        // disc stays a crisp shape with the tower's curl cut out of it.
+        col = min(col, vec3(0.82));
+        #endif
+        gl_FragColor = vec4(rawOut(col), 1.0);
       }`,
   });
   const sky = new Mesh(new SphereGeometry(3000, 32, 16), mat);

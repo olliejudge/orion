@@ -71,7 +71,8 @@ function coldSpots(kit: Kit, m: Matrix4, h: number, spread: number): void {
 // px high against the sky, no two alike, built from sections that disagree
 // about which way is up, with one proportion plainly wrong and one light of
 // its own (the neighbourhood's status light). No domes, nothing nameable,
-// and no curls: that ornament belongs to the Crooked Hour.
+// and no curls: that ornament belongs to the Crooked Hour alone (art
+// direction, "Restraint").
 const BUILDERS: Record<Archetype, Builder> = {
   // The regulator: a crooked iron trestle twice as tall as it needs to be,
   // with a pendulum longer than the trestle swinging in it, and on top a
@@ -100,11 +101,11 @@ const BUILDERS: Record<Archetype, Builder> = {
     kit.add(frustum(4.2, 3.6, 7.5, 1.35), hm, c(1.05));
     kit.box(mul(hm, T(0, 7.6, 0)), 6.2, 0.35, 5.2, c(1.9), 0);
     kit.add(disc(4.3, 0.5, 13), mul(hm, T(0, 4.6, 2.2)), c(1.9), 0);
-    kit.addLit(new CircleGeometry(3.9, 13), mul(hm, T(0, 4.6, 2.48)), new Color(1.5, 1.34, 1.0));
+    kit.addLit(new CircleGeometry(3.9, 13), mul(hm, T(0, 4.6, 2.48)), new Color(1.0, 0.9, 0.68));
     kit.box(mul(hm, T(0.9, 5.4, 2.56), RZ(-0.9)), 0.35, 2.6, 0.04, P.iron, 0);
     kit.box(mul(hm, T(-0.4, 5.9, 2.58), RZ(0.3)), 0.25, 3.2, 0.04, P.iron, 0);
     hat(kit, mul(hm, T(0, 7.8, 0)), 5, 4.2, 10, 0.32);
-    kit.glow(...at(hm, 0, 4.6, 3.4), P.win[3], 10, 0.45, 0.1);
+    kit.glow(...at(hm, 0, 4.6, 3.4), P.win[3], 5, 0.3, 0.1);
     coldSpots(kit, m, 40, 6);
     return { top: H + 17, beacon: new Vector3(0.5, H + 4.6, 3) };
   },

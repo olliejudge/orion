@@ -4,7 +4,7 @@
   import type { Session } from "../feed/wire";
   import type { CityAgent, CitySnapshot } from "../feed/types";
   import { displayOf } from "../sim/display";
-  import type { ShotName } from "../view/camera";
+  import { SHOT_NAMES, type ShotName } from "../view/camera";
   import { CityView, type Hover, type Pick } from "../view/CityView";
   import { pickTier, type Tier } from "../view/tier";
   import LabelCard from "./LabelCard.svelte";
@@ -24,7 +24,7 @@
   let view: CityView | null = null;
   const search = location.search;
   const shotParam = new URLSearchParams(search).get("shot");
-  const shot: ShotName | null = shotParam === "overview" || shotParam === "river" || shotParam === "neighbourhood" ? shotParam : null;
+  const shot: ShotName | null = SHOT_NAMES.find((n) => n === shotParam) ?? null;
 
   const totals = $derived(snap?.totals ?? { working: 0, needsOwner: 0, stuck: 0, waiting: 0 });
   const privateView = $derived(sess?.private === true || snap?.demo === true);
