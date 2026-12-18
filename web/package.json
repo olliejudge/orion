@@ -15,7 +15,8 @@
     "lint": "eslint . && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "e2e": "playwright test",
     "city:shots": "node scripts/city-shots.mjs",
-    "city:demo": "node scripts/city-demo.mjs"
+    "city:demo": "node scripts/city-demo.mjs",
+    "figures:shots": "node scripts/figure-shots.mjs"
   },
   "dependencies": {
     "d3-hierarchy": "3.1.2",

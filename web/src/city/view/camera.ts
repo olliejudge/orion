@@ -35,9 +35,9 @@ export { polarFor } from "./controls";
 /** Azimuth (three.js Spherical theta) that looks straight at the moon. */
 const MOON_THETA = moonTheta(MOON_DIR);
 
-export type ShotName = "overview" | "river" | "neighbourhood" | "tower" | "street" | "bridge" | "span" | "works" | "high" | "corner" | "ride";
+export type ShotName = "overview" | "river" | "neighbourhood" | "tower" | "street" | "bridge" | "span" | "works" | "high" | "corner" | "crowd" | "ride";
 /** `ride` is a frame on the attract ride's track, at `?ride=` (0..1 along the loop). */
-export const SHOT_NAMES: readonly ShotName[] = ["overview", "river", "neighbourhood", "tower", "street", "bridge", "span", "works", "high", "corner", "ride"];
+export const SHOT_NAMES: readonly ShotName[] = ["overview", "river", "neighbourhood", "tower", "street", "bridge", "span", "works", "high", "corner", "crowd", "ride"];
 
 export interface Shot {
   position: Vector3;
@@ -50,7 +50,7 @@ function fromSpherical(target: Vector3, radius: number, phi: number, theta: numb
 }
 
 /** The fixed shots, framed like the art direction's frames. */
-export function shotFor(name: ShotName, layout: CityLayout, busiest: number): Shot {
+export function shotFor(name: ShotName, layout: CityLayout, busiest: number, people: readonly { x: number; z: number }[] = []): Shot {
   switch (name) {
     case "ride":
     case "overview":
@@ -107,6 +107,37 @@ export function shotFor(name: ShotName, layout: CityLayout, busiest: number): Sh
       const L = layout.plan.halfLength;
       const target = new Vector3(L * 0.85, 2, riverZ(L * 0.85) - 20);
       return { target, position: fromSpherical(target, 150, polarFor(150), MOON_THETA - CAMERA_LIMITS.yaw), fov: USER_FOV };
+    }
+    case "crowd": {
+      // Close in on where most agents stand: the densest cluster of figures
+      // when the caller passes them, else the busiest neighbourhood's
+      // gathering ring. The camera hangs over the cluster's landmark and looks
+      // out and down at the ring, so neither the landmark nor the houses
+      // round the square hide it. For judging the figures in place.
+      let h = layout.hoods[busiest] ?? layout.hoods[0];
+      const target = new Vector3(h?.gather[0]?.x ?? h?.plot.x ?? 0, 0.9, h?.gather[0]?.z ?? h?.plot.z ?? 0);
+      let best = 0;
+      for (const p of people) {
+        let n = 0;
+        for (const o of people) if ((o.x - p.x) ** 2 + (o.z - p.z) ** 2 < 100) n++;
+        if (n > best) {
+          best = n;
+          target.set(p.x, 0.9, p.z);
+        }
+      }
+      if (best > 0) {
+        let near = Infinity;
+        for (const o of layout.hoods) {
+          const d = (o.landmark.x - target.x) ** 2 + (o.landmark.z - target.z) ** 2;
+          if (d < near) [near, h] = [d, o];
+        }
+      }
+      const l = h?.landmark ?? { x: target.x, z: target.z + 1 };
+      const dir = new Vector3(target.x - l.x, 0, target.z - l.z);
+      if (dir.lengthSq() < 1e-4) dir.set(0, 0, 1);
+      dir.normalize();
+      const position = new Vector3(l.x, 0, l.z).addScaledVector(dir, -6).setY(42);
+      return { target: target.addScaledVector(dir, 2), position, fov: 30 };
     }
     case "neighbourhood": {
       // Frame 03: over the roofs onto the gathered agents and their follow

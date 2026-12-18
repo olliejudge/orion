@@ -123,7 +123,8 @@ export function buildGround(layout: CityLayout, kit: Kit, mirrors: Mirrors, dumm
     const face = wall(line, RIVER.waterY - 2, 0);
     kit.add(face, new Matrix4(), P.quay, 0);
     face.dispose();
-    for (let x = -layout.plan.halfLength - 200; x < layout.plan.halfLength + 200; x += 4.5) {
+    // Past the rim the mist hides the quay (atmo.ts, rimMist): no parapet there.
+    for (let x = -layout.plan.halfLength - 90; x < layout.plan.halfLength + 90; x += 4.5) {
       // The bridges' ramps run over the quay here.
       if (nearBridge(x, 3.2)) continue;
       const z = edge(side)(x) + side * 0.25;
@@ -139,7 +140,7 @@ export function buildGround(layout: CityLayout, kit: Kit, mirrors: Mirrors, dumm
   // Lamps along both embankments, on the river side of the road.
   const lamps: GroundLayer["lamps"] = [];
   for (const side of [-1, 1])
-    for (let x = -layout.plan.halfLength - 80; x <= layout.plan.halfLength + 80; x += 8.5) {
+    for (let x = -layout.plan.halfLength - 60; x <= layout.plan.halfLength + 60; x += 8.5) {
       const lx = x + (side > 0 ? 4 : 0) + kit.rr(-0.4, 0.4);
       if (!nearBridge(lx, BRIDGE_HALF_WIDTH + 1.2)) lamps.push({ x: lx, z: edge(side)(lx) + side * 1.3 });
     }

@@ -161,7 +161,7 @@ export class CityView {
     if (!this.#city || !this.#rig || !this.#layout) return;
     await this.#ensurePost();
     if (this.#opts.shot === "ride") this.#rig.rideShot(this.#opts.rideAt ?? 0);
-    else this.#rig.jump(shotFor(this.#opts.shot ?? "overview", this.#layout, this.#busiest()));
+    else this.#rig.jump(shotFor(this.#opts.shot ?? "overview", this.#layout, this.#busiest(), [...(this.#crowd?.figures.values() ?? [])]));
     // A few moments, so the still shows the city reacting.
     const order = this.#layout.hoods.map((_, i) => i).sort((a, b) => this.#working(b) - this.#working(a));
     const at = (i: number): string | undefined => this.#layout?.hoods[order[i] ?? 0]?.plot.project.id;

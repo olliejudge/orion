@@ -27,6 +27,7 @@ import { P, SHAPE, tone } from "./style";
 export type HouseKind = "terrace" | "leaner" | "merchant" | "mansard" | "turret" | "jettied" | "warehouse" | "spire" | "belfry" | "tank" | "mill";
 const ORDINARY: readonly [HouseKind, number][] = [["terrace", 2.6], ["leaner", 1.6], ["merchant", 1.3], ["mansard", 1.5], ["turret", 0.8], ["jettied", 1.3], ["warehouse", 0.9]];
 const ACCENTS: readonly HouseKind[] = ["spire", "belfry", "tank", "mill"];
+const SLENDER: readonly HouseKind[] = ["spire", "belfry", "mill"];
 /** Share of houses tall enough (four storeys asked) that become an accent. */
 const ACCENT_SHARE = 0.07;
 
@@ -115,8 +116,10 @@ function pickKind(kit: Kit, x: number, z: number, w: number, floors: number, far
   const district = kit.hood >= 0 ? kit.hood * 7.3 + 3 : 100 + Math.floor(x / 70) * 13.1 + Math.round(z / 30) * 1.7;
   // Where the row asks for accents (the far skyline, the rim) any lot may be one.
   if (accents !== undefined ? kit.r() < accents && LAST.get(kit) !== "spire" : !far && floors >= 4 && kit.r() < ACCENT_SHARE) {
-    const fav = Math.floor(noise(district * 3.1) * ACCENTS.length);
-    return ACCENTS[kit.r() < 0.5 ? fav : Math.floor(kit.r() * ACCENTS.length)] ?? "spire";
+    // On the far skyline only the slender ones: needles, belfries and mill stacks.
+    const kinds = far ? SLENDER : ACCENTS;
+    const fav = Math.floor(noise(district * 3.1) * kinds.length);
+    return kinds[kit.r() < 0.5 ? fav : Math.floor(kit.r() * kinds.length)] ?? "spire";
   }
   const weights = ORDINARY.map(([k, base], i) => {
     if (far && k !== "terrace" && k !== "leaner" && k !== "turret" && k !== "merchant") return 0;

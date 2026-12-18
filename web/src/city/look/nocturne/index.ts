@@ -35,7 +35,7 @@ import { rng } from "../../rand";
 import type { CityLook, CityScene, Moment } from "../index";
 import { ATMO, buildSky, installAtmosphere, MOON_DIR, patchRim, RIM_UNIFORMS, setRimShapes } from "./atmo";
 import { buildFabric, towerFoot } from "./fabric";
-import { buildFigures } from "./figures";
+import { buildFigures } from "../figures";
 import { Sparks } from "./fx";
 import { buildGround } from "./ground";
 import { house } from "./houses";
@@ -212,7 +212,7 @@ export const nocturneLook: CityLook = {
     fill.position.set(60, 80, 130);
     root.add(moon, moon.target, fill, new HemisphereLight("#35539a", "#060a18", 2.2), new AmbientLight("#000000", 0));
 
-    const figures = buildFigures(opts.capacity);
+    const figures = buildFigures(opts.capacity, { detail: opts.tier === "low" ? "low" : "full", trails: opts.rich });
     root.add(figures.root);
     const sparks = new Sparks(400);
     root.add(sparks.glows.points);
