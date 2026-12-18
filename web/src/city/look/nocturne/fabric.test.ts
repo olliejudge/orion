@@ -3,7 +3,7 @@ import { demoSnapshot } from "../../feed/testing";
 import { EMBANKMENT_ROAD, planCity, RIVER, riverZ } from "../../plan/layout";
 import { buildLayout } from "../../plan/streets";
 import { rng } from "../../rand";
-import { buildFabric } from "./fabric";
+import { buildFabric, MAIN } from "./fabric";
 import { Kit } from "./kit";
 
 describe("the town fabric", () => {
@@ -18,6 +18,24 @@ describe("the town fabric", () => {
       const off = Math.abs(l.z - riverZ(l.x));
       if (off > 60) continue;
       expect(off - l.half, `lot at ${l.x.toFixed(1)}, ${l.z.toFixed(1)}`).toBeGreaterThanOrEqual(road - 0.05);
+    }
+  });
+
+  it("leaves the vanishing street unwalked: no street, lane or road of the plan enters it", () => {
+    const { nodes, adj } = layout.graph;
+    for (const [k, edges] of adj) {
+      const a = nodes.get(k);
+      if (!a) continue;
+      for (const e of edges) {
+        const b = nodes.get(e.to);
+        if (!b) continue;
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        for (let s = 0; s <= len; s += 0.5) {
+          const x = a.x + ((b.x - a.x) * s) / Math.max(len, 1e-6);
+          const z = a.z + ((b.z - a.z) * s) / Math.max(len, 1e-6);
+          for (const side of [-e.w, e.w]) expect(MAIN.covers(x + side, riverZ(x) - z), `${k} to ${e.to}`).toBe(false);
+        }
+      }
     }
   });
 

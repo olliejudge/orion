@@ -85,6 +85,7 @@ describe("Crowd", () => {
     // A snapshot does not remove it.
     crowd.sync(snap);
     expect(crowd.figures.has("handoff:1")).toBe(true);
+    // Long enough for both to reach their work, wherever their homes stand.
     run(crowd, 400);
     expect(crowd.figures.has("handoff:1")).toBe(false);
     expect(crowd.figures.size).toBe(before);
@@ -181,7 +182,8 @@ describe("Crowd", () => {
     const [a, b] = bots;
     if (!a || !b || !north || !south) throw new Error("mock needs two bots and both banks");
     crowd.sync({ ...snap, agents: snap.agents.map((x) => (x.id === a.id ? { ...x, state: "working" as const, projectId: north.plot.project.id } : x.id === b.id ? { ...x, state: "working" as const, projectId: south.plot.project.id } : x)) });
-    run(crowd, 120);
+    // Long enough for both to reach their work, wherever their homes stand.
+    run(crowd, 400);
     crowd.handoff(a.id, b.id, "x");
     const c = crowd.figures.get("handoff:x");
     if (!c) throw new Error("no courier");

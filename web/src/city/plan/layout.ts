@@ -19,6 +19,13 @@ export const EMBANKMENT_ROAD = 5;
 export const BRIDGE = { halfSpan: RIVER.halfWidth + 3, walk: 2.1, deck: 0.3, rise: 2.75 } as const;
 /** Half the walkable width of an embankment road, kept clear of the quay parapet and the first row's fronts. */
 export const ROAD_WALK = 1.9;
+/**
+ * The vanishing street runs up the north bank's middle from the quay to the
+ * Crooked Hour (look/nocturne/fabric.ts, MAIN). It is scenery: no plot
+ * stands in it and no lane crosses it, so nobody walks it. `clear` is half
+ * the width it and its houses take, at its widest.
+ */
+export const VANISHING_STREET = { x: 0, clear: 15.5 } as const;
 
 /** Height of the ground at (x, z): a bridge deck where one crosses, else 0. */
 export function groundY(x: number, z: number, bridges: readonly number[]): number {
@@ -32,6 +39,10 @@ const COLUMN_SPACING = 46;
 const ROW_GAP = 12;
 const PLOT_MIN = 11;
 const PLOT_MAX = 15;
+/** How far a plot may stand off its column, along the river. */
+const PLOT_JITTER = 6;
+/** How far a plot's exits and their lanes stand past its edge (neighbourhood.ts). */
+const EXIT_REACH = 6.5;
 
 /** The river's centre line at x. */
 export function riverZ(x: number): number {
@@ -84,7 +95,11 @@ function slotsFor(columns: number): Slot[] {
   const mid = (columns - 1) / 2;
   for (let c = 0; c < columns; c++)
     for (const bank of ["north", "south"] as const)
-      for (const row of [0, 1] as const) slots.push({ column: c, bank, row, rank: Math.abs(c - mid) + row * 3.2 + (bank === "south" ? 0.3 : 0) });
+      for (const row of [0, 1] as const) {
+        // None that could reach the vanishing street, at its full jitter and size, with its exits.
+        if (bank === "north" && Math.abs(columnX(c, columns) + (row === 1 ? COLUMN_SPACING * 0.25 : 0) - VANISHING_STREET.x) < VANISHING_STREET.clear + PLOT_JITTER + PLOT_MAX + EXIT_REACH) continue;
+        slots.push({ column: c, bank, row, rank: Math.abs(c - mid) + row * 3.2 + (bank === "south" ? 0.3 : 0) });
+      }
   return slots;
 }
 
@@ -159,7 +174,7 @@ function columnX(c: number, columns: number): number {
 function placePlot(project: CityProject, slot: Slot, columns: number, landmark: Archetype): Plot {
   const r = rng(`${project.id}/plot`);
   const radius = range(r, PLOT_MIN, PLOT_MAX);
-  const x = columnX(slot.column, columns) + range(r, -6, 6) + (slot.row === 1 ? COLUMN_SPACING * 0.25 : 0);
+  const x = columnX(slot.column, columns) + range(r, -PLOT_JITTER, PLOT_JITTER) + (slot.row === 1 ? COLUMN_SPACING * 0.25 : 0);
   const side = slot.bank === "north" ? -1 : 1;
   const near = RIVER.halfWidth + EMBANKMENT_ROAD + 2 + radius;
   const off = slot.row === 0 ? near : near + PLOT_MAX + ROW_GAP + radius;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoSnapshot } from "../feed/testing";
 import { ARCHETYPES } from "./landmarks";
-import { assignLandmarks, inRiver, planCity, RIVER, riverZ } from "./layout";
+import { assignLandmarks, inRiver, planCity, RIVER, riverZ, VANISHING_STREET } from "./layout";
 import { buildLayout, route } from "./streets";
 
 const projects = demoSnapshot().projects;
@@ -22,6 +22,25 @@ describe("planCity", () => {
     }
     for (const a of plots)
       for (const b of plots) if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(a.radius + b.radius);
+  });
+
+  it("keeps the vanishing street clear at any size: no plot, path or lane on the north bank enters it", () => {
+    const base = demoSnapshot().projects;
+    for (const n of [1, 2, 5, 8, 12, 17, 21, 30, 40, 60]) {
+      const ps = Array.from({ length: n }, (_, i) => ({ ...(base[i % base.length] as (typeof base)[number]), id: `p${i}`, name: `Project ${i}` }));
+      const layout = buildLayout(planCity(ps));
+      const { plots } = layout.plan;
+      expect(plots, `${n} projects`).toHaveLength(n);
+      for (const a of plots)
+        for (const b of plots) if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z), `${n} projects`).toBeGreaterThan(a.radius + b.radius);
+      const north = (x: number, z: number): boolean => z < riverZ(x) - RIVER.halfWidth;
+      // The embankment road runs along the quay at the street's foot: only what stands behind it counts.
+      const behind = (x: number, z: number): boolean => riverZ(x) - z > RIVER.halfWidth + 5.5;
+      for (const node of layout.graph.nodes.values())
+        if (north(node.x, node.z) && behind(node.x, node.z)) expect(Math.abs(node.x - VANISHING_STREET.x), `${n} projects: ${node.key}`).toBeGreaterThanOrEqual(VANISHING_STREET.clear);
+      for (const [a, b] of layout.links)
+        if (north(a.x, a.z) && north(b.x, b.z)) expect((a.x - VANISHING_STREET.x) * (b.x - VANISHING_STREET.x), `${n} projects: a lane across`).toBeGreaterThanOrEqual(0);
+    }
   });
 
   it("keeps existing plots in place when a project is added", () => {
