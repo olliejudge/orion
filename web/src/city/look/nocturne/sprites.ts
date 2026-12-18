@@ -29,7 +29,7 @@ import {
   type Texture,
 } from "three";
 import { RIVER, riverZ } from "../../plan/layout";
-import { ATMO } from "./atmo";
+import { ATMO, RAW_OUT } from "./atmo";
 import type { CardRec, GlowRec, PoolRec, ShaftRec } from "./kit";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { P } from "./style";
@@ -98,12 +98,13 @@ const GLOW_VERTEX = /* glsl */ `
   }`;
 
 const GLOW_FRAGMENT = /* glsl */ `
+  ${RAW_OUT}
   uniform sampler2D map;
   varying vec3 vC;
   varying float vFade;
   void main() {
     float a = texture2D(map, gl_PointCoord).a;
-    gl_FragColor = vec4(vC * a * vFade, 1.0);
+    gl_FragColor = vec4(rawOut(vC * a * vFade), 1.0);
   }`;
 
 const glowTex = (): Texture => radialTexture([[0, 1], [0.08, 0.85], [0.22, 0.28], [0.5, 0.07], [1, 0]]);
@@ -189,7 +190,8 @@ export class Pools {
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D map; varying vec2 vUv; varying vec3 vC; varying float vFade;
-        void main() { gl_FragColor = vec4(vC * texture2D(map, vUv).a * vFade, 1.0); }`,
+        ${RAW_OUT}
+        void main() { gl_FragColor = vec4(rawOut(vC * texture2D(map, vUv).a * vFade), 1.0); }`,
     });
     this.mesh = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, capacity);
     this.mesh.count = 0;
@@ -266,6 +268,7 @@ export function buildStreaks(list: readonly GlowRec[]): Mesh | null {
       uniform float time; uniform float strength;
       varying vec2 vUv; varying vec3 vC; varying vec3 vW; varying float vH;
       ${ATMO}
+      ${RAW_OUT}
       void main() {
         if (abs(vW.z - ${RIVER.amplitude.toFixed(2)} * sin(vW.x / ${RIVER.wavelength.toFixed(2)})) > ${(RIVER.halfWidth - 0.2).toFixed(2)}) discard;
         float across = 1.0 - abs(vUv.x - 0.5) * 2.0;
@@ -273,7 +276,7 @@ export function buildStreaks(list: readonly GlowRec[]): Mesh | null {
         float dash = smoothstep(0.42, 0.6, fbm(vec2(vW.x * 0.6, vW.z * 2.6 + time * 0.25)));
         float a = across * across * along * (0.25 + 0.95 * dash) * strength;
         float fade = 1.0 - fogAmount(cameraPosition, vW);
-        gl_FragColor = vec4(vC * a * 0.55 * fade, 1.0);
+        gl_FragColor = vec4(rawOut(vC * a * 0.55 * fade), 1.0);
       }`,
   });
   const m = new Mesh(g, mat);
@@ -333,10 +336,11 @@ export function buildCards(list: readonly CardRec[], seed: () => number): Mesh |
       uniform sampler2D map; uniform vec3 tint;
       varying vec2 vUv; varying float vA; varying vec3 vW;
       ${ATMO}
+      ${RAW_OUT}
       void main() {
         float a = texture2D(map, vUv).a * vA;
         vec3 col = mix(tint * 1.9, atmoColor(normalize(vW - cameraPosition)), 0.55);
-        gl_FragColor = vec4(col, a * 2.2);
+        gl_FragColor = vec4(rawOut(col), rawAlpha(a * 2.2));
       }`,
   });
   const m = new Mesh(g, mat);
@@ -357,11 +361,12 @@ const SHAFT_VERTEX = /* glsl */ `
     gl_Position = projectionMatrix * viewMatrix * wp;
   }`;
 const SHAFT_FRAGMENT = /* glsl */ `
+  ${RAW_OUT}
   varying float vT; varying vec3 vC; varying vec3 vN; varying vec3 vV;
   void main() {
     // Soft at the edges (where the cone's side turns away), fading to nothing at the top.
     float e = pow(abs(dot(normalize(vN), normalize(vV))), 1.5);
-    gl_FragColor = vec4(vC * e * (1.0 - vT) * (1.0 - 0.6 * vT), 1.0);
+    gl_FragColor = vec4(rawOut(vC * e * (1.0 - vT) * (1.0 - 0.6 * vT)), 1.0);
   }`;
 
 function shaftMaterial(): ShaderMaterial {

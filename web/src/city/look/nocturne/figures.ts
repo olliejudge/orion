@@ -313,7 +313,7 @@ export function buildFigures(capacity: number): FigureLayer {
       for (const { f } of spotCands) {
         if (ns >= MAX_SPOTS) break;
         const waiting = f.agent.state === "waiting" || f.agent.stuck === true;
-        const k = waiting ? 0.12 + 0.3 * Math.max(0, Math.sin(t * 2.2 + f.stride)) : 0.45;
+        const k = waiting ? 0.2 + 0.5 * Math.max(0, Math.sin(t * 2.2 + f.stride)) : 0.8;
         spots.set(ns++, f.x, f.z, colorOf(f.agent.bot), k * f.presence);
       }
       spots.commit(ns);

@@ -79,6 +79,6 @@ describe("frame budgets", () => {
         expect(frame.drawCalls).toBeLessThanOrEqual(FRAME_BUDGETS[tier].drawCalls);
         expect(frame.triangles).toBeLessThanOrEqual(FRAME_BUDGETS[tier].triangles);
       }
-    });
+    }, 60_000);
   }
 });

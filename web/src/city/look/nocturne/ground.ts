@@ -9,7 +9,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { EMBANKMENT_ROAD, RIVER, riverZ } from "../../plan/layout";
 import type { Point } from "../../plan/neighbourhood";
 import type { CityLayout } from "../../plan/streets";
-import { ATMO, lin } from "./atmo";
+import { ATMO, lin, RAW_OUT } from "./atmo";
 import { K, Kit, mul, RY, T } from "./kit";
 import { P } from "./style";
 
@@ -269,6 +269,7 @@ function riverMaterial(mirrors: Mirrors, dummy: Texture): ShaderMaterial {
       void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; vMirrorCoord = uMirrorMatrix * wp; gl_Position = projectionMatrix * viewMatrix * wp; }`,
     fragmentShader:
       ATMO +
+      RAW_OUT +
       /* glsl */ `
       uniform sampler2D tMirror; uniform float uRefl; uniform float time;
       varying vec4 vMirrorCoord; varying vec3 vW;
@@ -288,12 +289,16 @@ function riverMaterial(mirrors: Mirrors, dummy: Texture): ShaderMaterial {
             refl += texture2DProj(tMirror, mc).rgb;
           }
           refl /= 6.0;
+          #ifndef TONE_MAPPING
+          // The mirror holds linear colour; this shader works in screen colour.
+          refl = toDisplay(refl);
+          #endif
         }
         vec3 R = reflect(-V, normalize(vec3(wob * 0.05, 1.0, (w2 - 0.5) * 0.3)));
         vec3 skyRefl = mix(atmoColor(R), ${lin(P.skyMid)}, smoothstep(0.0, 0.5, R.y)) * 0.9;
         refl = mix(skyRefl, refl, uRefl);
         float fres = 0.12 + 0.88 * pow(1.0 - max(V.y, 0.0), 3.0);
-        vec3 body = vec3(0.012, 0.035, 0.045);
+        vec3 body = vec3(0.008, 0.016, 0.05);
         vec3 col = mix(body, refl, fres);
         vec2 toMoon = normalize(MOON_DIR.xz), toP = normalize(vW.xz - cameraPosition.xz);
         float lane = smoothstep(0.972, 0.9995, dot(toP, toMoon));
@@ -302,7 +307,7 @@ function riverMaterial(mirrors: Mirrors, dummy: Texture): ShaderMaterial {
         col += ${lin(P.moonGlow)} * lane * 0.05;
         col = applyAtmo(col, cameraPosition, vW);
         // Like the sky, written without tone mapping or encoding (see atmo.ts).
-        gl_FragColor = vec4(col, 1.0);
+        gl_FragColor = vec4(rawOut(col), 1.0);
       }`,
   });
 }

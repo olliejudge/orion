@@ -1,11 +1,11 @@
 // A house in the round-3 shape language: tall and thin, top-heavy (the walls
 // widen toward the top), leaning, under a steep hat (a narrow gable, a witch
-// hat that ends in a curl, or a mansard), with chimneys too tall that kink
+// hat bent off true, or a mansard; never a curl), with chimneys too tall that kink
 // halfway, and windows that never hang straight. It has no colour of its
 // own: walls, roof and trim are tones of its depth layer.
 
 import { CylinderGeometry, Vector3 } from "three";
-import { curlGeo, FH, frustum, gable, K, Kit, LID, mul, POT, RY, RZ, S, shearXY, STACK, T } from "./kit";
+import { FH, frustum, gable, K, Kit, LID, mul, POT, RY, RZ, S, shearXY, STACK, T } from "./kit";
 import { SHAPE, tone } from "./style";
 
 export interface HouseOpts {
@@ -58,12 +58,11 @@ export function house(kit: Kit, x: number, z: number, yaw: number, w: number, d:
     tip = h + rh;
   } else if (kind < SHAPE.gable + SHAPE.witch) {
     // The witch hat: four-sided and steep, its point bent a little off true.
-    // No curl: that ornament is kept for the Crooked Hour (SHAPE.curl).
+    // No curl: that ornament is kept for the Crooked Hour (art direction, "Restraint").
     const hh = rh * 1.35;
     const hat = mul(hm, T(0, h, 0));
     kit.add(frustum(wt + 0.3, dt + 0.3, hh * 0.8, 0.3, true), hat, roofC, 0);
     kit.add(new CylinderGeometry(0.02, 0.3 * Math.SQRT1_2, hh * 0.45, 4, 1, true).rotateY(Math.PI / 4).translate(0, hh * 0.225, 0).scale(wt + 0.3, 1, dt + 0.3), mul(hat, T(0, hh * 0.8 - 0.02, 0), RZ(kit.rr(-0.35, 0.35))), roofC, 0);
-    if (!opt.far && SHAPE.curl > 0 && r() < SHAPE.curl) kit.add(curlGeo(kit.rr(1.5, 3.2), 0.1, kit.rr(0.45, 0.95)), mul(hat, T(0, hh * 1.2, 0)), roofC, 0);
     tip = h + hh * 1.25;
   } else {
     kit.add(frustum(wt + 0.25, dt + 0.25, 1.7, 0.62, true), mul(hm, T(0, h, 0)), roofC, 0);
