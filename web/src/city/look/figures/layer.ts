@@ -190,7 +190,13 @@ export function buildFigures(capacity: number, options: FigureOptions = {}): Fig
   const tracks = new Map<string, Track>();
   const dressed = new Map<string, Dress>();
   const work: { x: number; z: number; color: Color }[] = [];
-  const spotCands: { f: Figure; d: number }[] = [];
+  // Follow spots in the palette: a pale gaslight over work, amber only while
+  // waiting on the owner, red only when stuck, pale moonlight for any other wait.
+  const spotWork = new Color(P.gaslight).lerp(new Color(P.moon), 0.35);
+  const spotOwner = new Color(P.waiting);
+  const spotStuck = new Color(P.stuck).multiplyScalar(0.8);
+  const spotMoon = new Color(P.moonlight).lerp(new Color(P.moon), 0.5).multiplyScalar(0.7);
+  const spotCands: { f: Figure; d: number; c: Color }[] = [];
   const camPos = new Vector3();
   const frustum = new Frustum();
   const vp = new Matrix4();
@@ -304,8 +310,9 @@ export function buildFigures(capacity: number, options: FigureOptions = {}): Fig
         // A small warm spill at the feet, never a coloured pool.
         pools.set(n, at.x, f.y + 0.05, at.z, (lead ? 1.8 : 1.2) * (0.4 + 0.6 * glow), lc.copy(c).multiplyScalar(0.22 * glow));
         if (key === "working") work.push({ x: f.x, z: f.z, color: c });
-        if (lead && (key === "working" || owner) && f.presence > 0.5 && (!camera || frustum.containsPoint(v.set(f.x, f.y + 6, f.z))))
-          spotCands.push({ f, d: camera ? camPos.distanceToSquared(v.set(f.x, 0, f.z)) : 0 });
+        const spotC = stuck ? spotStuck : owner ? spotOwner : key === "working" ? spotWork : key === "waiting" ? spotMoon : null;
+        if (lead && spotC && f.presence > 0.5 && (!camera || frustum.containsPoint(v.set(f.x, f.y + 6, f.z))))
+          spotCands.push({ f, d: camera ? camPos.distanceToSquared(v.set(f.x, 0, f.z)) : 0, c: spotC });
 
         // One small, quiet mark, and only for a figure waiting on the owner.
         if (owner && f.presence > 0.5) {
@@ -321,10 +328,10 @@ export function buildFigures(capacity: number, options: FigureOptions = {}): Fig
       // Follow spots: the nearest active leads, capped so they never become noise.
       spotCands.sort((a, b) => a.d - b.d);
       let ns = 0;
-      for (const { f } of spotCands) {
+      for (const { f, c } of spotCands) {
         if (ns >= MAX_SPOTS) break;
-        const k = f.display.key === "owner" ? 0.35 + 0.2 * Math.sin(t * 1.4 + f.stride) : 0.6;
-        spots.set(ns++, f.x, f.z, colorOf(f.agent.bot), k * f.presence);
+        const k = c === spotOwner ? 0.35 + 0.2 * Math.sin(t * 1.4 + f.stride) : c === spotWork ? 0.6 : 0.45;
+        spots.set(ns++, f.x, f.z, c, k * f.presence);
       }
       spots.commit(ns);
       for (const b of all) b.commit();
