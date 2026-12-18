@@ -9,7 +9,7 @@
 
   const task = $derived(privateView ? (display.key === "owner" && agent.question ? agent.question : (agent.task ?? agent.status)) : undefined);
   const left = $derived(Math.max(8, Math.min(x + 12, (typeof window === "undefined" ? 1200 : window.innerWidth) - 340)));
-  const top = $derived(Math.max(8, y - 30));
+  const top = $derived(Math.max(8, Math.min(y - 30, (typeof window === "undefined" ? 800 : window.innerHeight) - 56)));
 </script>
 
 <div class="status" data-testid="city-status" data-key={display.key} style:left="{left}px" style:top="{top}px" role="status">
