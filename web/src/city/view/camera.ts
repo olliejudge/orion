@@ -7,8 +7,10 @@ import { PerspectiveCamera, Plane, Raycaster, Spherical, Vector2, Vector3 } from
 import { MOON_DIR } from "../look/nocturne/atmo";
 import { riverZ } from "../plan/layout";
 import type { CityLayout } from "../plan/streets";
+import { Ride } from "./ride";
 import {
   CAMERA_KEYS,
+  damp,
   cameraOf,
   contain,
   dampPose,
@@ -31,8 +33,9 @@ export { polarFor } from "./controls";
 /** Azimuth (three.js Spherical theta) that looks straight at the moon. */
 const MOON_THETA = moonTheta(MOON_DIR);
 
-export type ShotName = "overview" | "river" | "neighbourhood" | "tower" | "street";
-export const SHOT_NAMES: readonly ShotName[] = ["overview", "river", "neighbourhood", "tower", "street"];
+export type ShotName = "overview" | "river" | "neighbourhood" | "tower" | "street" | "ride";
+/** `ride` is a frame on the attract ride's track, at `?ride=` (0..1 along the loop). */
+export const SHOT_NAMES: readonly ShotName[] = ["overview", "river", "neighbourhood", "tower", "street", "ride"];
 
 export interface Shot {
   position: Vector3;
@@ -47,6 +50,7 @@ function fromSpherical(target: Vector3, radius: number, phi: number, theta: numb
 /** The fixed shots, framed like the art direction's frames. */
 export function shotFor(name: ShotName, layout: CityLayout, busiest: number): Shot {
   switch (name) {
+    case "ride":
     case "overview":
       // Frame 01/04: from above the south bank, across the river, up the
       // vanishing street to the Crooked Hour with the moon behind it.
@@ -84,11 +88,11 @@ export function shotFor(name: ShotName, layout: CityLayout, busiest: number): Sh
 }
 
 
-/** The attract ride's pose at time t (seconds): a slow swing at low pitch with the moon in frame. */
-export function attractPose(t: number, halfLength: number): Pose {
-  return { tx: 0, ty: 2, tz: -10, distance: halfLength * 1.7, polar: 1.36, yaw: MOON_THETA + Math.sin(t * 0.025) * 0.55 };
-}
+/** Under reduced motion the ride is a still tour: each scene held this long, then a cut to the next. */
+export const STILL_SCENE_S = 14;
 
+/** The lens under the visitor's control, degrees; the ride widens it low down. */
+const USER_FOV = 34;
 /** How quickly the camera follows the visitor's input, and a fly-to, per second. */
 const FOLLOW = 12;
 const FLY = 2.6;
@@ -126,9 +130,16 @@ export class CameraRig {
   #drag: "pan" | "rotate" | null = null;
   #gesture: { cx: number; cy: number; dist: number; angle: number } | null = null;
   #changed = true;
+  #ride: Ride;
+  #onRide = false;
+  #still = 0;
+  #stillLeft = 0;
+  #roll = 0;
+  #rollGoal = 0;
+  #fovGoal = USER_FOV;
 
   constructor(dom: HTMLElement, aspect: number, layout: CityLayout, opts: RigOptions = {}) {
-    this.camera = new PerspectiveCamera(34, aspect, 0.5, 4000);
+    this.camera = new PerspectiveCamera(USER_FOV, aspect, 0.5, 4000);
     // Layer 1 holds what the planar reflections leave out (the water, the ground).
     this.camera.layers.enable(1);
     this.#dom = dom;
@@ -136,7 +147,8 @@ export class CameraRig {
     this.#reduced = !!opts.reducedMotion;
     this.#layout = layout;
     this.#lim = limitsFor(layout.plan.halfLength, MOON_THETA);
-    this.#cur = contain(attractPose(0, layout.plan.halfLength), this.#lim, true);
+    this.#ride = new Ride(layout);
+    this.#cur = contain(this.#ride.frame().pose, this.#lim, true);
     this.#goal = { ...this.#cur };
     dom.style.touchAction = "none";
     this.#listen(dom, "pointerdown", (e) => this.#onDown(e as PointerEvent));
@@ -162,6 +174,35 @@ export class CameraRig {
     this.#layout = l;
     this.#lim = limitsFor(l.plan.halfLength, MOON_THETA);
     this.#goal = contain(this.#goal, this.#lim, this.#clock.attracting);
+    const activity = this.#activity;
+    this.#ride = new Ride(l, activity);
+    this.#ride.nearest(this.camera.position);
+    if (this.#reduced && this.#onRide) this.#onRide = false;
+  }
+
+  #activity: readonly number[] = [];
+
+  /** The ride's track, for tests and tools. */
+  get ride(): Ride {
+    return this.#ride;
+  }
+
+  /** How busy each neighbourhood is (0..1, by working agents): the ride holds longer at busy ones. */
+  setActivity(a: readonly number[]): void {
+    this.#activity = [...a];
+    this.#ride.setActivity(a);
+  }
+
+  /** An agent in this neighbourhood has started waiting on the owner: make it the ride's next scene. */
+  call(hood: number): void {
+    this.#ride.call(hood);
+    if (this.#reduced && this.#onRide) {
+      const k = this.#ride.scenes.findIndex((sc) => sc.hood === hood);
+      if (k >= 0) {
+        this.#still = k;
+        this.#stillLeft = 0;
+      }
+    }
   }
 
   /** The limits in force, for tests and tools. */
@@ -190,6 +231,14 @@ export class CameraRig {
     this.#cur = pose;
     this.#goal = { ...pose };
     this.#place();
+  }
+
+  /** Jumps to the ride's frame at u (0..1 along the loop), for a still. */
+  rideShot(u: number): void {
+    const f = this.#ride.frame(u);
+    this.jump({ position: new Vector3(f.pos.x, f.pos.y, f.pos.z), target: new Vector3(f.look.x, f.look.y, f.look.z), fov: f.fov });
+    this.#roll = this.#rollGoal = f.roll;
+    if (f.roll) this.camera.rotateZ(f.roll);
   }
 
   /** Eases the camera to a point on the ground (an agent, a neighbourhood), keeping its heading. */
@@ -222,17 +271,59 @@ export class CameraRig {
     return c;
   }
 
-  update(dt: number, t: number, attract: boolean): void {
+  /** Advances the camera by dt seconds; `attract` allows the ride to take over when idle. */
+  update(dt: number, attract = true): void {
     const now = performance.now();
     const lim = this.#lim;
-    if (this.#clock.tick(now, attract && !this.#reduced)) {
-      this.#goal = contain(attractPose(t, this.#layout.plan.halfLength), lim, true);
+    const ride = this.#ride;
+    if (this.#clock.tick(now, attract)) {
+      if (!this.#onRide) {
+        // Back onto the track at its nearest point.
+        this.#onRide = true;
+        ride.nearest(this.camera.position);
+        this.#still = ride.nextScene();
+        this.#stillLeft = 0;
+      }
+      if (this.#reduced) {
+        // The still tour: a held scene, then a cut to the next. Nothing glides.
+        this.#stillLeft -= dt;
+        if (this.#stillLeft <= 0) {
+          ride.toScene(this.#still);
+          this.#still = (this.#still + 1) % Math.max(1, ride.scenes.length);
+          this.#stillLeft = STILL_SCENE_S;
+          const f = ride.frame();
+          this.#cur = contain(f.pose, lim, true);
+          this.camera.fov = this.#fovGoal = f.fov;
+          this.camera.updateProjectionMatrix();
+          this.#goal = { ...this.#cur };
+          this.#roll = this.#rollGoal = 0;
+          this.#place();
+        }
+        return;
+      }
+      ride.step(dt);
+      const f = ride.frame();
+      this.#goal = contain(f.pose, lim, true);
+      this.#rollGoal = f.roll;
+      this.#fovGoal = f.fov;
       this.#lambda = this.#clock.grip(now);
-    } else if (this.#held.size) {
-      this.#goal = stepKeys(this.#goal, keyMotion(this.#held), this.#fast, dt, lim);
-      this.#clock.input(now);
+    } else {
+      this.#onRide = false;
+      this.#rollGoal = 0;
+      this.#fovGoal = USER_FOV;
+      if (this.#held.size) {
+        this.#goal = stepKeys(this.#goal, keyMotion(this.#held), this.#fast, dt, lim);
+        this.#clock.input(now);
+      }
     }
-    if (poseGap(this.#cur, this.#goal) < 1e-4) return;
+    if (Math.abs(this.camera.fov - this.#fovGoal) > 0.01) {
+      this.camera.fov = damp(this.camera.fov, this.#fovGoal, 1.2, dt);
+      this.camera.updateProjectionMatrix();
+      this.#changed = true;
+    }
+    const rolling = Math.abs(this.#roll - this.#rollGoal) > 1e-5;
+    if (!rolling && poseGap(this.#cur, this.#goal) < 1e-4) return;
+    this.#roll = damp(this.#roll, this.#rollGoal, 1.5, dt);
     this.#cur = dampPose(this.#cur, this.#goal, this.#lambda, dt);
     this.#place();
   }
@@ -247,6 +338,8 @@ export class CameraRig {
     // Never under the ground, whatever the easing does in between.
     this.camera.position.set(c.x, Math.max(this.#lim.heightMin, c.y), c.z);
     this.camera.lookAt(this.#cur.tx, this.#cur.ty, this.#cur.tz);
+    // The ride car banks into its turns.
+    if (this.#roll) this.camera.rotateZ(this.#roll);
     this.#changed = true;
   }
 

@@ -34,8 +34,10 @@ export const CAMERA_LIMITS = {
    * steepest look down allowed anywhere (1.0: about 33° below level).
    * The preferred pitch eases from `near` close in to `far` far out, and
    * the visitor may tilt `below` steeper or `above` more level than it.
+   * The attract ride may look up (`rideMax`, about 17° above level): it
+   * stays low and looks up at the clock and the landmarks, never down on the set.
    */
-  tilt: { min: 1.0, max: 1.47, near: 1.36, far: 1.12, nearAt: 20, farAt: 400, below: 0.2, above: 0.3 },
+  tilt: { min: 1.0, max: 1.47, rideMax: 1.87, near: 1.36, far: 1.12, nearAt: 20, farAt: 400, below: 0.2, above: 0.3 },
   /** Yaw either side of looking straight at the moon, radians: the back of the set is never in view. */
   yaw: 1.35,
   /** The distance from the camera to the point it orbits: the most is the attract ride's (1.7·L). */
@@ -234,16 +236,23 @@ export function rotate(p: Pose, dYaw: number, dPolar: number, lim: Limits): Pose
  * The hard limits, for anything that did not come through pan, zoom or
  * rotate (a fly-to, the attract ride, a resize): keeps the target over the
  * city and the camera inside the set, above the ground and below the flies.
- * `free` skips the tilt band (the attract ride and fixed shots pick their own).
+ * `free` is for the attract ride: it skips the tilt band and lets the
+ * target sit anywhere over the set at any height up to the camera's, since
+ * the ride aims where it likes; the camera itself is held all the same.
  */
 export function contain(p: Pose, lim: Limits, free = false): Pose {
   const q = { ...p };
   q.tx = clamp(q.tx, -lim.targetX, lim.targetX);
-  q.tz = clamp(q.tz, lim.targetNorth, lim.targetSouth);
-  q.ty = clamp(q.ty, 0, lim.targetMaxY);
+  if (free) {
+    q.tz = clamp(q.tz, lim.targetNorth, lim.radius);
+    q.ty = clamp(q.ty, 0, lim.heightMax);
+  } else {
+    q.tz = clamp(q.tz, lim.targetNorth, lim.targetSouth);
+    q.ty = clamp(q.ty, 0, lim.targetMaxY);
+  }
   q.yaw = lim.yaw0 + clamp(wrapAngle(q.yaw - lim.yaw0), -lim.yawSpan, lim.yawSpan);
   q.distance = clamp(q.distance, lim.zoomMin, lim.zoomMax);
-  if (free) q.polar = clamp(q.polar, lim.tiltMin, lim.tiltMax);
+  if (free) q.polar = clamp(q.polar, lim.tiltMin, lim.tilt.rideMax);
   else {
     const [lo, hi] = tiltBand(q.distance, lim);
     q.polar = clamp(q.polar, lo, hi);

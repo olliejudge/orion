@@ -25,6 +25,8 @@ export interface CityViewOptions {
   /** The highest tier the governor may climb to. */
   ceiling?: Tier;
   shot: ShotName | null;
+  /** For the `ride` shot: where along the loop (0..1). */
+  rideAt?: number;
   look?: CityLook;
   reducedMotion?: boolean;
 }
@@ -58,6 +60,8 @@ export class CityView {
   #postLoading = false;
   #snap: CitySnapshot | null = null;
   #projectKey = "";
+  #waiting: Set<string> | null = null;
+  readonly #called = new Map<number, number>();
   #raf = 0;
   #last = 0;
   #lastRender = 0;
@@ -107,6 +111,27 @@ export class CityView {
     }
     this.#crowd?.sync(s);
     this.#activity();
+    this.#steerRide(s);
+  }
+
+  /** The ride holds longer where agents work, and goes next to where one has just started waiting on the owner. */
+  #steerRide(s: CitySnapshot): void {
+    const layout = this.#layout;
+    const rig = this.#rig;
+    if (!layout || !rig) return;
+    rig.setActivity(layout.hoods.map((_, i) => Math.min(1, this.#working(i) / 4)));
+    const waiting = new Set(s.agents.filter((a) => a.needsOwner).map((a) => a.id));
+    const before = this.#waiting;
+    this.#waiting = waiting;
+    if (!before) return;
+    const fresh = s.agents.find((a) => a.needsOwner && !before.has(a.id) && a.projectId);
+    if (!fresh) return;
+    const hood = layout.hoods.findIndex((h) => h.plot.project.id === fresh.projectId);
+    // One call per neighbourhood every two minutes: a busy feed must not hold the ride in one place.
+    const now = performance.now();
+    if (hood < 0 || now - (this.#called.get(hood) ?? -Infinity) < 120_000) return;
+    this.#called.set(hood, now);
+    rig.call(hood);
   }
 
   event(e: CityEvent): void {
@@ -131,7 +156,8 @@ export class CityView {
   async still(settle = 1.5): Promise<void> {
     if (!this.#city || !this.#rig || !this.#layout) return;
     await this.#ensurePost();
-    this.#rig.jump(shotFor(this.#opts.shot ?? "overview", this.#layout, this.#busiest()));
+    if (this.#opts.shot === "ride") this.#rig.rideShot(this.#opts.rideAt ?? 0);
+    else this.#rig.jump(shotFor(this.#opts.shot ?? "overview", this.#layout, this.#busiest()));
     // A few moments, so the still shows the city reacting.
     const order = this.#layout.hoods.map((_, i) => i).sort((a, b) => this.#working(b) - this.#working(a));
     const at = (i: number): string | undefined => this.#layout?.hoods[order[i] ?? 0]?.plot.project.id;
@@ -321,7 +347,7 @@ export class CityView {
     if (!this.#city || !this.#rig) return;
     this.#t += dt;
     this.#crowd?.step(dt);
-    this.#rig.update(dt, this.#t, !this.#opts.reducedMotion);
+    this.#rig.update(dt);
     this.#city.update(this.#t, dt, this.#rig.camera, this.#crowd?.figures.values() ?? [], this.#el.clientHeight * this.#renderer.getPixelRatio());
     const t0 = performance.now();
     this.#render(dt);
