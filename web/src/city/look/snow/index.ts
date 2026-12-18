@@ -8,11 +8,11 @@
 // don't see it); settled snow costs none, because it patches the look's own
 // materials. Nothing is patched until snow is first switched on.
 
-import type { Object3D, PerspectiveCamera } from "three";
+import { Color, InstancedMesh, Mesh, MeshLambertMaterial, Scene, type Camera, type Material, type Object3D, type PerspectiveCamera, type WebGLRenderer } from "three";
 import type { CityLayout } from "../../plan/streets";
 import type { Tier } from "../../view/tier";
 import { Flakes, FLAKES } from "./flakes";
-import { lampMap, patchLook, snowUniforms } from "./settled";
+import { lampMap, patchLook, patchSnow, snowUniforms } from "./settled";
 import type { SnowSetting } from "./state";
 
 export { snow, SnowSetting, initialSnow, inSeason } from "./state";
@@ -38,6 +38,8 @@ export class Snow {
   #layout: CityLayout | null = null;
   #tier: Tier = "low";
   #patchedRoot: Object3D | null = null;
+  /** Patched copies of the look's materials whose programs are compiled ahead of the first snow (prewarm). */
+  #warm: Material[] = [];
   #lamps: readonly { x: number; z: number }[] | undefined;
   #lampKey: object | null = null;
 
@@ -88,6 +90,52 @@ export class Snow {
   dispose(): void {
     this.#unsubscribe();
     this.#flakes.dispose();
+    this.#dropWarm();
+  }
+
+  /**
+   * Compiles snow's versions of the look's materials before snow is first
+   * switched on, so switching it on does not hitch: from patched copies, in
+   * parallel where the browser can, with `scene`'s lights and fog. The look's
+   * own materials stay unpatched (and cost nothing extra) until snow comes;
+   * the copies keep the programs cached till the next build.
+   */
+  prewarm(renderer: WebGLRenderer, camera: Camera, scene: Scene): Promise<void> {
+    const root = this.#root;
+    if (!root || this.#patchedRoot === root) return Promise.resolve();
+    this.#dropWarm();
+    const temp = new Scene();
+    const copies = new Map<string, Material>();
+    root.traverse((obj) => {
+      const mesh = obj as Mesh;
+      const m = mesh.material;
+      if (!mesh.isMesh || !(m instanceof MeshLambertMaterial) || !m.vertexColors) return;
+      const inst = mesh instanceof InstancedMesh;
+      const tinted = inst && mesh.instanceColor !== null;
+      // What else picks the program: instancing, instance colours, shadows received.
+      const key = `${m.uuid}|${inst ? (tinted ? "ic" : "i") : ""}|${mesh.receiveShadow}`;
+      if (copies.has(key)) return;
+      const c = m.clone();
+      c.onBeforeCompile = m.onBeforeCompile;
+      c.customProgramCacheKey = m.customProgramCacheKey;
+      const ground = !m.flatShading;
+      patchSnow(c, { ground, sparkle: ground && this.#tier === "high" });
+      copies.set(key, c);
+      const proxy = inst ? new InstancedMesh(mesh.geometry, c, 1) : new Mesh(mesh.geometry, c);
+      if (proxy instanceof InstancedMesh && tinted) proxy.setColorAt(0, new Color());
+      proxy.receiveShadow = mesh.receiveShadow;
+      temp.add(proxy);
+    });
+    this.#warm = [...copies.values()];
+    return renderer.compileAsync(temp, camera, scene).then(
+      () => undefined,
+      () => undefined,
+    );
+  }
+
+  #dropWarm(): void {
+    for (const m of this.#warm) m.dispose();
+    this.#warm = [];
   }
 
   #patch(): void {

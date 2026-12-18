@@ -3,7 +3,7 @@
 // main camera sees it, the planar reflections don't). Triangles are the
 // look's own budget (look/budget.test.ts): snow must add none.
 
-import { Frustum, InstancedMesh, LineSegments, Matrix4, Mesh, MeshLambertMaterial, PerspectiveCamera, Points, Sphere, type Object3D } from "three";
+import { Frustum, InstancedMesh, LineSegments, Matrix4, Mesh, MeshLambertMaterial, PerspectiveCamera, Points, Scene, Sphere, type Object3D, type WebGLRenderer } from "three";
 import { describe, expect, it } from "vitest";
 import { demoSnapshot } from "../../feed/testing";
 import { planCity } from "../../plan/layout";
@@ -110,6 +110,31 @@ describe("snow", { timeout: 30_000 }, () => {
     });
     // The ground and the solids compile to different programs.
     expect(keys.size).toBeGreaterThanOrEqual(2);
+  });
+
+  it("compiles snow's programs ahead of the first snow from copies, leaving the look's materials alone", async () => {
+    const city = nocturneLook.build(layout, { tier: "mid", shadows: false, rich: true, capacity: 64 });
+    const snow = new Snow(new SnowSetting(false));
+    snow.attach(city.root, layout, "mid");
+    const compiled: Object3D[] = [];
+    const renderer = { compileAsync: (scene: Object3D) => (compiled.push(scene), Promise.resolve()) } as unknown as WebGLRenderer;
+    await snow.prewarm(renderer, new PerspectiveCamera(), new Scene());
+    const warm = new Set<string>();
+    compiled[0]?.traverse((o) => {
+      const m = (o as Mesh).material;
+      if (m instanceof MeshLambertMaterial) warm.add(m.customProgramCacheKey());
+    });
+    const real: MeshLambertMaterial[] = [];
+    city.root.traverse((o) => {
+      const m = (o as Mesh).material;
+      if (m instanceof MeshLambertMaterial && m.vertexColors) real.push(m);
+    });
+    expect(real.every((m) => !m.userData.snowPatched)).toBe(true);
+    // When snow comes, each of the look's materials asks for a program already compiled.
+    patchLook(city.root, false);
+    expect(real.length).toBeGreaterThan(0);
+    for (const m of real) expect(warm.has(m.customProgramCacheKey()), m.customProgramCacheKey()).toBe(true);
+    snow.dispose();
   });
 
   it("patches nothing while snow stays off, and fades in when switched on", () => {

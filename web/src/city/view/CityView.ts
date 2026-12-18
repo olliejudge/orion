@@ -363,7 +363,11 @@ export class CityView {
       }
     });
     try {
-      void this.#renderer.compileAsync(this.#scene, rig.camera).catch(() => {});
+      void this.#renderer
+        .compileAsync(this.#scene, rig.camera)
+        // Then the snow's versions, so the first switch to snow does not hitch.
+        .then(() => (this.#city ? this.#snow.prewarm(this.#renderer, rig.camera, this.#scene) : undefined))
+        .catch(() => {});
     } finally {
       for (const o of hidden) o.visible = false;
     }
