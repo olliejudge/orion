@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -34,7 +35,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	server := fs.String("url", "", "the Orion server, e.g. http://127.0.0.1:7070 or https://box.example.ts.net")
 	tokenFile := fs.String("token-file", "", "file holding the reporter token (default: the "+tokenCredential+" systemd credential, else $"+city.ReporterEnv+")")
-	orca := fs.String("orca", "orca", "the orca CLI")
+	keychain := fs.String("token-keychain", "", "macOS: read the token from the login Keychain's generic password with this service name")
+	orca := fs.String("orca", "", "the orca CLI (default: orca on PATH, else where Orca installs it)")
 	name := fs.String("name", "", "machine name to report (default: Orca's name for this machine)")
 	interval := fs.Duration("interval", 5*time.Second, "how often to report")
 	once := fs.Bool("once", false, "report once and exit")
@@ -50,16 +52,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "orion-reporter: --interval must be at least 1s")
 		return 2
 	}
-	col := city.Collector{Orca: *orca, Name: *name, Interval: *interval, Data: *orcaData}
-	// collect warns about a partial report (Orca's stores unreadable) and sends it anyway.
+	orcaFlag := *orca
 	collect := func(ctx context.Context) (city.Report, error) {
-		r, err := col.Collect(ctx)
-		var partial *city.PartialError
-		if errors.As(err, &partial) {
-			fmt.Fprintln(stderr, "orion-reporter: warning:", err)
-			err = nil
-		}
-		return r, err
+		// Looked up on every report, so a CLI installed after the
+		// reporter started is found without a restart.
+		c := city.Collector{Orca: defaultFindOrca(orcaFlag, runtime.GOOS), Name: *name, Interval: *interval, Data: *orcaData}
+		return c.Collect(ctx)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -79,28 +77,88 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	endpoint := strings.TrimSuffix(*server, "/") + city.Prefix + "report"
-	token, err := loadToken(*tokenFile)
-	if err != nil {
+	tokens := func(context.Context) (string, error) { return loadToken(*tokenFile) }
+	if *keychain != "" {
+		if *tokenFile != "" {
+			fmt.Fprintln(stderr, "orion-reporter: give --token-file or --token-keychain, not both")
+			return 2
+		}
+		tokens = func(ctx context.Context) (string, error) { return keychainToken(ctx, *keychain) }
+	} else if _, err := loadToken(*tokenFile); err != nil {
+		// A file or credential that is not there now will not appear
+		// by retrying; say so and stop.
 		fmt.Fprintln(stderr, "orion-reporter:", err)
 		return 1
 	}
-	client := &http.Client{Timeout: 15 * time.Second}
-	send := func(r city.Report) error { return push(ctx, client, endpoint, token, r) }
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.IdleConnTimeout = 30 * time.Second
+	client := &http.Client{Timeout: 15 * time.Second, Transport: transport}
+	s := &sender{client: client, endpoint: endpoint, token: tokens}
+	rep := &reporter{
+		collect: collect, send: s.send, name: *name, platform: runtime.GOOS, interval: *interval,
+		hostname: os.Hostname, logf: logger(stderr), reset: transport.CloseIdleConnections,
+	}
 	if *once {
-		r, err := collect(ctx)
-		if err == nil {
-			err = send(r)
-		}
-		if err != nil {
-			fmt.Fprintln(stderr, "orion-reporter:", err)
+		status, failed := rep.step(ctx)
+		if failed {
+			fmt.Fprintln(stderr, "orion-reporter:", status)
 			return 1
+		}
+		if status != "" {
+			fmt.Fprintln(stderr, "orion-reporter:", status)
 		}
 		return 0
 	}
-	fmt.Fprintf(stderr, "orion-reporter: reporting to %s every %s\n", endpoint, *interval)
-	col.Poll(ctx, send, func(format string, a ...any) { fmt.Fprintf(stderr, "orion-reporter: "+format+"\n", a...) })
+	rep.logf("reporting to %s every %s", endpoint, *interval)
+	rep.run(ctx)
 	return 0
 }
+
+// logger writes "orion-reporter: ..." lines, stamped with the time unless
+// systemd's journal does that already.
+func logger(w io.Writer) func(string, ...any) {
+	stamp := timestamps()
+	return func(format string, a ...any) {
+		prefix := "orion-reporter: "
+		if stamp {
+			prefix = time.Now().Format(time.DateTime) + " " + prefix
+		}
+		fmt.Fprintf(w, prefix+format+"\n", a...)
+	}
+}
+
+// sender pushes reports with a token it reads once and again after the
+// server refuses it, so a token rotated in the Keychain is picked up.
+type sender struct {
+	client   *http.Client
+	endpoint string
+	token    func(context.Context) (string, error)
+	cached   string
+}
+
+func (s *sender) send(ctx context.Context, r city.Report) error {
+	if s.cached == "" {
+		t, err := s.token(ctx)
+		if err != nil {
+			return err
+		}
+		s.cached = t
+	}
+	err := push(ctx, s.client, s.endpoint, s.cached, r)
+	var he *httpError
+	if errors.As(err, &he) && (he.code == http.StatusUnauthorized || he.code == http.StatusForbidden) {
+		s.cached = ""
+	}
+	return err
+}
+
+// httpError is a report the server answered with something other than 204.
+type httpError struct {
+	code int
+	msg  string
+}
+
+func (e *httpError) Error() string { return e.msg }
 
 func loadToken(file string) (string, error) {
 	if file == "" {
@@ -153,7 +211,7 @@ func push(ctx context.Context, client *http.Client, endpoint, token string, r ci
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusNoContent {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 500))
-		return fmt.Errorf("%s answered %s: %s", endpoint, resp.Status, strings.TrimSpace(string(msg)))
+		return &httpError{code: resp.StatusCode, msg: fmt.Sprintf("%s answered %s: %s", endpoint, resp.Status, strings.TrimSpace(string(msg)))}
 	}
 	return nil
 }

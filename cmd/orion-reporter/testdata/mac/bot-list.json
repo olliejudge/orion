@@ -1,0 +1,20 @@
+{
+  "id": "local",
+  "ok": true,
+  "result": {
+    "bots": [
+      { "id": "bot-1", "name": "Mac Helper", "agent": "claude", "paused": false, "linked": false, "specialty": "", "chats": [] }
+    ],
+    "unreachable": [],
+    "clients": [
+      {
+        "name": "test-box",
+        "onClient": true,
+        "bots": [
+          { "id": "bot-9", "name": "Box Ops", "agent": "claude", "paused": false, "linked": false, "specialty": "", "chats": [] }
+        ]
+      }
+    ]
+  },
+  "_meta": { "runtimeId": "local" }
+}

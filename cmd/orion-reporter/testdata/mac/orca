@@ -1,0 +1,16 @@
+#!/bin/sh
+# Stand-in for the orca CLI: prints a fixture for host list, bot list and
+# worktree ps. ORCA_FAKE_STATE=down answers as the CLI does when Orca is
+# not running.
+dir=$(dirname "$0")
+[ -n "$ORCA_FAKE_DIR" ] && dir=$ORCA_FAKE_DIR
+if [ "${ORCA_FAKE_STATE:-running}" = down ]; then
+  cat "$dir/not-running.json"
+  exit 1
+fi
+case "$1 $2" in
+  "host list") cat "$dir/host-list.json" ;;
+  "bot list") cat "$dir/bot-list.json" ;;
+  "worktree ps") cat "$dir/worktree-ps.json" ;;
+  *) echo "unknown command: $*" >&2; exit 2 ;;
+esac
