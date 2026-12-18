@@ -66,6 +66,9 @@ func shiftReport(r *Report, d int64) {
 			shift(&w.Agents[j].UpdatedAt)
 		}
 	}
+	for i := range r.Mail {
+		shift(&r.Mail[i].At)
+	}
 }
 
 // Synthetic is a made-up city: two machines, six bots, six projects, and
@@ -85,6 +88,7 @@ type synthMachine struct {
 	bots           []string
 	offlineUntil   int // step; the machine sends nothing before it
 	ws             []*synthWS
+	mail           []ReportMail // the last few hand-overs, re-sent with each report
 }
 
 type synthWS struct {
@@ -100,10 +104,16 @@ type synthWS struct {
 type synthAgent struct {
 	id, state, title, task, said string
 	since, updated               int64
+	lead, activity, stuck        string
+	wait                         *ReportWait
+	status                       string
 }
 
 var (
 	synthVerbs = []string{"Tune", "Rebuild", "Polish", "Untangle", "Light", "Chart", "Repair", "Survey"}
+	synthActs  = []string{ActReading, ActEditing, ActEditing, ActRunning, ActTesting, ActReviewing, ActTalking, ActThinking}
+	synthWaits = []string{WaitCI, WaitCI, WaitReview, WaitBot, WaitDeploy}
+	synthStuck = []string{StuckFailed, StuckStopped, StuckUsageLimit, StuckError}
 	synthNouns = []string{"lamp posts", "tide tables", "ferry timetable", "fog index", "printing press", "omnibus routes", "clock tower", "harbour wall"}
 )
 
@@ -167,13 +177,22 @@ func (s *Synthetic) Step(f *Feed) {
 		if busy < 7 && s.rng.Float64() < 0.35 {
 			s.seq++
 			b := s.pick(m.bots)
+			lead := b
+			if s.rng.Float64() < 0.25 {
+				// Another bot's lead dispatched it: a hand-off first.
+				lead = s.pick(m.bots)
+				if lead != b {
+					s.seq++
+					m.mail = append(m.mail, ReportMail{ID: fmt.Sprintf("mail-%d", s.seq), Kind: "handoff", At: t, Bot: lead, ToBot: b})
+				}
+			}
 			verb, noun := s.pick(synthVerbs), s.pick(synthNouns)
 			task := fmt.Sprintf("Synthetic task %d: %s the %s", s.seq, verb, noun)
 			m.ws = append(m.ws, &synthWS{
 				id: fmt.Sprintf("ws-%d", s.seq), project: s.pick(s.repos), bot: b,
 				branch: fmt.Sprintf("refs/heads/synthetic/task-%d", s.seq), name: task, created: t, last: t,
 				agents: []*synthAgent{{id: fmt.Sprintf("agent-%d", s.seq), state: "working", title: task,
-					task: task + ". Make it shine.", since: t, updated: t}},
+					task: task + ". Make it shine.", since: t, updated: t, lead: lead, activity: ActReading}},
 			})
 		}
 		keep := m.ws[:0]
@@ -187,22 +206,58 @@ func (s *Synthetic) Step(f *Feed) {
 			}
 			if w.home {
 				a := w.agents[0]
-				if a.state == "done" && s.rng.Float64() < 0.05 {
+				switch {
+				case a.state == "done" && a.wait == nil && s.rng.Float64() < 0.06:
+					a.wait = &ReportWait{Owner: true, Code: WaitOwner, Question: "Synthetic question for the owner from " + w.bot}
+					a.updated, w.last = t, t
+				case a.state == "done" && a.wait != nil && s.rng.Float64() < 0.1:
+					a.wait, a.state, a.since, a.updated, w.last = nil, "working", t, t, t // the owner answered
+				case a.state == "done" && s.rng.Float64() < 0.05:
 					a.state, a.since, a.updated, w.last = "working", t, t, t
-				} else if a.state == "working" && s.rng.Float64() < 0.3 {
+				case a.state == "working" && s.rng.Float64() < 0.3:
 					a.state, a.since, a.updated, w.last = "done", t, t, t
+				}
+				a.activity = ""
+				if a.state == "working" {
+					a.activity = ActTalking
 				}
 				continue
 			}
 			a := w.agents[0]
+			switch {
+			case a.stuck != "":
+				switch r := s.rng.Float64(); {
+				case r < 0.08:
+					a.stuck, a.state, a.since, a.updated, w.last = "", "working", t, t, t // picked up again
+				case r < 0.12:
+					w.closeAt = s.step + 1 // given up
+				}
+				continue
+			case a.wait != nil:
+				if s.rng.Float64() < 0.25 {
+					a.wait, a.state, a.since, a.updated, w.last = nil, "working", t, t, t
+				}
+				continue
+			}
 			switch a.state {
 			case "working":
+				a.activity = s.pick(synthActs)
+				a.status = "Synthetic status: " + a.activity + " for " + w.name
 				r := s.rng.Float64()
 				switch {
+				case r < 0.04:
+					a.state, a.since = "waiting", t // a permission prompt: the owner must answer
+					a.wait = &ReportWait{Owner: true, Question: "Synthetic permission prompt on " + w.name}
 				case r < 0.08:
-					a.state, a.since = "waiting", t
+					a.state, a.since = "done", t
+					a.wait = &ReportWait{Code: s.pick(synthWaits), Question: "Synthetic wait note on " + w.name}
+				case r < 0.11:
+					a.state, a.since, a.stuck = "done", t, s.pick(synthStuck)
 				case r < 0.2:
 					a.state, a.since, a.said = "done", t, "Synthetic summary: done, tests pass."
+					s.seq++
+					m.mail = append(m.mail, ReportMail{ID: fmt.Sprintf("mail-%d", s.seq), Kind: "report", At: t,
+						Agent: a.id, Bot: w.bot, ToBot: a.lead, ToAgent: "chat-" + a.lead})
 				case r < 0.4:
 					git = append(git, GitEvent{TS: t, Kind: "commit", Project: w.project, Branch: w.branch,
 						Sha: fmt.Sprintf("%07x", s.rng.Uint32()>>4), Subject: "Synthetic commit on " + w.name, Files: 1 + s.rng.IntN(6)})
@@ -210,7 +265,7 @@ func (s *Synthetic) Step(f *Feed) {
 				a.updated, w.last = t, t
 			case "waiting":
 				if s.rng.Float64() < 0.3 {
-					a.state, a.since, a.updated, w.last = "working", t, t, t
+					a.wait, a.state, a.since, a.updated, w.last = nil, "working", t, t, t
 				}
 			case "done":
 				switch {
@@ -227,6 +282,9 @@ func (s *Synthetic) Step(f *Feed) {
 			}
 		}
 		m.ws = keep
+		if over := len(m.mail) - 12; over > 0 {
+			m.mail = m.mail[over:]
+		}
 		if s.step < m.offlineUntil {
 			continue
 		}
@@ -257,11 +315,21 @@ func (s *Synthetic) report(m *synthMachine, t int64) Report {
 			rw.PR = &pr
 		}
 		for _, a := range w.agents {
-			rw.Agents = append(rw.Agents, ReportAgent{ID: a.id, Type: "claude", State: a.state, Title: a.title,
-				Task: a.task, LastSaid: a.said, StateSince: a.since, UpdatedAt: a.updated})
+			ra := ReportAgent{ID: a.id, Type: "claude", State: a.state, Title: a.title,
+				Task: a.task, LastSaid: a.said, StateSince: a.since, UpdatedAt: a.updated,
+				Lead: a.lead, Stuck: a.stuck, Status: a.status}
+			if a.state == "working" {
+				ra.Activity = a.activity
+			}
+			if a.wait != nil {
+				wt := *a.wait
+				ra.Wait = &wt
+			}
+			rw.Agents = append(rw.Agents, ra)
 		}
 		r.Workspaces = append(r.Workspaces, rw)
 	}
+	r.Mail = append([]ReportMail(nil), m.mail...)
 	return r
 }
 

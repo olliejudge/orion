@@ -26,6 +26,23 @@ type Report struct {
 	// their bots as far as this machine knows them. A peer that does not
 	// report itself is shown offline with these bots.
 	Peers []ReportPeer `json:"peers,omitempty"`
+	// Mail is the recent hand-overs between agents and bots: workers
+	// reporting back to their lead, bots handing work to another bot. A
+	// reporter sends the last few minutes of it every time; the server
+	// makes each id an event once.
+	Mail []ReportMail `json:"mail,omitempty"`
+}
+
+// ReportMail is one hand-over. Kind is "report" (agent, a worker, reported
+// to its lead: toBot, toAgent) or "handoff" (bot handed work to toBot).
+type ReportMail struct {
+	ID      string `json:"id"`
+	Kind    string `json:"kind"`
+	At      int64  `json:"at"`
+	Agent   string `json:"agent,omitempty"` // the sender's agent id (paneKey), when it is one
+	Bot     string `json:"bot,omitempty"`   // the sender's bot name
+	ToBot   string `json:"toBot,omitempty"`
+	ToAgent string `json:"toAgent,omitempty"` // the receiving agent id (paneKey), when known
 }
 
 // ReportMachine names the reporting machine.
@@ -81,6 +98,25 @@ type ReportAgent struct {
 	LastSaid   string `json:"lastSaid,omitempty"`
 	StateSince int64  `json:"stateSince,omitempty"`
 	UpdatedAt  int64  `json:"updatedAt,omitempty"`
+	// Lead is the name of the bot that dispatched this worker, when known.
+	Lead string `json:"lead,omitempty"`
+	// Activity is what it is doing now, one of the Act* verbs, derived
+	// from its current tool by the reporter (see ActivityFor). Never text.
+	Activity string `json:"activity,omitempty"`
+	// Stuck is a Stuck* code when the agent failed, was stopped, errored
+	// or is held by a usage limit.
+	Stuck string `json:"stuck,omitempty"`
+	// Wait says what the agent waits on, when it waits.
+	Wait *ReportWait `json:"wait,omitempty"`
+	// Status is one private line on what it is doing (a worker's progress note).
+	Status string `json:"status,omitempty"`
+}
+
+// ReportWait is what a waiting agent waits on.
+type ReportWait struct {
+	Owner    bool   `json:"owner,omitempty"`    // the owner must act
+	Code     string `json:"code,omitempty"`     // a Wait* code; owner when Owner
+	Question string `json:"question,omitempty"` // private: the question or wait note
 }
 
 // Limits on a report, so one bad reporter cannot swamp the server.
@@ -88,6 +124,7 @@ const (
 	maxReportBots       = 500
 	maxReportWorkspaces = 5000
 	maxReportAgents     = 50 // per workspace
+	maxReportMail       = 1000
 	maxNameRunes        = 120
 	maxReportBytes      = 8 << 20
 )
@@ -102,7 +139,8 @@ func (r *Report) Validate() error {
 	if r.Machine.Name == "" {
 		return errors.New("report has no machine name")
 	}
-	if len(r.Bots) > maxReportBots || len(r.Workspaces) > maxReportWorkspaces || len(r.Peers) > maxReportBots {
+	if len(r.Bots) > maxReportBots || len(r.Workspaces) > maxReportWorkspaces || len(r.Peers) > maxReportBots ||
+		len(r.Mail) > maxReportMail {
 		return errors.New("report is too large")
 	}
 	r.Machine.Platform = clip(r.Machine.Platform, 20)
@@ -143,9 +181,53 @@ func (r *Report) Validate() error {
 			a.Title = clip(a.Title, maxPrivateTextRune)
 			a.Task = clip(a.Task, maxPrivateTextRune)
 			a.LastSaid = clip(a.LastSaid, maxPrivateTextRune)
+			a.Lead = clip(a.Lead, maxNameRunes)
+			a.Status = clip(firstLine(a.Status), maxPrivateTextRune)
+			a.Activity = oneOf(a.Activity, ActReading, ActEditing, ActRunning, ActTesting, ActReviewing, ActTalking, ActThinking)
+			a.Stuck = oneOf(a.Stuck, StuckFailed, StuckStopped, StuckUsageLimit, StuckError)
+			if wt := a.Wait; wt != nil {
+				wt.Code = oneOf(wt.Code, WaitOwner, WaitCI, WaitReview, WaitBot, WaitDeploy, WaitPaused, WaitOther)
+				if wt.Code == WaitOwner {
+					wt.Owner = true
+				}
+				if wt.Owner {
+					wt.Code = WaitOwner
+				}
+				if wt.Code == "" {
+					wt.Code = WaitOther
+				}
+				wt.Question = clip(wt.Question, maxPrivateTextRune)
+			}
 		}
 	}
+	for i := range r.Mail {
+		m := &r.Mail[i]
+		if m.ID == "" {
+			return errors.New("report has mail without an id")
+		}
+		m.Kind = oneOf(m.Kind, "report", "handoff")
+		m.Bot, m.ToBot = clip(m.Bot, maxNameRunes), clip(m.ToBot, maxNameRunes)
+	}
 	return nil
+}
+
+// oneOf returns s if it is one of the allowed codes, else "". A code from a
+// newer reporter that this server does not know is dropped, never shown.
+func oneOf(s string, allowed ...string) string {
+	for _, a := range allowed {
+		if s == a {
+			return s
+		}
+	}
+	return ""
+}
+
+func firstLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = strings.TrimSpace(s[:i])
+	}
+	return s
 }
 
 func clipBot(b *ReportBot) {

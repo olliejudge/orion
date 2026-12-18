@@ -187,11 +187,12 @@ func TestPublicEventsCoverTheStory(t *testing.T) {
 // type and field. A new string field fails this test until it is either
 // put under a Private struct or judged safe and added here.
 var publicStringFields = []string{
-	"Agent.AgentType", "Agent.Bot", "Agent.ID", "Agent.Machine", "Agent.Name", "Agent.Parent", "Agent.Project",
-	"Agent.Role", "Agent.State", "Agent.Workspace",
+	"Agent.Activity", "Agent.AgentType", "Agent.Bot", "Agent.ID", "Agent.Lead", "Agent.Machine", "Agent.Name",
+	"Agent.Parent", "Agent.Project", "Agent.Role", "Agent.State", "Agent.Stuck", "Agent.WaitCode", "Agent.Workspace",
 	"Bot.AgentType", "Bot.ID", "Bot.Machine", "Bot.Name", "Bot.Project", "Bot.State",
-	"Delta.Type", "Delta.View",
-	"Event.Agent", "Event.Bot", "Event.Kind", "Event.Machine", "Event.Project", "Event.Workspace",
+	"Delta.Type", "Delta.Version", "Delta.View",
+	"Event.Agent", "Event.Bot", "Event.Code", "Event.Kind", "Event.Machine", "Event.Project", "Event.ToAgent",
+	"Event.ToBot", "Event.Version", "Event.Workspace",
 	"Machine.ID", "Machine.Name", "Machine.Platform",
 	"PR.State",
 	"Project.ID", "Project.Name", "Project.Sources", "Project.State",
