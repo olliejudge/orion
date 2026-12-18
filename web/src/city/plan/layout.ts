@@ -10,6 +10,24 @@ import { ARCHETYPES, archetypeFor, RIVERSIDE, type Archetype } from "./landmarks
 export const RIVER = { halfWidth: 24, amplitude: 9, wavelength: 95, waterY: -1.4 } as const;
 /** Width of the road along the top of each embankment. */
 export const EMBANKMENT_ROAD = 5;
+/**
+ * The bridges: each runs straight across the river at its x, from quay to
+ * quay. `halfSpan` reaches past both quay walls onto the embankment roads;
+ * `walk` is the half width figures may use between the parapets; `rise` is
+ * how far the deck's crown stands above its ends (`deck`, the ground there).
+ */
+export const BRIDGE = { halfSpan: RIVER.halfWidth + 3, walk: 2.1, deck: 0.3, rise: 2.75 } as const;
+/** Half the walkable width of an embankment road, kept clear of the quay parapet and the first row's fronts. */
+export const ROAD_WALK = 1.9;
+
+/** Height of the ground at (x, z): a bridge deck where one crosses, else 0. */
+export function groundY(x: number, z: number, bridges: readonly number[]): number {
+  const dz = z - riverZ(x);
+  if (Math.abs(dz) >= BRIDGE.halfSpan) return 0;
+  for (const bx of bridges) if (Math.abs(x - bx) < BRIDGE.walk + 0.6) return BRIDGE.deck + BRIDGE.rise * (1 - (dz / BRIDGE.halfSpan) ** 2);
+  return 0;
+}
+
 const COLUMN_SPACING = 46;
 const ROW_GAP = 12;
 const PLOT_MIN = 11;
