@@ -24,6 +24,7 @@ import {
   PlaneGeometry,
   RGBAFormat,
   ShaderMaterial,
+  Vector2,
   Vector3,
   type Camera,
   type PerspectiveCamera,
@@ -33,7 +34,7 @@ import { RIVER, riverZ } from "../../plan/layout";
 import type { Point } from "../../plan/neighbourhood";
 import { rng } from "../../rand";
 import type { CityLook, CityScene, Moment } from "../index";
-import { ATMO, buildSky, installAtmosphere, MOON_DIR, patchRim, RIM_UNIFORMS, setRimShapes } from "./atmo";
+import { buildSky, installAtmosphere, MOON_DIR, patchRim, RIM_UNIFORMS, setRimShapes } from "./atmo";
 import { buildFabric, towerFoot } from "./fabric";
 import { buildFigures } from "../figures";
 import { Sparks } from "./fx";
@@ -42,41 +43,13 @@ import { house } from "./houses";
 import { BOX, K, Kit, mul, RY, S, seg, T, type Instance } from "./kit";
 import { buildLandmark, crookedHour, type LandmarkInfo } from "./landmarks";
 import { Mirror } from "./mirror";
-import { buildCards, buildShafts, buildStreaks, Glows, Pools } from "./sprites";
+import { NightFx } from "./nightfx";
+import { buildCards, buildShafts, buildSmoke, buildStreaks, Glows, Pools } from "./sprites";
 import { botColor, P, setBots, SHAPE } from "./style";
+import { dressWindows, HoodLights, lookAttribute, windowMaterial } from "./windows";
+import { windAt } from "./wind";
 
 export { MOON_DIR, installAtmosphere };
-
-function windowMaterial(): ShaderMaterial {
-  return new ShaderMaterial({
-    uniforms: {},
-    vertexShader: /* glsl */ `
-      varying vec2 vUv; varying vec3 vC; varying vec3 vW;
-      void main() {
-        vUv = uv; vC = instanceColor;
-        vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
-        vW = wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }`,
-    fragmentShader:
-      ATMO +
-      /* glsl */ `
-      varying vec2 vUv; varying vec3 vC; varying vec3 vW;
-      void main() {
-        // Glazing bars: a frame, a mullion and a transom.
-        vec2 q = abs(vUv - 0.5);
-        float bar = max(step(0.42, max(q.x, q.y)), max(step(abs(vUv.x - 0.5), 0.035), step(abs(vUv.y - 0.62), 0.03)));
-        float lum = dot(vC, vec3(0.3, 0.5, 0.2));
-        vec3 barC = lum > 0.3 ? vec3(0.004, 0.006, 0.016) : vec3(0.03, 0.045, 0.1);
-        // Lit panes are brighter at the bottom, as if lit by a lamp inside.
-        vec3 col = mix(vC * (1.0 - 0.35 * vUv.y), barC, bar);
-        col = applyAtmo(col, cameraPosition, vW);
-        gl_FragColor = vec4(col, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  });
-}
 
 /**
  * A gas lamp post, too tall and a little crooked: a post that kinks once, an
@@ -137,7 +110,7 @@ export const nocturneLook: CityLook = {
         // (two or three storeys) so lanterns and follow spots show over it.
         const inner = Math.hypot(hs.x - h.plot.x, hs.z - h.plot.z) < h.plot.radius * 0.78;
         const floors = inner ? Math.max(2, Math.min(3, Math.round(hs.h / 2.2))) : Math.max(3, Math.min(4, Math.round(hs.h / 1.6)));
-        house(kit, hs.x, hs.z, hs.rotY, Math.min(hs.w, SHAPE.width[1] * 1.3), Math.max(3, hs.d), floors, { layer, lean: [hs.lean * 2, 0], shop: hs.jetty, endL: true, endR: true, litness: 0, smoke: hs.chimney ? 0.25 : 0 });
+        house(kit, hs.x, hs.z, hs.rotY, Math.min(hs.w, SHAPE.width[1] * 1.3), Math.max(3, hs.d), floors, { layer, lean: [hs.lean * 2, 0], shop: hs.jetty, endL: true, endR: true, litness: 0, smoke: hs.chimney ? 0.12 : 0 });
       }
       kit.hood = -1;
       const lm = buildLandmark(kit, h.plot.landmark, mul(T(h.landmark.x, 0, h.landmark.z), RY(h.landmark.rotY)), layer + 1);
@@ -146,6 +119,9 @@ export const nocturneLook: CityLook = {
     kit.detail = 1;
     const lampFeet: (Point & { y?: number; s?: number; yaw?: number })[] = [...ground.lamps, ...fabric.lamps, ...layout.hoods.flatMap((h) => h.lamps)];
     for (const l of lampFeet) lampPost(kit, l.x, l.z, l.s ?? 1, l.yaw, l.y ?? 0);
+    // Chimney smoke: only some stacks, fewer on the low tier.
+    const smoke = buildSmoke(kit.smokes, rng(1888), { lamps: lampFeet, share: opts.tier === "low" ? 0.2 : 0.3 });
+    if (smoke) root.add(smoke);
 
     // Solids, chunked for culling.
     const solidMat = Kit.shade(new MeshLambertMaterial({ vertexColors: true, flatShading: true }));
@@ -171,10 +147,15 @@ export const nocturneLook: CityLook = {
     root.add(ground.ground, ground.water);
 
     // Windows: one instanced mesh per chunk.
-    const winMat = windowMaterial();
-    const pane = new PlaneGeometry(1, 1);
+    // Moving light (window cycles and flicker, cloud, bats, the boat) is off on
+    // the low tier and under reduced motion: a still night (nightfx.ts).
+    const motion = opts.tier !== "low" && !opts.reducedMotion;
+    const winMat = windowMaterial(!opts.reducedMotion);
+    dressWindows(kit);
     const winMeshes = new Map<string, InstancedMesh>();
     for (const [key, list] of kit.windows) {
+      const pane = new PlaneGeometry(1, 1);
+      pane.setAttribute("look", lookAttribute(list));
       const im = new InstancedMesh(pane, winMat, list.length);
       list.forEach((o: Instance, i) => {
         im.setMatrixAt(i, o.m);
@@ -193,7 +174,6 @@ export const nocturneLook: CityLook = {
     root.add(statics.points, pools.mesh);
     const streaks = buildStreaks(kit.glows);
     if (streaks) root.add(streaks);
-    for (const s of kit.smokes) for (let i = 0; i < 5; i++) kit.cards.push({ x: s.x, y: s.y, z: s.z, sx: 6 * K * 2, sy: 3.4, opacity: 0.2, tint: 1.9, smoke: true, phase: i / 5 + kit.rr(0, 0.15) });
     const cards = buildCards(kit.cards, kit.r);
     if (cards) root.add(cards);
 
@@ -217,45 +197,15 @@ export const nocturneLook: CityLook = {
     const sparks = new Sparks(400);
     root.add(sparks.glows.points);
 
-    // Hood windows, for relighting.
-    const hoodWins = layout.hoods.map((_, i) => kit.hoodWindows.filter((w) => w.hood === i));
-    const winColor = new Map<string, Color>();
-    for (const w of kit.hoodWindows) winColor.set(`${w.chunk}/${w.index}`, kit.litColor(false));
-    const base = layout.hoods.map(() => 0.3);
-    const boost = layout.hoods.map(() => 0);
-    const tint = layout.hoods.map((): string[] => []);
-    const dark = new Color(P.darkGlass).multiplyScalar(0.8);
-    const relight = (hood: number): void => {
-      const ratio = Math.min(1, (base[hood] ?? 0) + (boost[hood] ?? 0));
-      const bots = tint[hood] ?? [];
-      const touched = new Set<InstancedMesh>();
-      for (const w of hoodWins[hood] ?? []) {
-        const im = winMeshes.get(w.chunk);
-        if (!im) continue;
-        const lit = w.u < ratio;
-        let c = dark;
-        if (lit) {
-          const warm = winColor.get(`${w.chunk}/${w.index}`) ?? dark;
-          const bot = bots.length > 0 && (w.u * 7.13) % 1 < 0.35 ? bots[Math.floor(((w.u * 13.7) % 1) * bots.length)] : undefined;
-          // Where agents work, the house lights take their colours and the rest dim, so lanterns read.
-          c = bot ? botColor(bot).multiplyScalar(1.6) : bots.length > 0 ? warm.clone().multiplyScalar(0.6) : warm;
-        }
-        im.setColorAt(w.index, c);
-        touched.add(im);
-      }
-      for (const im of touched) if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    };
-    layout.hoods.forEach((_, i) => relight(i));
+    // Hood windows, lit from the data (windows.ts).
+    const lights = new HoodLights(kit, layout.hoods.length, winMeshes, botColor);
+    layout.hoods.forEach((_, i) => lights.relight(i));
+    const fx = new NightFx(root, moon, { motion, halfLength: layout.plan.halfLength });
+    root.add(fx.root);
+    const wind = { x: 1, z: 0 };
+    let nextWorked = 0;
 
     const fr = rng(21);
-    const burst = (at: Vector3, color: Color, n: number, speed: number, life = 2.2): void => {
-      for (let i = 0; i < n; i++) {
-        const a = fr() * Math.PI * 2;
-        const el = (fr() - 0.3) * Math.PI;
-        const v = speed * (0.7 + fr() * 0.3);
-        sparks.emit({ x: at.x, y: at.y, z: at.z, vx: Math.cos(a) * Math.cos(el) * v, vy: Math.sin(el) * v + 2, vz: Math.sin(a) * Math.cos(el) * v, gravity: -4, drag: 0.5, color: color.clone().multiplyScalar(2), life: life * (0.7 + fr() * 0.5), size: 1.2 });
-      }
-    };
     const top = (i: number): Vector3 => marks[i]?.top.clone() ?? new Vector3();
     let pxScale = 500;
     let botKey = "";
@@ -280,12 +230,10 @@ export const nocturneLook: CityLook = {
         botKey = key;
         setBots(ids);
         figures.clearColors();
-        layout.hoods.forEach((_, i) => relight(i));
+        layout.hoods.forEach((_, i) => lights.relight(i));
       },
       setActivity(hood, ratio, bots = []) {
-        base[hood] = ratio;
-        tint[hood] = bots;
-        relight(hood);
+        lights.setActivity(hood, ratio, bots);
       },
       moment(mo: Moment) {
         const color = mo.bot ? botColor(mo.bot) : new Color(P.win[0]);
@@ -293,12 +241,8 @@ export const nocturneLook: CityLook = {
         const brighten = (amount: number): void => {
           const h = mo.hood;
           if (h === null) return;
-          boost[h] = amount;
-          relight(h);
-          setTimeout(() => {
-            boost[h] = 0;
-            relight(h);
-          }, 4000);
+          lights.setBoost(h, amount);
+          setTimeout(() => lights.setBoost(h, 0), 4000);
         };
         switch (mo.kind) {
           case "agent.started": {
@@ -309,9 +253,16 @@ export const nocturneLook: CityLook = {
           case "agent.waiting":
             if (mo.at) sparks.emit({ x: mo.at.x, y: 2.2, z: mo.at.z, color: new Color(P.waiting).multiplyScalar(2), life: 1.8, size: 3 });
             break;
-          case "agent.finished":
-            if (lm) sparks.emit({ x: lm.top.x, y: lm.top.y - 1, z: lm.top.z, color, life: 2, size: 2.5, vy: 0.6 });
+          case "agent.finished": {
+            // A brief warm flare in the house where it worked, as if a lamp were turned up, then back.
+            const h = mo.hood;
+            const house = h !== null && mo.at ? lights.nearest(h, mo.at.x, mo.at.z) : null;
+            if (h !== null && house !== null) {
+              lights.flare(h, house, true);
+              setTimeout(() => lights.flare(h, house, false), 2600);
+            } else if (lm) sparks.emit({ x: lm.top.x, y: lm.top.y - 1, z: lm.top.z, color, life: 2, size: 2.5, vy: 0.6 });
             break;
+          }
           case "commit":
             if (lm) for (let i = 0; i < 6; i++) sparks.emit({ x: lm.beacon.x, y: lm.beacon.y + 1, z: lm.beacon.z, vx: (fr() - 0.5) * 0.8, vy: 3 + fr() * 2, vz: (fr() - 0.5) * 0.8, drag: 0.7, color: new Color(P.furnace).multiplyScalar(2.5), life: 2.4, size: 0.8 });
             break;
@@ -324,12 +275,9 @@ export const nocturneLook: CityLook = {
             break;
           case "pr.merged":
           case "merge":
-            if (lm) {
-              const at = lm.top.clone().setY(lm.top.y + 5);
-              burst(at, color, 36, 8);
-              burst(at, new Color(P.win[3]), 18, 5);
-            }
-            brighten(0.45);
+            // A single paper lantern lifts from the landmark and drifts off with the wind, fading.
+            if (lm) sparks.emit({ x: lm.top.x, y: lm.top.y + 1, z: lm.top.z, vx: wind.x * 0.5, vy: 0.9, vz: wind.z * 0.5, color: new Color(P.gaslight).multiplyScalar(2.4), life: 16, size: 1.6 });
+            brighten(0.35);
             break;
           default:
             break;
@@ -355,11 +303,31 @@ export const nocturneLook: CityLook = {
           const u = (streaks.material as ShaderMaterial).uniforms.time;
           if (u) u.value = t;
         }
-        if (cards) {
-          const u = (cards.material as ShaderMaterial).uniforms.time;
-          if (u) u.value = t;
+        windAt(t, wind);
+        for (const m of [cards, smoke]) {
+          if (!m) continue;
+          const u = (m.material as ShaderMaterial).uniforms;
+          if (u.time) u.time.value = t;
+          if (u.wind) (u.wind.value as Vector2).set(wind.x, wind.z);
         }
-        figures.update(figs, t, dt, pxScale, camera);
+        const wt = winMat.uniforms.time;
+        if (wt) wt.value = t;
+        fx.update(t, dt, camera, pxScale);
+        // The figures come as an iterator: read them once when the houses need them too.
+        const all = t >= nextWorked ? [...figs] : null;
+        figures.update(all ?? figs, t, dt, pxScale, camera);
+        // Houses with an agent at work beside them are lit (checked every second or so).
+        if (all) {
+          nextWorked = t + 1.2;
+          const worked = layout.hoods.map(() => new Set<number>());
+          for (const f of all) {
+            if (f.courier || f.agent.state !== "working" || !f.agent.projectId) continue;
+            const h = layout.hoods.findIndex((hd) => hd.plot.project.id === f.agent.projectId);
+            const house = h >= 0 ? lights.nearest(h, f.x, f.z, 9) : null;
+            if (house !== null) worked[h]?.add(house);
+          }
+          worked.forEach((ids, h) => lights.setWorked(h, ids));
+        }
         sparks.update(dt, t, pxScale);
       },
     };
