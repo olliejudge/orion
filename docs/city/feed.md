@@ -456,7 +456,7 @@ The flags and secrets the server takes:
 | `--city-replay SOURCE` | `synthetic`, `synthetic:SEED` or a recording, instead of live data. |
 | `--city-record FILE` | Append every input to FILE. |
 
-A secret file must not be readable by group or others, or Orion refuses to start. With `LoadCredential=` systemd hands the service a private copy of a root-owned file, so the secret is never in argv, the environment or the journal. Without a password, only Orion's token opens the private view; without reporter tokens, `POST /api/city/report` refuses everything.
+A secret file must not be readable by group or others, or Orion refuses to start. The one exception is a file inside systemd's credentials directory (`$CREDENTIALS_DIRECTORY`, after resolving `..` and symlinks) when that directory is itself closed to group and others: systemd leaves `LoadCredential=` files group-readable (often `0440`) and they cannot be chmodded, but they sit in a per-unit directory only the unit's user can enter. With `LoadCredential=` systemd hands the service a private copy of a root-owned file, so the secret is never in argv, the environment or the journal. Without a password, only Orion's token opens the private view; without reporter tokens, `POST /api/city/report` refuses everything.
 
 ## Privacy rules for changes
 
