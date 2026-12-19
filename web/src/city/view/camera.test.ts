@@ -4,7 +4,8 @@ import { planCity } from "../plan/layout";
 import { buildLayout } from "../plan/streets";
 import { Vector3 } from "three";
 import { CameraRig, STILL_SCENE_S } from "./camera";
-import { ATTRACT_AFTER_MS } from "./controls";
+import { ATTRACT_AFTER_MS, cameraOf, poseGap } from "./controls";
+import { hoodFrame } from "./flight";
 
 const layout = buildLayout(planCity(demoSnapshot().projects));
 
@@ -185,5 +186,113 @@ describe("CameraRig", () => {
     const uneven = trace((i) => [1 / 60, 1 / 30, 1 / 144, 0.05][i % 4] ?? 1 / 60);
     expect(uneven.accel).toBeLessThan(5);
     expect(uneven.end.distanceTo(steady.end)).toBeLessThan(0.05);
+  });
+});
+
+describe("CameraRig flights to a neighbourhood", () => {
+  const far = layout.hoods[layout.hoods.length - 1];
+  if (!far) throw new Error("the demo city has neighbourhoods");
+
+  function fly(dts: (i: number) => number = () => 1 / 60, limit = 10): { ends: string[]; accel: number; vJump: number } {
+    const ends: string[] = [];
+    rig.onFlight = (e) => ends.push(e);
+    rig.flyTo(hoodFrame(far as (typeof layout.hoods)[number], rig.pose.yaw, rig.limits));
+    const p: Vector3[] = [rig.camera.position.clone()];
+    const t: number[] = [0];
+    let clock = 0;
+    for (let i = 0; rig.flying && clock < limit; i++) {
+      const dt = dts(i);
+      now += dt * 1000;
+      clock += dt;
+      rig.update(dt);
+      p.push(rig.camera.position.clone());
+      t.push(clock);
+    }
+    const v = p.slice(1).map((x, i) => x.clone().sub(p[i] as Vector3).divideScalar((t[i + 1] ?? 0) - (t[i] ?? 0)));
+    const tv = t.slice(1).map((x, i) => (x + (t[i] ?? 0)) / 2);
+    let accel = 0;
+    let vJump = 0;
+    for (let i = 1; i < v.length; i++) {
+      const dv = (v[i] as Vector3).clone().sub(v[i - 1] as Vector3);
+      vJump = Math.max(vJump, dv.length());
+      accel = Math.max(accel, dv.length() / ((tv[i] ?? 0) - (tv[i - 1] ?? 0)));
+    }
+    return { ends, accel, vJump };
+  }
+
+  it("arrives on the frame for the landmark, inside the limits, and says so once", () => {
+    const goal = hoodFrame(far, rig.pose.yaw, rig.limits);
+    const { ends } = fly();
+    expect(ends).toEqual(["arrived"]);
+    expect(rig.flying).toBe(false);
+    expect(poseGap(rig.pose, goal)).toBeLessThan(1e-6);
+    const c = cameraOf(goal);
+    expect(rig.camera.position.distanceTo(new Vector3(c.x, c.y, c.z))).toBeLessThan(1e-6);
+    // Then it holds: no drift after arriving.
+    run(1);
+    expect(poseGap(rig.pose, goal)).toBeLessThan(1e-6);
+  });
+
+  it("moves with no jolt at an even or uneven frame rate", () => {
+    const steady = fly();
+    const start = rig.pose;
+    rig.home(0);
+    const uneven = fly((i) => [1 / 60, 1 / 30, 1 / 144, 0.05][i % 4] ?? 1 / 60);
+    expect(steady.ends).toEqual(["arrived"]);
+    expect(uneven.ends).toEqual(["arrived"]);
+    expect(poseGap(rig.pose, start)).toBeLessThan(1e-6);
+    // A smooth curve sampled at any rate: no step in velocity from one frame to the next.
+    expect(steady.vJump).toBeLessThan(6);
+    expect(uneven.accel).toBeLessThan(steady.accel * 1.5 + 1);
+  });
+
+  it("stops where it is on any input: a key, the wheel, a press on the city", () => {
+    for (const act of [
+      () => key("keydown", "KeyW"),
+      () => canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 10, bubbles: true, cancelable: true })),
+      () => canvas.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, button: 0, clientX: 10, clientY: 10, bubbles: true })),
+    ]) {
+      rig.home(0);
+      const ends: string[] = [];
+      rig.onFlight = (e) => ends.push(e);
+      rig.flyTo(hoodFrame(far, rig.pose.yaw, rig.limits));
+      run(0.6);
+      const mid = rig.camera.position.clone();
+      act();
+      expect(rig.flying).toBe(false);
+      expect(ends).toEqual(["stopped"]);
+      key("keyup", "KeyW");
+      canvas.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, button: 0, bubbles: true }));
+      run(0.02);
+      // It stays near where it was stopped, not carried on to the old target.
+      expect(rig.camera.position.distanceTo(mid)).toBeLessThan(3);
+    }
+  });
+
+  it("takes the camera from the attract ride without a jump, and the ride waits", () => {
+    run(ATTRACT_AFTER_MS / 1000 + 3);
+    expect(rig.attracting).toBe(true);
+    const before = rig.camera.position.clone();
+    rig.flyTo(hoodFrame(far, rig.pose.yaw, rig.limits));
+    expect(rig.attracting).toBe(false);
+    run(1 / 30);
+    expect(rig.camera.position.distanceTo(before)).toBeLessThan(1);
+    run(10);
+    expect(rig.flying).toBe(false);
+    expect(rig.attracting).toBe(false);
+    expect(rig.camera.fov).toBeCloseTo(34, 3);
+  });
+
+  it("cuts straight there under reduced motion", () => {
+    rig.dispose();
+    rig = new CameraRig(canvas, 1.5, layout, { keys, reducedMotion: true });
+    rig.home(0);
+    const ends: string[] = [];
+    rig.onFlight = (e) => ends.push(e);
+    const goal = hoodFrame(far, rig.pose.yaw, rig.limits);
+    rig.flyTo(goal);
+    expect(rig.flying).toBe(false);
+    expect(ends).toEqual(["arrived"]);
+    expect(poseGap(rig.pose, goal)).toBeLessThan(1e-6);
   });
 });

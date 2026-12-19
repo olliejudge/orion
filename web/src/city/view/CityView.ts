@@ -14,6 +14,7 @@ import { buildLayout, type CityLayout } from "../plan/streets";
 import { Crowd } from "../sim/crowd";
 import type { Display } from "../sim/display";
 import { CameraRig, shotFor, type ShotName } from "./camera";
+import { hoodFrame } from "./flight";
 import type { Post } from "./post";
 import { QualityGovernor, rememberTier, TIERS, type Tier } from "./tier";
 
@@ -81,6 +82,10 @@ export class CityView {
   readonly #pixel = new Uint8Array(4);
   #resize = new ResizeObserver(() => this.#onResize());
   onTier: (t: Tier) => void = () => {};
+  /** A flight to a neighbourhood ended: it arrived, or input stopped it. */
+  onFlight: (projectId: string, end: "arrived" | "stopped") => void = () => {};
+  /** The neighbourhood a flight is heading for. */
+  #flyingTo: string | null = null;
 
   constructor(el: HTMLElement, opts: CityViewOptions) {
     this.#el = el;
@@ -257,6 +262,21 @@ export class CityView {
     if (h) this.#rig?.focusOn(h.plot.x, h.plot.z, 70 + h.plot.radius * 2);
   }
 
+  /**
+   * Flies the camera to a project's neighbourhood, framing its landmark: an
+   * eased move inside the camera's limits that any input stops. `cut`
+   * places the camera there at once (a deep link on load). False when the
+   * city has no such neighbourhood (yet).
+   */
+  flyToHood(projectId: string, cut = false): boolean {
+    const h = this.#layout?.hoods.find((x) => x.plot.project.id === projectId);
+    const rig = this.#rig;
+    if (!h || !rig) return false;
+    this.#flyingTo = projectId;
+    rig.flyTo(hoodFrame(h, rig.pose.yaw, rig.limits, rig.camera.aspect), cut);
+    return true;
+  }
+
   /** A neighbourhood's centre on screen in client pixels, or null when behind the camera. */
   hoodScreenOf(projectId: string): { x: number; y: number } | null {
     const h = this.#layout?.hoods.find((x) => x.plot.project.id === projectId);
@@ -321,8 +341,18 @@ export class CityView {
     this.#buildLook(Math.max(64, s.agents.length + 32));
     this.#crowd = new Crowd(this.#layout);
     const fresh = !this.#rig;
-    if (!this.#rig) this.#rig = new CameraRig(this.#renderer.domElement, this.#aspect(), this.#layout, { keys: this.#el, reducedMotion: this.#opts.reducedMotion });
-    else this.#rig.layout = this.#layout;
+    if (!this.#rig) {
+      const rig = (this.#rig = new CameraRig(this.#renderer.domElement, this.#aspect(), this.#layout, { keys: this.#el, reducedMotion: this.#opts.reducedMotion }));
+      rig.onFlight = (end) => {
+        const id = this.#flyingTo;
+        this.#flyingTo = null;
+        if (id) this.onFlight(id, end);
+      };
+    } else {
+      this.#rig.layout = this.#layout;
+      // The city was laid out again mid-flight: its neighbourhood may have moved.
+      if (this.#rig.flying && this.#flyingTo) this.flyToHood(this.#flyingTo);
+    }
     if (fresh) {
       this.#rig.home(this.#busiest());
       this.#precompile();

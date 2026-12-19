@@ -7,6 +7,7 @@ import { PerspectiveCamera, Plane, Raycaster, Spherical, Vector2, Vector3 } from
 import { MOON_DIR } from "../look/nocturne/atmo";
 import { EMBANKMENT_LAMPS, riverZ } from "../plan/layout";
 import type { CityLayout } from "../plan/streets";
+import { Flight } from "./flight";
 import { Ride, smoother, type RideFrame } from "./ride";
 import {
   CAMERA_KEYS,
@@ -222,6 +223,10 @@ export class CameraRig {
   readonly #from = { pos: new Vector3(), dir: new Vector3(), fov: USER_FOV, roll: 0 };
   #glide = 1;
   #glideS = HANDBACK_S;
+  /** A flight to a neighbourhood under way: the flight, seconds into it, and the lens and bank it set off with. */
+  #flight: { f: Flight; t: number; fov: number; roll: number } | null = null;
+  /** A flight ended: it arrived, or input stopped it. */
+  onFlight: (end: "arrived" | "stopped") => void = () => {};
   readonly #dir = new Vector3();
   readonly #tmp = new Vector3();
 
@@ -337,8 +342,43 @@ export class CameraRig {
     this.#lambda = this.#reduced ? 40 : FLY;
   }
 
+  /**
+   * Flies the camera to a pose (the neighbourhood menu, a deep link): an
+   * eased move inside the limits, from wherever the camera is, the ride
+   * included. Any input stops it where it is. `cut`, or reduced motion,
+   * places the camera there at once.
+   */
+  flyTo(pose: Pose, cut = false): void {
+    this.#clock.input(performance.now());
+    this.#onRide = false;
+    this.#lambda = FOLLOW;
+    const to = contain(pose, this.#lim);
+    if (cut || this.#reduced) {
+      this.#flight = null;
+      this.#cur = to;
+      this.#goal = { ...to };
+      this.#roll = this.#rollGoal = 0;
+      this.#setFov(USER_FOV);
+      this.#place();
+      this.onFlight("arrived");
+      return;
+    }
+    this.#flight = { f: new Flight(this.#cur, to, this.#lim), t: 0, fov: this.camera.fov, roll: this.#roll };
+  }
+
+  /** Whether a flight is under way. */
+  get flying(): boolean {
+    return this.#flight !== null;
+  }
+
+  /** The pose the camera holds now, for tests and tools. */
+  get pose(): Pose {
+    return { ...this.#cur };
+  }
+
   /** Hands the camera back to the attract ride now (Home, Escape). */
   tour(): void {
+    this.#stopFlight();
     this.#release();
     this.#clock.tour(performance.now());
   }
@@ -370,6 +410,10 @@ export class CameraRig {
     const now = performance.now();
     const lim = this.#lim;
     const ride = this.#ride;
+    if (this.#flight) {
+      this.#fly(this.#flight, dt, now);
+      return;
+    }
     if (this.#clock.tick(now, attract)) {
       if (!this.#onRide) {
         // Back onto the track at its nearest point.
@@ -423,6 +467,39 @@ export class CameraRig {
   dispose(): void {
     for (const off of this.#off) off();
     this.#off.length = 0;
+  }
+
+  /** One step of a flight: the pose, lens and bank are functions of time, so it is smooth at any frame rate. */
+  #fly(fl: { f: Flight; t: number; fov: number; roll: number }, dt: number, now: number): void {
+    fl.t += dt;
+    // A flight is the visitor's doing: the ride stays away while it lasts.
+    this.#clock.input(now);
+    const w = fl.f.weight(fl.t);
+    this.#cur = fl.f.sample(fl.t);
+    this.#goal = { ...this.#cur };
+    this.#roll = this.#rollGoal = fl.roll * (1 - w);
+    this.#setFov(fl.fov + (USER_FOV - fl.fov) * w);
+    this.#place();
+    if (fl.f.done(fl.t)) {
+      this.#flight = null;
+      this.onFlight("arrived");
+    }
+  }
+
+  #setFov(fov: number): void {
+    this.#fovGoal = fov;
+    if (this.camera.fov === fov) return;
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Stops a flight where it is: the camera holds that pose. */
+  #stopFlight(): void {
+    if (!this.#flight) return;
+    this.#flight = null;
+    this.#goal = { ...this.#cur };
+    this.#fovGoal = USER_FOV;
+    this.onFlight("stopped");
   }
 
   /** Starts the glide onto the ride from wherever the camera is now. */
@@ -499,6 +576,7 @@ export class CameraRig {
 
   /** Input takes the camera at once: from wherever the ride had it, inside the visitor's limits. */
   #input(): void {
+    this.#stopFlight();
     if (this.#clock.attracting) this.#goal = contain(this.#cur, this.#lim);
     this.#clock.input(performance.now());
     this.#lambda = FOLLOW;
