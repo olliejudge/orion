@@ -13,7 +13,7 @@ Each layer only reads the one above it, so the look can be replaced without touc
 | Simulation | `sim/crowd.ts`, `sim/display.ts` | One figure per agent. Working: walks the streets to its project's landmark and gathers there. Idle: wanders its neighbourhood or goes home. Finished: walks home. Waiting on the owner: stops at the next corner and lifts its lantern (waves) until answered. Waiting on anything else: stops at the next corner. Stuck: stands still where it is. Offline: stands dimmed at home, never an error. Each figure carries `display` (`sim/display.ts`): its status colour (amber waiting on the owner, red stuck, else none), gesture, state label and verb (the activity, or why it is stuck or waiting), and `lift` (0..1, eased) for the wave. |
 | Look | `look/` | Everything visual, behind `CityLook` (`look/index.ts`): materials, sky, moon, fog banks, ground, river, bridges, houses, landmarks, lamps, figures, smoke, boats, birds, and the event moments. The current look is a **placeholder** built from primitives while the new art direction is written. |
 | View | `view/CityView.ts`, `view/camera.ts`, `view/tier.ts`, `view/post.ts`, `view/heightFog.ts` | Renderer, render loop, quality tiers, camera rig (map controls, clamps, attract orbit, fixed shots), clicks, post-processing. |
-| UI | `ui/CityApp.svelte`, `ui/LabelCard.svelte`, `ui/StatusLine.svelte`, `ui/reload.ts` | Title; counts from the feed's totals (working, waiting on you, stuck); offline machines, demo chip, tier, the `/stars` link, the label card. Hovering a lantern, or tabbing to an agent (an off-screen list, the ones that need the owner first), shows one quiet status line: name, state, verb; the private view adds the task (or the owner's question). Reloads the page after a redeploy (below). |
+| UI | `ui/CityApp.svelte`, `ui/LabelCard.svelte`, `ui/StatusLine.svelte`, `ui/HoodMenu.svelte`, `ui/hoods.ts`, `ui/reload.ts` | Title; counts from the feed's totals (working, waiting on you, stuck); offline machines, demo chip, tier, the `/stars` link, the label card. Hovering a lantern, or tabbing to an agent (an off-screen list, the ones that need the owner first), shows one quiet status line: name, state, verb; the private view adds the task (or the owner's question). The neighbourhood menu (below). Reloads the page after a redeploy (below). |
 
 ### Events
 
@@ -36,9 +36,17 @@ A neighbourhood's lit-window share follows how many agents work in it.
 
 A bot's figure speaks for its chats: a chat waiting on the owner, stuck or working shows on the bot; a worker's wait or stuck shows only on the worker.
 
+### The neighbourhood menu
+
+**neighbourhoods**, among the bottom-right controls (or <kbd>N</kbd> or <kbd>/</kbd>), lists every project's neighbourhood alphabetically (`ui/hoods.ts`), each with its live agent count and a dot when an agent there waits on the owner (amber) or is stuck (red). From eight neighbourhoods up a filter box shows: names that start with what is typed first, then a word inside that does, then anywhere. Arrows, Home, End and the page keys move, <kbd>Enter</kbd> or a click picks, <kbd>Escape</kbd> closes and gives the keys back to the city. On a touch screen the rows are 44 px and the filter is not focused on open, so no keyboard covers the list. It shows names and counts only, never a task or a branch, in either view, and rows come and go with the projects.
+
+Picking one flies the camera there (`view/flight.ts`): the orbit point on the landmark, the camera far enough out for the plot (further on a screen held upright), turned as near the visitor's heading as the staging allows. The move is a smootherstep in time, like the ride's glide, with a small lift on a long hop, so it starts and stops with no jolt at any frame rate; every pose stays inside the camera's hard limits and it ends inside the visitor's. Any input (a key, the wheel, a press on the city) stops it where it is; reduced motion cuts straight there. The attract ride waits its 30 s from the arrival.
+
+The pick names the neighbourhood in the URL, `#n=<name>` (an id works too), replacing the history entry rather than adding one. A link with that hash opens the city there; a hash change while open flies there.
+
 ### Reloading after a deploy
 
-Orion redeploys on each merge. The page keeps the version of the first snapshot it gets (`CitySnapshot.version`, kept by `World` from snapshots, deltas and `version` events). When another one shows up, `VersionWatch` (`ui/reload.ts`) reloads the page once the tab is hidden or nothing on the page has had input for two minutes (the attract camera is orbiting by then), and never while the login form is open or a text field has focus. The login session is an HttpOnly cookie and the URL stays the same, so it survives the reload. The demo city never reloads.
+Orion redeploys on each merge. The page keeps the version of the first snapshot it gets (`CitySnapshot.version`, kept by `World` from snapshots, deltas and `version` events). When another one shows up, `VersionWatch` (`ui/reload.ts`) reloads the page once the tab is hidden or nothing on the page has had input for two minutes (the attract camera is orbiting by then), and never while the login form or the neighbourhood menu is open or a text field has focus. The login session is an HttpOnly cookie and the URL stays the same, so it survives the reload. The demo city never reloads.
 
 ### What the look reads
 
