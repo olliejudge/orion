@@ -1,0 +1,74 @@
+{
+  "id": "local",
+  "ok": true,
+  "result": {
+    "worktrees": [
+      {
+        "workspaceKind": "git-worktree",
+        "worktreeId": "repo-1::/Users/test/code/demo/.worktrees/feat-x",
+        "repoId": "repo-1",
+        "hostId": "local",
+        "repo": "demo",
+        "path": "/Users/test/code/demo/.worktrees/feat-x",
+        "branch": "refs/heads/feat-x",
+        "isArchived": false,
+        "isMainWorktree": false,
+        "bot": "Mac Helper",
+        "botHome": false,
+        "displayName": "feat-x",
+        "lastActivityAt": 1766000000000,
+        "createdAt": 1765990000000,
+        "linkedPR": { "number": 12, "state": "OPEN", "title": "Add feature X", "url": "https://example.com/pr/12" },
+        "agents": [
+          {
+            "paneKey": "tab-1:pane-1",
+            "orcaSessionId": "s-1",
+            "parentPaneKey": null,
+            "state": "working",
+            "agentType": "claude",
+            "prompt": "Build feature X",
+            "taskTitle": null,
+            "displayName": null,
+            "conversationName": "Feature X",
+            "lastAssistantMessage": "Running the tests.",
+            "stateStartedAt": 1765999990000,
+            "updatedAt": 1766000000000
+          }
+        ]
+      },
+      {
+        "workspaceKind": "folder-workspace",
+        "worktreeId": "folder:home-1",
+        "hostId": "local",
+        "repo": "Mac Helper",
+        "path": "/Users/test/Library/Application Support/orca/bot-homes/bot-1",
+        "branch": "",
+        "isArchived": false,
+        "bot": "Mac Helper",
+        "botHome": true,
+        "displayName": "Mac Helper",
+        "lastActivityAt": 1765900000000,
+        "createdAt": 1765800000000,
+        "linkedPR": null,
+        "agents": []
+      },
+      {
+        "workspaceKind": "git-worktree",
+        "worktreeId": "repo-1::/Users/test/code/demo/.worktrees/old",
+        "hostId": "local",
+        "repo": "demo",
+        "path": "/Users/test/code/demo/.worktrees/old",
+        "branch": "refs/heads/old",
+        "isArchived": true,
+        "bot": "",
+        "botHome": false,
+        "displayName": "old",
+        "lastActivityAt": 1765000000000,
+        "createdAt": 1764000000000,
+        "linkedPR": null,
+        "agents": []
+      }
+    ]
+  },
+  "_meta": { "runtimeId": "local" }
+}

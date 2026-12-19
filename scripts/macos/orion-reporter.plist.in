@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  launchd user agent for orion-reporter. install-reporter.sh fills in the
+  @...@ fields (launchd does not expand ~ or $HOME) and loads it into the
+  logged-in user's GUI session, where the login Keychain is reachable.
+  The token is not here: the reporter reads it from the Keychain.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>@LABEL@</string>
+  <key>ProgramArguments</key>
+  <array>
+@ARGS@
+  </array>
+  <!-- launchd's own PATH is /usr/bin:/bin:/usr/sbin:/sbin; the orca CLI
+       shim runs `env sh`, and may live in either Homebrew prefix. -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <!-- The reporter never exits on its own: Orca closed, the server out of
+       reach and sleep are all handled inside it. If it does exit (bad
+       flags, a crash), launchd restarts it no more than every 30 s. -->
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <key>ProcessType</key>
+  <string>Standard</string>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>Nice</key>
+  <integer>5</integer>
+  <key>StandardOutPath</key>
+  <string>@LOG@</string>
+  <key>StandardErrorPath</key>
+  <string>@LOG@</string>
+</dict>
+</plist>
