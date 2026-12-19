@@ -56,7 +56,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("orion", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "usage: orion [path...] [--name NAME] [--port N] [--no-open] [--base BRANCH] [--repos-file FILE] [--allow-host HOST]... [--git-jobs N] [--dev] [--version]")
+		fmt.Fprintln(stderr, "usage: orion [path...] [--name NAME] [--port N] [--no-open] [--base BRANCH] [--repos-file FILE] [--allow-host HOST]... [--git-jobs N] [--city] [--city-orca CLI] [--city-orca-data DIR] [--city-reporter-tokens FILE] [--city-password-file FILE] [--city-replay SOURCE] [--dev] [--version]")
 		fs.PrintDefaults()
 	}
 	port := fs.Int("port", 7070, "port to listen on (the next free port is used if taken); with a socket from systemd (LISTEN_FDS), that socket, which must be on this port")
@@ -67,6 +67,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	gitJobs := fs.Int("git-jobs", defaultGitJobs(), "the most git commands to run at once, across every repo and worktree (0: no limit)")
 	reposFile := fs.String("repos-file", "", "also map the repos listed in this file, one path per line; re-read on SIGHUP to add or drop repos without a restart")
 	name := fs.String("name", "", "with several repos, the project name (default: the repo names' common prefix)")
+	var cf cityFlags
+	cf.register(fs)
 	var allowHosts []string
 	fs.Func("allow-host", "also accept this exact hostname, e.g. behind a reverse proxy (repeatable)", func(v string) error {
 		h, err := server.CheckAllowHost(v)
@@ -104,6 +106,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "orion: invalid --port %d: must be 1-%d\n", *port, server.MaxPort)
 		return 2
 	}
+	cityHandler, cityStart, cityCleanup, err := cf.setup(os.Getenv)
+	if err != nil {
+		fmt.Fprintln(stderr, "orion:", firstLine(err))
+		return 1
+	}
+	defer cityCleanup()
 	// Listen for SIGHUP before anything slow, so an early one is not fatal.
 	var hup chan os.Signal
 	if *reposFile != "" {
@@ -187,7 +195,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	srv, err := server.Start(ctx, eng, server.Options{
 		Port: *port, Dev: *dev, Assets: webassets.FS(), Token: tok,
-		AllowHosts: allowHosts,
+		AllowHosts: allowHosts, City: cityHandler,
 	})
 	if err != nil {
 		if ctx.Err() != nil {
@@ -216,6 +224,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if !showToken {
 		fmt.Fprintf(stdout, "  %s\n", tokenHint(tokenFile))
+	}
+	if cityStart != nil {
+		pub := url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/api/city/public/snapshot"}
+		fmt.Fprintf(stdout, "  city feed: %s\n", pub.String())
+		cityStart(ctx, eng, stderr)
 	}
 	if !*noOpen && !*dev {
 		if err := openBrowser(srv.URL); err != nil {

@@ -13,6 +13,7 @@ help: ## List targets
 
 build: web ## Build the web UI and bin/orion
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/orion ./cmd/orion
+	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o bin/orion-reporter ./cmd/orion-reporter
 
 test: ## Run Go and web unit tests
 	$(GO) test ./...

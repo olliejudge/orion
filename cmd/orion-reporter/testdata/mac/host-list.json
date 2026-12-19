@@ -1,0 +1,17 @@
+{
+  "id": "local",
+  "ok": true,
+  "result": {
+    "hosts": [
+      {
+        "kind": "local",
+        "name": "this machine",
+        "id": "local",
+        "selector": "--host local",
+        "machineName": "test-mac",
+        "platform": "darwin"
+      }
+    ]
+  },
+  "_meta": { "runtimeId": "local" }
+}
