@@ -23,7 +23,7 @@ orion-reporter --url URL [--token-file FILE | --token-keychain SERVICE] [--orca 
 | Flag | Meaning |
 |---|---|
 | `--url` | The Orion server: `http://127.0.0.1:7070` on the box itself, `https://<box>.<tailnet>.ts.net` from another machine on the tailnet. |
-| `--token-file` | File holding the reporter token, mode `0600` (a systemd credential may be group-readable: its directory is private to the unit). Default: the systemd credential `orion-city-reporter-token`, else `$ORION_CITY_REPORTER_TOKEN`. |
+| `--token-file` | File holding the reporter token, mode `0600` (a systemd credential may be group-readable, as `0440` in a `0550` directory or through a POSIX ACL, when the directory and file are owned by root or the reporter's user and shut to others). Default: the systemd credential `orion-city-reporter-token`, else `$ORION_CITY_REPORTER_TOKEN`. |
 | `--orca-data` | The folder of Orca's stores, read read-only with `sqlite3`. Default: Orca's folder for this OS (`~/.config/orca`, or `~/Library/Application Support/orca` on a Mac); `-` to skip. Without `sqlite3` or the stores, the reporter warns and sends the rest. |
 | `--token-keychain` | macOS: read the token from the login Keychain's generic password with this service name, through `/usr/bin/security`. Read again if the server refuses it, so a rotated token needs no restart. |
 | `--orca` | The `orca` CLI. Default: `orca` on `PATH`, else where Orca installs it (`<Orca's data>/cli/bin/orca`, `/usr/local/bin/orca`, and on a Mac `/opt/homebrew/bin/orca` and `Orca.app/Contents/Resources/bin/orca`). Looked up again on every report. |

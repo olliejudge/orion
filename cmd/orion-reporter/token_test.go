@@ -7,8 +7,9 @@ import (
 	"testing"
 )
 
-// systemd's LoadCredential= leaves the token 0440 in a directory only the
-// unit's user can enter: accepted there, refused anywhere else.
+// systemd's LoadCredential= leaves the token 0440 in a directory shut to
+// others (its group bits may be an ACL mask): accepted there, refused
+// anywhere else.
 func TestLoadTokenFromCredentialsDirectory(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX file modes")
@@ -35,8 +36,14 @@ func TestLoadTokenFromCredentialsDirectory(t *testing.T) {
 	if err := os.Chmod(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
+	if got, err := loadToken(""); err != nil || got != token {
+		t.Errorf("credential in a 0750 directory (ACL mask): %q, %v", got, err)
+	}
+	if err := os.Chmod(dir, 0o705); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := loadToken(""); err == nil {
-		t.Error("credential accepted from a directory group can enter")
+		t.Error("credential accepted from a directory others can enter")
 	}
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
