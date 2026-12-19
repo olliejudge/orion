@@ -5,7 +5,25 @@ The city view draws every machine, project, Orca bot, workspace and agent, live.
 - **public**: no login. Machine, project, bot and agent names, states, codes (why an agent is stuck, what it waits on, what it is doing), counts, PR numbers, times and events. No task text, prompts, replies, questions, statuses, branch names, workspace names, PR titles, commit subjects or paths.
 - **private**: behind a login. The same data, plus a `private` object on workspaces, agents and events that holds that text.
 
-The feed is on when Orion runs with `--city` (or any other `--city-*` flag). Without it, none of the `/api/city/` routes exist.
+The feed is on when Orion runs with `--city` (or any other `--city-*` flag). Without it, every `/api/city/` route answers `404`.
+
+## The page and who can open it
+
+The city page itself is public too, so anyone who can reach Orion (on a tailnet, through `tailscale serve` and `--allow-host`) can open it on any device, a phone included, without Orion's token. Every request still passes Orion's Host check. What needs what:
+
+| Route | Auth | Answer |
+|---|---|---|
+| `GET /` | none | the city page (the built UI's `index.html`) |
+| `GET` a file of the built UI (`/assets/*.js`, `/assets/*.css`, `/favicon.svg`, `/favicon-32.png`, `/apple-touch-icon.png`, …) | none | the file; a path that is not one of its files needs the token |
+| `GET /api/city/public/*`, `/api/city/session`, `POST /api/city/login`, `/api/city/logout` | none | see [Routes](#routes) |
+| `GET /api/city/private/*` | session or Orion token | see [Routes](#routes) |
+| `GET /stars` (the star map), and every other page path | Orion token | the star map's page; `403` without the token |
+| `GET /ws` (the star map's data: file names, paths, diffs) | Orion token | the WebSocket; `403` without the token |
+| `GET /healthz` | none, loopback `Host` only | `orion VERSION` |
+
+The built UI is this repository's front end and carries no data, so serving its files publicly gives nothing away; the data comes from `/api/city/` (redacted unless logged in) and `/ws` (token only). Orion's token works as before: `?t=TOKEN` on `/` or `/stars` swaps it for the `orion_t_PORT` cookie and redirects to the same page, and the query parameter or the cookie opens every route. With `--dev` the page comes from Vite, so none of the UI is served, public or not.
+
+Without a session the page starts in the public view and asks only for public routes: `/api/city/session`, then `/api/city/public/stream`. It offers the star map link only when the session says `starMap: true` (this browser has Orion's token; a city login does not open the star map), or when this Orion serves no city feed at all (then the page was opened locally, with the token).
 
 ## Routes
 
@@ -17,7 +35,7 @@ All routes are under `/api/city/`, on Orion's own port, and pass Orion's usual H
 | `GET /api/city/public/stream` | none | Server-Sent Events, public view |
 | `GET /api/city/private/snapshot` | session or Orion token | `Snapshot`, private view; `401` without auth |
 | `GET /api/city/private/stream` | session or Orion token | Server-Sent Events, private view |
-| `GET /api/city/session` | none | `{"private": bool, "loginEnabled": bool, "reportEnabled": bool}` |
+| `GET /api/city/session` | none | `{"private": bool, "loginEnabled": bool, "reportEnabled": bool, "starMap": bool}`; `starMap` is true when the request carries Orion's token, so `/stars` opens |
 | `POST /api/city/login` | password | body `{"password": "..."}`; `204` and a session cookie, `401` wrong password, `429` rate-limited, `503` no password set |
 | `POST /api/city/logout` | none | `204`; ends the session and clears the cookie |
 | `POST /api/city/report` | reporter token | a machine's `Report` (see [Push protocol](#push-protocol)); `204`, `400`, `401`, `413` |
@@ -27,7 +45,9 @@ All routes are under `/api/city/`, on Orion's own port, and pass Orion's usual H
 The private view takes either of two credentials:
 
 1. **A city session.** `POST /api/city/login` with the owner password sets `orion_city_session`: `HttpOnly`, `SameSite=Strict`, `Path=/api/city`, `Secure` when the page came over https (directly or through tailscale serve), and valid for 30 days. Sessions are kept in memory, so restarting Orion logs everyone out. After 5 failed logins in a minute, from anyone, login answers `429` until the minute has passed.
-2. **Orion's own token.** A browser that already opened the map with `?t=TOKEN` has Orion's `orion_t_PORT` cookie, and that cookie opens the private view too.
+2. **Orion's own token.** A browser that already opened the map with `?t=TOKEN` has Orion's `orion_t_PORT` cookie, and that cookie opens the private view too. The reverse does not hold: a city session opens the private view only, never `/stars` or `/ws`.
+
+On a phone through `tailscale serve`, the page is `https://NAME/`, so the login's `Origin` is `https://NAME` (accepted when `NAME` is an `--allow-host`) and the session cookie is `Secure`.
 
 `login`, `logout` and the private routes refuse a request whose `Origin` is not one of Orion's own origins (`403`), so other sites can't use the cookie. A front end calls `GET /api/city/session` first: with `private: false` it shows the public city and offers a login if `loginEnabled` is true.
 

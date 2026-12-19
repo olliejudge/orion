@@ -164,4 +164,6 @@ export interface Session {
   private: boolean;
   loginEnabled: boolean;
   reportEnabled: boolean;
+  /** This browser carries Orion's token, so the star map at /stars opens (a city login does not open it). */
+  starMap?: boolean;
 }

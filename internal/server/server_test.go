@@ -160,8 +160,11 @@ func (h *harness) get(t *testing.T, path, cookie string, mutate func(*http.Reque
 }
 
 var uiFS = fstest.MapFS{
-	"index.html":    {Data: []byte("<h1>orion app</h1>")},
-	"assets/app.js": {Data: []byte("console.log(1)")},
+	"index.html":     {Data: []byte("<h1>orion app</h1>")},
+	"assets/app.js":  {Data: []byte("console.log(1)")},
+	"assets/app.css": {Data: []byte("body{}")},
+	"favicon.svg":    {Data: []byte("<svg/>")},
+	".gitkeep":       {Data: []byte("")},
 }
 
 func TestStartURLHasLoopbackAndToken(t *testing.T) {
@@ -202,10 +205,11 @@ func TestTokenQueryOnStarMapRedirectsBackToIt(t *testing.T) {
 func TestRejectsMissingOrWrongToken(t *testing.T) {
 	h := startServer(t, Options{Assets: uiFS})
 	for _, tc := range []struct{ path, cookie string }{
-		{"/", ""},
-		{"/?t=wrong", ""},
-		{"/?t=" + strings.Repeat("0", 64), ""},
-		{"/assets/app.js", "wrong"},
+		{"/stars", ""},
+		{"/stars?t=wrong", ""},
+		{"/stars?t=" + strings.Repeat("0", 64), ""},
+		{"/stars", "wrong"},
+		{"/some/deep/link", ""},
 		{"/ws", ""},
 	} {
 		if resp := h.get(t, tc.path, tc.cookie, nil); resp.StatusCode != http.StatusForbidden {
@@ -346,19 +350,19 @@ func TestCookiePerPortSurvivesSecondInstance(t *testing.T) {
 		_ = resp.Body.Close()
 		return resp.StatusCode
 	}
-	if got := status(a.base + "/?t=" + a.token); got != 200 {
+	if got := status(a.base + "/stars?t=" + a.token); got != 200 {
 		t.Fatalf("A login: %d", got)
 	}
-	if got := status(b.base + "/?t=" + b.token); got != 200 {
+	if got := status(b.base + "/stars?t=" + b.token); got != 200 {
 		t.Fatalf("B login: %d", got)
 	}
-	if got := status(a.base + "/"); got != 200 {
+	if got := status(a.base + "/stars"); got != 200 {
 		t.Errorf("A reload after B issued its cookie: %d, want 200", got)
 	}
-	if got := status(b.base + "/"); got != 200 {
+	if got := status(b.base + "/stars"); got != 200 {
 		t.Errorf("B reload: %d, want 200", got)
 	}
-	resp := a.get(t, "/", "", func(r *http.Request) {
+	resp := a.get(t, "/stars", "", func(r *http.Request) {
 		r.AddCookie(&http.Cookie{Name: b.cookie, Value: b.token})
 	})
 	if resp.StatusCode != http.StatusForbidden {
@@ -468,7 +472,7 @@ func TestSecurityHeadersOnEveryResponse(t *testing.T) {
 	}{
 		"ok":           {"/", h.token, nil, 200},
 		"redirect":     {"/?t=" + h.token, "", nil, http.StatusFound},
-		"no token":     {"/", "", nil, http.StatusForbidden},
+		"no token":     {"/stars", "", nil, http.StatusForbidden},
 		"foreign host": {"/", h.token, func(r *http.Request) { r.Host = "evil.example:" + h.port }, http.StatusForbidden},
 		"not found":    {"/missing.js", h.token, nil, http.StatusNotFound},
 	} {
@@ -503,8 +507,8 @@ func TestAllowHostsAcceptsExactHostOnAnyPort(t *testing.T) {
 			t.Errorf("Host %q: status %d, want %d", host, resp.StatusCode, want)
 		}
 	}
-	// The token is still required, and /healthz stays loopback-only.
-	for _, path := range []string{"/", "/healthz"} {
+	// The token is still required (the city page at / is public), and /healthz stays loopback-only.
+	for _, path := range []string{"/stars", "/healthz"} {
 		if resp := h.get(t, path, "", func(r *http.Request) { r.Host = "box.tail.ts.net" }); resp.StatusCode != http.StatusForbidden {
 			t.Errorf("GET %s on allowed host without token: status %d, want 403", path, resp.StatusCode)
 		}

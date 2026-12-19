@@ -14,6 +14,8 @@ const URL_PATTERN = /http:\/\/127\.0\.0\.1:\d+\//;
 export interface Orion {
   /** The URL orion printed, with the token from its token file. */
   url: string;
+  /** Orion's origin and root, http://127.0.0.1:PORT/, without the token. */
+  base: string;
   /** Main worktree of the synthetic demo repo orion is serving. */
   demoDir: string;
   /** Stops orion and deletes the demo repo (and its sibling `.wt` dir). */
@@ -91,7 +93,7 @@ function stopProcess(proc: ChildProcess): Promise<void> {
  * Builds a fresh synthetic demo repo (`scripts/demo --once`) in a temp dir and
  * starts `bin/orion` on it. Whatever fails, nothing is left running or on disk.
  */
-export async function startOrion(opts: { names?: string[] } = {}): Promise<Orion> {
+export async function startOrion(opts: { names?: string[]; args?: string[] } = {}): Promise<Orion> {
   // Several names serve several demo repos (seeds 1, 2, …) as one project.
   const names = opts.names ?? ["nebula"];
   return serve((work) => {
@@ -105,7 +107,7 @@ export async function startOrion(opts: { names?: string[] } = {}): Promise<Orion
       });
     });
     return dirs;
-  });
+  }, opts.args);
 }
 
 /**
@@ -156,7 +158,7 @@ export async function startBigOrion(opts: { repos: number; files: number; worktr
  * Runs `build` in a fresh temp dir (it returns the repo dirs to serve) and
  * starts `bin/orion` on them. Whatever fails, nothing is left running or on disk.
  */
-async function serve(build: (work: string) => string[]): Promise<Orion> {
+async function serve(build: (work: string) => string[], args: string[] = []): Promise<Orion> {
   const bin = path.join(repoRoot, "bin", "orion");
   if (!existsSync(bin)) {
     throw new Error(`${bin} does not exist. Run \`make build\` in ${repoRoot} first.`);
@@ -180,14 +182,14 @@ async function serve(build: (work: string) => string[]): Promise<Orion> {
     // equivalent).
     const fakeHome = path.join(work, "home");
     mkdirSync(fakeHome, { recursive: true });
-    proc = spawn(bin, [...dirs, "--no-open", "--port", String(port)], {
+    proc = spawn(bin, [...dirs, "--no-open", "--port", String(port), ...args], {
       stdio: ["ignore", "pipe", "inherit"],
       env: { ...process.env, HOME: fakeHome, XDG_CONFIG_HOME: fakeHome },
     });
     const served = await waitForUrl(proc, 20_000);
     const token = readFileSync(tokenFile(fakeHome), "utf8").trim();
     // The star map: the page these tests were written for (the city is at /).
-    return { url: `${served}stars?t=${token}`, demoDir, stop };
+    return { url: `${served}stars?t=${token}`, base: served, demoDir, stop };
   } catch (err) {
     await stop();
     throw err;

@@ -82,4 +82,20 @@
   .err {
     color: #ff8fb0;
   }
+  /* Phones: 16px text keeps iOS from zooming the page on focus, and the
+     button is a finger-sized target. */
+  @media (max-width: 640px), (pointer: coarse) {
+    .login {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    input {
+      width: min(220px, 60vw);
+      padding: 8px 10px;
+      font-size: 16px;
+    }
+    button {
+      padding: 10px 6px;
+    }
+  }
 </style>

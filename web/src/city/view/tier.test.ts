@@ -5,13 +5,20 @@ describe("pickTier", () => {
   it("starts low, stays low on software WebGL, and obeys ?tier=", () => {
     localStorage.clear();
     expect(pickTier("", () => true)).toEqual({ tier: "low", forced: false, ceiling: "low" });
-    expect(pickTier("", () => false)).toEqual({ tier: "low", forced: false, ceiling: "high" });
+    expect(pickTier("", () => false, () => false)).toEqual({ tier: "low", forced: false, ceiling: "high" });
     expect(pickTier("?tier=mid", () => true)).toEqual({ tier: "mid", forced: true, ceiling: "mid" });
+  });
+
+  it("keeps a touch-only device on low, even where it settled higher before", () => {
+    rememberTier("high");
+    expect(pickTier("", () => false, () => true)).toEqual({ tier: "low", forced: false, ceiling: "low" });
+    expect(pickTier("?tier=mid", () => false, () => true)).toEqual({ tier: "mid", forced: true, ceiling: "mid" });
+    localStorage.clear();
   });
 
   it("starts where this device settled last time", () => {
     rememberTier("mid");
-    expect(pickTier("", () => false).tier).toBe("mid");
+    expect(pickTier("", () => false, () => false).tier).toBe("mid");
     localStorage.clear();
   });
 });

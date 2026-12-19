@@ -89,6 +89,8 @@ func (h *Handler) ServeCity(w http.ResponseWriter, r *http.Request, req Request)
 			"private":       req.Owner || h.Auth.Valid(sessionID(r)),
 			"loginEnabled":  h.Auth.HasPassword(),
 			"reportEnabled": h.Auth.HasReporters(),
+			// The star map at /stars takes Orion's token only, not a city login.
+			"starMap": req.Owner,
 		})
 	case path == "/login" && r.Method == http.MethodPost:
 		if !originOK() {
