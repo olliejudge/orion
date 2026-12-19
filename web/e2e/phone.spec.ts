@@ -53,3 +53,21 @@ test("a phone with no token opens the public city", async ({ page, context }) =>
   expect(refused).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test("the public city's neighbourhood menu lists every project and goes to one", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto(orion.base);
+  await expect
+    .poll(() => page.evaluate(() => performance.getEntriesByName("orion:city-first-frame").length), { timeout: 30_000 })
+    .toBe(1);
+  await page.getByTestId("city-hoods-open").tap();
+  const rows = page.getByTestId("city-hood");
+  // The synthetic replay's six projects, alphabetical; a short list needs no filter.
+  await expect(rows.locator(".name")).toHaveText(["foghorn", "gaslight", "inkwell", "lantern-works", "omnibus", "tidewater"]);
+  await expect(page.getByTestId("city-hoods-filter")).toHaveCount(0);
+  await expect(page.getByTestId("city-hood-count")).toHaveCount(6);
+  await rows.filter({ hasText: "inkwell" }).tap();
+  const city = page.getByTestId("city");
+  await expect(city).toHaveAttribute("data-flight", "arrived");
+  expect(new URL(page.url()).hash).toBe("#n=inkwell");
+});
