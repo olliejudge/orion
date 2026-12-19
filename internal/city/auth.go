@@ -18,7 +18,9 @@ import (
 
 // Secrets come from a file named by a flag, else from systemd's credentials
 // directory (LoadCredential=), else from an environment variable. A secret
-// file must not be readable by group or others.
+// file must not be readable by group or others, unless it is in the
+// credentials directory and that directory is closed to them (see
+// CheckSecretMode).
 const (
 	PasswordCredential = "orion-city-password"
 	ReporterCredential = "orion-city-reporter-tokens"
@@ -82,8 +84,8 @@ func readSecret(s SecretSource, getenv func(string) string) (text, from string, 
 		if err != nil {
 			return "", "", err
 		}
-		if fi.Mode().Perm()&0o077 != 0 {
-			return "", "", fmt.Errorf("%s is readable by group or others; chmod 600 it", path)
+		if err := CheckSecretMode(path, fi, getenv); err != nil {
+			return "", "", err
 		}
 		var b bytes.Buffer
 		if _, err := b.ReadFrom(f); err != nil {

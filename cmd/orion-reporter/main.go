@@ -178,8 +178,8 @@ func loadToken(file string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if fi.Mode().Perm()&0o077 != 0 {
-		return "", fmt.Errorf("%s is readable by group or others; chmod 600 it", file)
+	if err := city.CheckSecretMode(file, fi, os.Getenv); err != nil {
+		return "", err
 	}
 	b, err := os.ReadFile(file)
 	if err != nil {
