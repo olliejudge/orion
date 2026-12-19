@@ -13,11 +13,15 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint . && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "city:shots": "node scripts/city-shots.mjs",
+    "city:demo": "node scripts/city-demo.mjs",
+    "figures:shots": "node scripts/figure-shots.mjs"
   },
   "dependencies": {
     "d3-hierarchy": "3.1.2",
-    "pixi.js": "8.21.0"
+    "pixi.js": "8.21.0",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -29,6 +33,7 @@
     "@tsconfig/svelte": "5.0.8",
     "@types/d3-hierarchy": "3.1.7",
     "@types/node": "24.13.6",
+    "@types/three": "0.187.0",
     "eslint": "10.11.0",
     "eslint-plugin-svelte": "3.23.0",
     "globals": "17.12.0",
