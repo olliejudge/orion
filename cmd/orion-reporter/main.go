@@ -174,14 +174,21 @@ func loadToken(file string) (string, error) {
 		}
 		return "", fmt.Errorf("no token: give --token-file, the %s credential or $%s", tokenCredential, city.ReporterEnv)
 	}
-	fi, err := os.Stat(file)
+	f, err := os.Open(file)
 	if err != nil {
 		return "", err
 	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	// The same check as the server's: 0600, or a systemd credential whose
+	// directory and file are owned by root or this user and shut to others.
 	if err := city.CheckSecretMode(file, fi, os.Getenv); err != nil {
 		return "", err
 	}
-	b, err := os.ReadFile(file)
+	b, err := io.ReadAll(f)
 	if err != nil {
 		return "", err
 	}
