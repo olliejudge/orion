@@ -9,6 +9,8 @@
   import { pickTier, touchOnly, type Tier } from "../view/tier";
   import LabelCard from "./LabelCard.svelte";
   import Login from "./Login.svelte";
+  import HoodMenu from "./HoodMenu.svelte";
+  import { hoodEntries, hoodFromHash, hoodHash, type HoodEntry } from "./hoods";
   import { BUILD_POLL_MS, BuildPoll, fetchBuild, VersionWatch } from "./reload";
   import SnowToggle from "./SnowToggle.svelte";
   import StatusLine from "./StatusLine.svelte";
@@ -28,6 +30,9 @@
   let loginOpen = $state(false);
   let hover = $state.raw<Hover | null>(null);
   let helpOpen = $state(false);
+  let hoodsOpen = $state(false);
+  /** The neighbourhood last flown to from the menu or a link. */
+  let currentHood = $state<string | null>(null);
   // A one-line hint on the first visit only; the "?" stays for later.
   const HINT_KEY = "orion:city-keys-seen";
   let firstHint = $state(false);
@@ -73,6 +78,29 @@
     pick = { kind: "agent", agent: a, project: snap.projects.find((p) => p.id === a.projectId) ?? null, ...at };
     view?.focusAgent(a.id);
   }
+  // The neighbourhood menu: names and counts only, live as projects come and go.
+  const hoods = $derived(hoodEntries(snap));
+
+  /** Flies to a neighbourhood and names it in the URL, replacing the entry: one per pick, never one per frame. */
+  function goToHood(e: HoodEntry): void {
+    hoodsOpen = false;
+    el.focus({ preventScroll: true });
+    // Set first: under reduced motion the camera arrives before flyToHood returns.
+    el.dataset.flight = "flying";
+    el.dataset.flightHood = e.id;
+    if (!view?.flyToHood(e.id)) {
+      delete el.dataset.flight;
+      return;
+    }
+    currentHood = e.id;
+    const hash = hoodHash(e.name);
+    if (location.hash !== hash) history.replaceState(history.state, "", `${location.pathname}${location.search}${hash}`);
+  }
+  /** Back to the city: the camera keys and Escape work there. */
+  function closeHoods(): void {
+    hoodsOpen = false;
+    el.focus({ preventScroll: true });
+  }
   const offline = $derived(snap ? snap.machines.filter((m) => !m.online).map((m) => m.name) : []);
 
   onMount(() => {
@@ -94,6 +122,14 @@
       });
       tier = v.tier;
       v.onTier = (t) => (tier = t);
+      // For the e2e test and tools: where a flight to a neighbourhood stands.
+      v.onFlight = (id, end) => {
+        el.dataset.flight = end;
+        el.dataset.flightHood = id;
+        const at = end === "arrived" ? v.hoodScreenOf(id) : null;
+        if (at) el.dataset.flightAt = `${Math.round(at.x)},${Math.round(at.y)}`;
+        else delete el.dataset.flightAt;
+      };
     } catch (err) {
       console.error("Orion: could not start the city", err);
       failed = true;
@@ -107,7 +143,7 @@
     const watch = new VersionWatch({
       hidden: () => document.hidden,
       idleMs: () => Math.min(performance.now() - lastInput, v.idle().ms),
-      busy: () => loginOpen || document.activeElement instanceof HTMLInputElement,
+      busy: () => loginOpen || hoodsOpen || document.activeElement instanceof HTMLInputElement,
       reload: () => location.reload(),
     });
     const tick = (): void => void watch.tick();
@@ -128,11 +164,37 @@
       hover = a ? hoverOf(a) : null;
     }, 200);
 
+    // A link that names a neighbourhood (#n=<name>) opens the city there: at
+    // once on the first snapshot, else by flight once the project shows up,
+    // unless the visitor has taken the camera by then.
+    let linked = shot ? null : location.hash;
+    const followLink = (cut: boolean): void => {
+      if (!linked || !snap) return;
+      const id = hoodFromHash(linked, hoodEntries(snap));
+      if (!id) return;
+      linked = null;
+      el.dataset.flight = "flying";
+      el.dataset.flightHood = id;
+      if (v.flyToHood(id, cut)) currentHood = id;
+      else delete el.dataset.flight;
+    };
+    const onHash = (): void => {
+      linked = location.hash;
+      followLink(false);
+    };
+    window.addEventListener("hashchange", onHash);
+    const dropLink = (): void => {
+      linked = null;
+    };
+    el.addEventListener("pointerdown", dropLink);
+    el.addEventListener("wheel", dropLink, { passive: true });
+
     let ready = false;
     const stop = (feed ?? openCityFeed({ search })).subscribe(
       (s) => {
         snap = s;
         v.setSnapshot(s);
+        followLink(!ready);
         // The static demo has no Orion to redeploy.
         if (!s.demo && !shot && !standalone) watch.see(s.version);
         if (!ready) {
@@ -149,6 +211,7 @@
     let down: { x: number; y: number } | null = null;
     const onDown = (e: PointerEvent): void => {
       down = { x: e.clientX, y: e.clientY };
+      hoodsOpen = false;
     };
     const onUp = (e: PointerEvent): void => {
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5 || e.button !== 0) return;
@@ -171,8 +234,20 @@
     el.addEventListener("pointerleave", onLeave);
     const onKey = (e: KeyboardEvent): void => {
       const onCity = document.activeElement === el;
+      const t = e.target;
+      const typing = t instanceof HTMLElement && (t.isContentEditable || t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement);
+      if ((e.key === "n" || e.key === "N" || e.key === "/") && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !failed) {
+        e.preventDefault();
+        if (hoodsOpen) closeHoods();
+        else {
+          helpOpen = false;
+          hoodsOpen = true;
+        }
+        return;
+      }
       if (e.key === "Escape") {
-        if (helpOpen) helpOpen = false;
+        if (hoodsOpen) closeHoods();
+        else if (helpOpen) helpOpen = false;
         else if (pick) pick = null;
         else if (onCity) v.tour();
       } else if (e.key === "?" && onCity) helpOpen = !helpOpen;
@@ -201,6 +276,9 @@
       el.removeEventListener("pointerup", onUp);
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerleave", onLeave);
+      el.removeEventListener("pointerdown", dropLink);
+      el.removeEventListener("wheel", dropLink);
+      window.removeEventListener("hashchange", onHash);
       window.removeEventListener("keydown", onKey);
       v.destroy();
       view = null;
@@ -221,7 +299,7 @@
   aria-describedby="city-keys"
 ></div>
 <p id="city-keys" class="sr-only">
-  Camera: W A S D or the arrow keys move, Q and E turn, R and F or plus and minus zoom, Shift goes faster, Home or Escape returns to the tour. Question mark lists the keys.
+  Camera: W A S D or the arrow keys move, Q and E turn, R and F or plus and minus zoom, Shift goes faster, Home or Escape returns to the tour. N or slash opens a list of the neighbourhoods to go to. Question mark lists the keys.
 </p>
 
 {#if failed}
@@ -251,6 +329,7 @@
         <button class="linkish" data-testid="city-login-open" onclick={() => (loginOpen = true)}>log in</button>
       {/if}
     {/if}
+    {#if !failed}<HoodMenu entries={hoods} bind:open={hoodsOpen} current={currentHood} {touch} onPick={goToHood} onClose={closeHoods} />{/if}
     <SnowToggle />
     {#if firstHint && !helpOpen}<span class="hint" data-testid="city-keys-hint">{touch ? "drag to move · pinch to zoom and turn" : "drag to move · scroll to zoom · ? for keys"}</span>{/if}
     <button
@@ -260,7 +339,10 @@
       aria-controls="city-help"
       aria-label="Camera controls"
       title="Camera controls"
-      onclick={() => (helpOpen = !helpOpen)}>?</button
+      onclick={() => {
+        helpOpen = !helpOpen;
+        if (helpOpen) hoodsOpen = false;
+      }}>?</button
     >
     {#if tier}<span class="tier" title="Rendering quality, picked from this machine's frame times">{tier}</span>{/if}
     {#if starMap}<a href="/stars" data-testid="stars-link">star map</a>{/if}
@@ -280,6 +362,8 @@
       <dd>faster</dd>
       <dt><kbd>Home</kbd> or <kbd>Esc</kbd></dt>
       <dd>back to the tour</dd>
+      <dt><kbd>N</kbd> or <kbd>/</kbd></dt>
+      <dd>go to a neighbourhood: arrows and <kbd>Enter</kbd> pick</dd>
       <dt>drag</dt>
       <dd>move</dd>
       <dt>right-drag, <kbd>Ctrl</kbd>/<kbd>Alt</kbd>-drag</dt>
