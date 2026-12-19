@@ -13,7 +13,7 @@
 // reads (curtain, figure, cycle, flicker). The builders' own lit flags are
 // overruled. Neighbourhood windows are then lit from the data by HoodLights.
 
-import { Color, InstancedBufferAttribute, type InstancedMesh, ShaderMaterial, Vector3 } from "three";
+import { Color, InstancedBufferAttribute, type InstancedMesh, type Mesh, ShaderMaterial, Vector2, Vector3 } from "three";
 import { rng } from "../../rand";
 import { ATMO, lin, RAW_OUT } from "./atmo";
 import type { Instance, Kit } from "./kit";
@@ -156,16 +156,36 @@ export function lookAttribute(list: readonly Instance[]): InstancedBufferAttribu
   return new InstancedBufferAttribute(a, 4);
 }
 
-export function windowMaterial(motion: boolean): ShaderMaterial {
+/**
+ * The panes' material. `minPx` (the low tier's): a pane smaller than this on
+ * screen is drawn at this size, a little dimmer, and without its glazing bars,
+ * so at a low resolution with no antialiasing the small, far windows stay
+ * as many as on mid instead of falling between the pixels. `bufferH`, the
+ * height in pixels of what is being drawn, is set as each window mesh renders
+ * (trackBuffer).
+ */
+export function windowMaterial(motion: boolean, minPx = 0): ShaderMaterial {
   return new ShaderMaterial({
-    uniforms: { time: { value: 0 }, motion: { value: motion ? 1 : 0 } },
+    uniforms: { time: { value: 0 }, motion: { value: motion ? 1 : 0 }, minPx: { value: minPx }, bufferH: { value: 900 } },
     vertexShader: /* glsl */ `
       attribute vec4 look;
-      uniform float time; uniform float motion;
-      varying vec2 vUv; varying vec3 vC; varying vec3 vW; varying vec4 vLook; varying float vOn;
+      uniform float time; uniform float motion; uniform float minPx; uniform float bufferH;
+      varying vec2 vUv; varying vec3 vC; varying vec3 vW; varying vec4 vLook; varying float vOn; varying float vBars;
       void main() {
         vUv = uv; vC = instanceColor; vLook = look;
-        vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        vec3 local = position;
+        vBars = 1.0;
+        if (minPx > 0.0) {
+          // The pane's size on screen, from its world size and its distance.
+          vec4 centre = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          float perUnit = projectionMatrix[1][1] * bufferH * 0.5 / max(centre.w, 0.01);
+          vec2 px = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz)) * perUnit;
+          vec2 grow = clamp(minPx / max(px, vec2(0.01)), vec2(1.0), vec2(4.0));
+          local.xy *= grow;
+          vC /= sqrt(grow.x * grow.y);
+          vBars = smoothstep(4.0, 8.0, min(px.x, px.y));
+        }
+        vec4 wp = modelMatrix * instanceMatrix * vec4(local, 1.0);
         vW = wp.xyz;
         // A slow cycle: on for a while, off for a while, over minutes, with a fade of a few seconds.
         float on = 1.0;
@@ -185,11 +205,11 @@ export function windowMaterial(motion: boolean): ShaderMaterial {
       ATMO +
       RAW_OUT +
       /* glsl */ `
-      varying vec2 vUv; varying vec3 vC; varying vec3 vW; varying vec4 vLook; varying float vOn;
+      varying vec2 vUv; varying vec3 vC; varying vec3 vW; varying vec4 vLook; varying float vOn; varying float vBars;
       void main() {
         // Glazing bars: a frame, a mullion and a transom.
         vec2 q = abs(vUv - 0.5);
-        float bar = max(step(0.42, max(q.x, q.y)), max(step(abs(vUv.x - 0.5), 0.035), step(abs(vUv.y - 0.62), 0.03)));
+        float bar = vBars * max(step(0.42, max(q.x, q.y)), max(step(abs(vUv.x - 0.5), 0.035), step(abs(vUv.y - 0.62), 0.03)));
         vec3 dark = ${lin(P.darkGlass)} * 0.45;
         vec3 light = mix(dark, vC, vOn);
         float lum = dot(light, vec3(0.3, 0.5, 0.2));
@@ -343,4 +363,16 @@ export class HoodLights {
     }
     for (const im of touched) if (im.instanceColor) im.instanceColor.needsUpdate = true;
   }
+}
+
+const drawn = new Vector2();
+
+/** Keeps a window mesh's material told the height of what it is drawn into (windowMaterial's bufferH). */
+export function trackBuffer(mesh: Mesh): void {
+  mesh.onBeforeRender = (renderer) => {
+    const u = (mesh.material as ShaderMaterial).uniforms.bufferH;
+    if (!u) return;
+    const rt = renderer.getRenderTarget();
+    u.value = rt ? rt.height : renderer.getDrawingBufferSize(drawn).y;
+  };
 }

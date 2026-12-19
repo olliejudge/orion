@@ -47,7 +47,7 @@ import { NightFx } from "./nightfx";
 import { markSolids, Skyline } from "./skyline";
 import { buildCards, buildShafts, buildSmoke, buildStreaks, Glows, litMaterial, Pools } from "./sprites";
 import { botColor, P, setBots, SHAPE } from "./style";
-import { dressWindows, HoodLights, lookAttribute, windowMaterial } from "./windows";
+import { dressWindows, HoodLights, lookAttribute, trackBuffer, windowMaterial } from "./windows";
 import { cloudOver, windAt } from "./wind";
 
 export { MOON_DIR, installAtmosphere };
@@ -169,7 +169,9 @@ export const nocturneLook: CityLook = {
     // Moving light (window cycles and flicker, cloud, bats, the boat) is off on
     // the low tier and under reduced motion: a still night (nightfx.ts).
     const motion = opts.tier !== "low" && !opts.reducedMotion;
-    const winMat = windowMaterial(!opts.reducedMotion);
+    // The low tier draws at a lower resolution with no antialiasing: small
+    // far panes are held at a pixel and a half so as many windows show as on mid.
+    const winMat = windowMaterial(!opts.reducedMotion, opts.tier === "low" ? 1.6 : 0);
     dressWindows(kit);
     const winMeshes = new Map<string, InstancedMesh>();
     for (const [key, list] of kit.windows) {
@@ -181,6 +183,7 @@ export const nocturneLook: CityLook = {
         im.setColorAt(i, o.c);
       });
       im.computeBoundingSphere();
+      trackBuffer(im);
       winMeshes.set(key, im);
       root.add(im);
     }

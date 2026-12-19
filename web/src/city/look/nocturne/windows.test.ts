@@ -44,4 +44,28 @@ describe("window light", () => {
     const b = litShare(nocturneLook.build(layout, { tier: "low", shadows: false, rich: false, capacity: 64 }).root);
     expect(a).toEqual(b);
   });
+
+  it("gives the low tier as many panes, as varied, as mid, and holds its small ones at a pixel and a half", () => {
+    const panes = (tier: "low" | "mid"): { n: number; looks: number; minPx: number } => {
+      let n = 0;
+      let looks = 0;
+      let minPx = -1;
+      nocturneLook.build(layout, { tier, shadows: false, rich: tier !== "low", capacity: 64 }).root.traverse((o) => {
+        if (!(o instanceof InstancedMesh) || !(o.material as ShaderMaterial).uniforms?.minPx) return;
+        n += o.count;
+        const look = o.geometry.getAttribute("look");
+        for (let i = 0; i < look.count; i++) if (look.getX(i) !== 0 || look.getY(i) !== 0) looks++;
+        minPx = (o.material as ShaderMaterial).uniforms.minPx?.value as number;
+      });
+      return { n, looks, minPx };
+    };
+    const low = panes("low");
+    const mid = panes("mid");
+    // The same panes, give or take a few round a landmark drawn with fewer sides.
+    expect(low.n).toBeGreaterThan(mid.n * 0.99);
+    // Curtains and figures at the window as on mid.
+    expect(low.looks).toBeGreaterThan(mid.looks * 0.99);
+    expect(low.minPx).toBeGreaterThan(1);
+    expect(mid.minPx).toBe(0);
+  });
 });
