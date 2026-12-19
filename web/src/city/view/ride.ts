@@ -158,13 +158,19 @@ export function rideStops(layout: CityLayout): Stop[] {
   // The ones close behind the street are seen from above; the car is back on the water for the rest.
   const rest = north.filter((h) => h.x - 14 >= STREET_X - 26).sort((a, b) => a.x - b.x);
   let x = STREET_X + 30;
-  push({ pos: v(x + 18, 31, z0 - 58), look: v(lookX(x + 58), 12, z0 - 110) });
+  // Come down out of the tower's circuit south of any first-row landmark just
+  // ahead, so the car never swings past a lit landmark top at its height.
+  const ahead = rest.filter((h) => h.row === 0 && h.x < x + 70);
+  push({ pos: v(x + 18, 31, Math.max(z0 - 58, ...ahead.map((h) => h.z + 20))), look: v(lookX(x + 58), 12, z0 - 110) });
   while (rest.length) {
     const h = rest[0];
     if (!h || (h.x >= STREET_X + 70 && h.x - 14 >= x + 50)) break;
     rest.shift();
     x = Math.max(x + 20, h.x);
-    push({ pos: v(x, 26, h.z + 34), look: v(lookX(h.x), 7, h.z), scene: { kind: "hood", hood: h.i } });
+    // A second-row hood is seen from the river side, over the first row's
+    // roofs, so the car never weaves behind a tall first-row landmark at the
+    // height of its lit top.
+    push({ pos: v(x, 26, h.row === 0 ? h.z + 34 : Math.max(h.z + 34, riverZ(x) - 8)), look: v(lookX(h.x), 7, h.z), scene: { kind: "hood", hood: h.i } });
   }
   x = Math.max(x, STREET_X + 46) + 26;
   push({ pos: v(x, 20, riverZ(x) - 10), look: v(lookX(x + 40), 6, riverZ(x + 40) - 40) });

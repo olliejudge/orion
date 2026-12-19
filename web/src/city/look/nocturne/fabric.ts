@@ -155,8 +155,10 @@ export function buildFabric(layout: CityLayout, kit: Kit): Fabric {
   }
   for (let bk = STAGE.street.near + 2; bk < STAGE.street.far; bk += 7.5 * MAIN.scale(bk))
     for (const side of [-1, 1]) lamps.push({ x: MAIN.x + side * (MAIN.halfWidth(bk) - 0.6 * MAIN.scale(bk)), z: riverZ(MAIN.x) - bk, s: 1.6 * MAIN.scale(bk) / 1.3, yaw: side > 0 ? Math.PI : 0 });
-  // Lamps round the square.
-  for (const [x, bk] of [[-13.5, 26], [13.5, 26], [-13.5, 42], [13.5, 42], [-6, 23.5], [6, 23.5]] as const) lamps.push({ x: MAIN.x + x, z: riverZ(MAIN.x) - bk, s: 1.3 });
+  // Lamps round the square. The front pair stands wide, arms turned out, so
+  // the ride climbing out of the square passes well clear of their heads.
+  for (const [x, bk] of [[-13.5, 26], [13.5, 26], [-13.5, 42], [13.5, 42]] as const) lamps.push({ x: MAIN.x + x, z: riverZ(MAIN.x) - bk, s: 1.3 });
+  for (const side of [-1, 1]) lamps.push({ x: MAIN.x + side * 9.5, z: riverZ(MAIN.x) - 23.5, s: 1.3, yaw: side > 0 ? 0 : Math.PI });
 
   // Far flats: needle spires and bent mill chimneys. No domes: nothing nameable.
   for (const [x, z, hh] of [[-24, 100, 31], [50, 106, 27], [118, 95, 35], [-131, 90, 29], [165, 125, 38], [-175, 132, 41], [-75, 114, 45], [86, 135, 43], [-48, 148, 48], [210, 110, 33], [-220, 105, 36]] as const) {

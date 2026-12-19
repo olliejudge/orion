@@ -6,7 +6,7 @@
 
 import { BufferAttribute, BufferGeometry, Color, Float32BufferAttribute, Matrix4, Mesh, MeshLambertMaterial, ShaderMaterial, Vector4, type Texture } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { EMBANKMENT_ROAD, RIVER, riverZ } from "../../plan/layout";
+import { EMBANKMENT_LAMPS, EMBANKMENT_ROAD, RIVER, riverZ, VANISHING_STREET } from "../../plan/layout";
 import type { Point } from "../../plan/neighbourhood";
 import type { CityLayout } from "../../plan/streets";
 import { ATMO, lin, RAW_OUT } from "./atmo";
@@ -141,9 +141,12 @@ export function buildGround(layout: CityLayout, kit: Kit, mirrors: Mirrors, dumm
   // Lamps along both embankments, on the river side of the road.
   const lamps: GroundLayer["lamps"] = [];
   for (const side of [-1, 1])
-    for (let x = -layout.plan.halfLength - 60; x <= layout.plan.halfLength + 60; x += 8.5) {
-      const lx = x + (side > 0 ? 4 : 0) + kit.rr(-0.4, 0.4);
-      if (!nearBridge(lx, BRIDGE_HALF_WIDTH + 1.2)) lamps.push({ x: lx, z: edge(side)(lx) + side * 1.3 });
+    for (let x = -layout.plan.halfLength - EMBANKMENT_LAMPS.beyond; x <= layout.plan.halfLength + EMBANKMENT_LAMPS.beyond; x += EMBANKMENT_LAMPS.step) {
+      const lx = x + (side > 0 ? EMBANKMENT_LAMPS.southShift : 0) + kit.rr(-0.4, 0.4);
+      // None in the vanishing street's mouth: the ride climbs out of the quay
+      // square over it, and a lamp head there would pass right by the eye.
+      const mouth = side < 0 && Math.abs(lx - VANISHING_STREET.x) < 6.5;
+      if (!nearBridge(lx, BRIDGE_HALF_WIDTH + 1.2) && !mouth) lamps.push({ x: lx, z: edge(side)(lx) + side * 1.3 });
     }
   lamps.push(...bridgeLamps);
 

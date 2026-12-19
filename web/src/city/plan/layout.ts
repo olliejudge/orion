@@ -10,6 +10,8 @@ import { ARCHETYPES, archetypeFor, LOW, RIVERSIDE, type Archetype } from "./land
 export const RIVER = { halfWidth: 24, amplitude: 9, wavelength: 95, waterY: -1.4 } as const;
 /** Width of the road along the top of each embankment. */
 export const EMBANKMENT_ROAD = 5;
+/** The embankment lamps: their spacing along x, how far past the city's ends the rows run, and the south row's shift (look/nocturne/ground.ts). */
+export const EMBANKMENT_LAMPS = { step: 8.5, beyond: 60, southShift: 4 } as const;
 /**
  * The bridges: each runs straight across the river at its x, from quay to
  * quay. `halfSpan` reaches past both quay walls onto the embankment roads;

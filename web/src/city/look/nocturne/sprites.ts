@@ -5,6 +5,7 @@
 
 import {
   AdditiveBlending,
+  MeshBasicMaterial,
   ConeGeometry,
   CylinderGeometry,
   DoubleSide,
@@ -78,6 +79,45 @@ function blobTexture(seed: () => number): Texture {
   return t;
 }
 
+/** Angular size (radius over distance) at which a lit surface is held under the bloom threshold, and by which it is dimmed too. */
+export const LIT_BIG = [0.035, 0.09, 0.3] as const;
+/** The bloom threshold's stand-in: a lit surface big on screen keeps its brightest channel under this (post.ts blooms above 0.92). */
+export const LIT_CAP = 0.8;
+
+/**
+ * Self-lit solids (lamp heads, lantern rooms, lit doors): their vertex colour
+ * as is, above 1 so they bloom, until one comes up close or grows big on
+ * screen (its radius over its distance, attribute litR from Kit.addLit). Then
+ * it is held under the bloom threshold, as the water's glitter and the moon
+ * are, and dimmed a little more as it fills the frame, so a lamp passing the
+ * camera never floods the frame with orange.
+ */
+export function litMaterial(): MeshBasicMaterial {
+  const m = new MeshBasicMaterial({ vertexColors: true });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute float litR;\nvarying float vAng;")
+      .replace(
+        "#include <project_vertex>",
+        "#include <project_vertex>\nvAng = litR / max(distance((modelMatrix * vec4(transformed, 1.0)).xyz, cameraPosition), 0.1);",
+      );
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vAng;").replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+      {
+        float peak = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
+        vec3 held = diffuseColor.rgb * min(1.0, ${LIT_CAP.toFixed(2)} / max(peak, 1e-3)) * (1.0 - 0.4 * smoothstep(${LIT_BIG[1].toFixed(3)}, ${LIT_BIG[2].toFixed(3)}, vAng));
+        diffuseColor.rgb = mix(diffuseColor.rgb, held, smoothstep(${LIT_BIG[0].toFixed(3)}, ${LIT_BIG[1].toFixed(3)}, vAng));
+      }`,
+    );
+  };
+  m.customProgramCacheKey = () => "orion-lit";
+  return m;
+}
+
+/** On-screen size (px) at which a halo starts to fade, and by which it has all but gone. */
+export const GLOW_BIG_PX = [110, 420] as const;
+
 const GLOW_VERTEX = /* glsl */ `
   attribute float size;
   attribute vec3 color;
@@ -92,13 +132,17 @@ const GLOW_VERTEX = /* glsl */ `
     vec4 wp = modelMatrix * vec4(position, 1.0);
     vec4 mv = viewMatrix * wp;
     float d = -mv.z;
-    gl_PointSize = min(size * pxScale / max(d, 0.5) * (1.0 + 0.9 * smoothstep(${(60 * 0.5).toFixed(1)}, ${(420 * 0.5).toFixed(1)}, d)), 150.0);
+    float raw = size * pxScale / max(d, 0.5) * (1.0 + 0.9 * smoothstep(${(60 * 0.5).toFixed(1)}, ${(420 * 0.5).toFixed(1)}, d));
+    gl_PointSize = min(raw, 150.0);
     float ph = position.x * 0.37 + position.z * 0.71;
     // Gas: a slight, uneven waver (each lamp its own), and now and then a
     // soft dip as the mantle gutters. Never a blink.
     float n = sin(time * 2.3 + ph * 17.0) * sin(time * 0.71 + ph * 5.0) + 0.4 * sin(time * 6.1 + ph * 9.0) * sin(time * 0.13 + ph);
     float gutter = smoothstep(0.97, 1.0, sin(time * 0.093 + ph * 31.0)) * (0.6 + 0.4 * sin(time * 13.0 + ph));
     vFade = (1.0 - flicker * (0.05 + 0.05 * n + 0.22 * gutter)) * (1.0 - 0.8 * fogAmount(cameraPosition, wp.xyz)) * (1.0 - 0.4 * smoothstep(60.0, 300.0, d));
+    // A halo the eye comes right up to, or one that would fill a good part of
+    // the frame, fades instead of flooding it (and its bloom) with light.
+    vFade *= smoothstep(1.5, 6.0, d) * (1.0 - 0.9 * smoothstep(${GLOW_BIG_PX[0].toFixed(1)}, ${GLOW_BIG_PX[1].toFixed(1)}, raw));
     // In the mist a lamp wears a wider halo: the point grows with the fog around it.
     gl_PointSize *= 1.0 + 0.35 * flicker * fogAmount(cameraPosition, wp.xyz + vec3(0.0, -40.0, 0.0));
     gl_Position = projectionMatrix * mv;
@@ -110,7 +154,8 @@ const GLOW_FRAGMENT = /* glsl */ `
   varying vec3 vC;
   varying float vFade;
   void main() {
-    float a = texture2D(map, gl_PointCoord).a;
+    // Round and soft to the sprite's edge, never its square.
+    float a = texture2D(map, gl_PointCoord).a * (1.0 - smoothstep(0.4, 0.5, length(gl_PointCoord - 0.5)));
     gl_FragColor = vec4(rawOut(vC * a * vFade), 1.0);
   }`;
 

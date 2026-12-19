@@ -444,6 +444,9 @@ export class Kit {
     const col = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
     g.setAttribute("color", new BufferAttribute(col, 3));
+    // Its size, so the material can tell when it fills the frame (litMaterial).
+    g.computeBoundingSphere();
+    g.setAttribute("litR", new BufferAttribute(new Float32Array(n).fill(g.boundingSphere?.radius ?? 0), 1));
     this.lit.push(g);
   }
 

@@ -5,7 +5,7 @@
 
 import { PerspectiveCamera, Plane, Raycaster, Spherical, Vector2, Vector3 } from "three";
 import { MOON_DIR } from "../look/nocturne/atmo";
-import { riverZ } from "../plan/layout";
+import { EMBANKMENT_LAMPS, riverZ } from "../plan/layout";
 import type { CityLayout } from "../plan/streets";
 import { Ride, smoother, type RideFrame } from "./ride";
 import {
@@ -70,8 +70,12 @@ export function shotFor(name: ShotName, layout: CityLayout, busiest: number, peo
     case "street": {
       // An ordinary street at eye level: the north embankment road, the river
       // on the left, a terrace on the right, looking upstream.
-      const x0 = -53;
-      const x1 = -96;
+      // Just upstream of an embankment lamp, so the nearest lamp head is
+      // behind the eye and the next one ahead stands well clear of it.
+      const L = layout.plan.halfLength;
+      const lamp = -L - EMBANKMENT_LAMPS.beyond + EMBANKMENT_LAMPS.step * Math.round((-53 + L + EMBANKMENT_LAMPS.beyond) / EMBANKMENT_LAMPS.step);
+      const x0 = lamp - 1.2;
+      const x1 = x0 - 43;
       return { position: new Vector3(x0, 2.1, riverZ(x0) - 26.5), target: new Vector3(x1, 4.2, riverZ(x1) - 30), fov: 54 };
     }
     case "bridge": {

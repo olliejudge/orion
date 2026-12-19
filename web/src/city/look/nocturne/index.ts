@@ -18,7 +18,6 @@ import {
   LineBasicMaterial,
   LineSegments,
   Mesh,
-  MeshBasicMaterial,
   MeshLambertMaterial,
   Object3D,
   PlaneGeometry,
@@ -46,7 +45,7 @@ import { buildLandmark, crookedHour, type LandmarkInfo } from "./landmarks";
 import { Mirror } from "./mirror";
 import { NightFx } from "./nightfx";
 import { markSolids, Skyline } from "./skyline";
-import { buildCards, buildShafts, buildSmoke, buildStreaks, Glows, Pools } from "./sprites";
+import { buildCards, buildShafts, buildSmoke, buildStreaks, Glows, litMaterial, Pools } from "./sprites";
 import { botColor, P, setBots, SHAPE } from "./style";
 import { dressWindows, HoodLights, lookAttribute, windowMaterial } from "./windows";
 import { cloudOver, windAt } from "./wind";
@@ -155,7 +154,7 @@ export const nocturneLook: CityLook = {
       root.add(mesh);
     }
     const litGeo = mergeGeometries(kit.lit);
-    if (litGeo) root.add(new Mesh(litGeo, new MeshBasicMaterial({ vertexColors: true })));
+    if (litGeo) root.add(new Mesh(litGeo, litMaterial()));
     if (kit.twigs.length) {
       const g = new BufferGeometry();
       g.setAttribute("position", new Float32BufferAttribute(kit.twigs, 3));
