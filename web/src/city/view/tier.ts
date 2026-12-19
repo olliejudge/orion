@@ -10,7 +10,9 @@
 //   streets, bloom, the grade, SMAA.
 //
 // Every visit starts on the tier this device settled on last time (low the
-// first time). QualityGovernor then measures the median frame cost over a
+// first time). A touch-only device (a phone, a tablet without a trackpad)
+// stays low: its GPU shares a small power and heat budget, and a fast first
+// second there says little about the tenth minute. QualityGovernor then measures the median frame cost over a
 // second and steps up below 9 ms or down above 20 ms, so nobody needs strong
 // hardware and a strong GPU is not wasted.
 
@@ -76,14 +78,21 @@ export function rememberTier(t: Tier): void {
   }
 }
 
+/** A device whose only pointer is a finger: a phone, or a tablet with no trackpad or mouse. */
+export function touchOnly(): boolean {
+  if (typeof matchMedia !== "function") return false;
+  return matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches;
+}
+
 /**
  * `?tier=` forces a tier and turns the governor off. Otherwise: the tier this
- * device settled on last time, or low. Software WebGL stays low.
+ * device settled on last time, or low. Software WebGL and touch-only devices
+ * stay low.
  */
-export function pickTier(search: string, software: () => boolean = softwareWebGL): { tier: Tier; forced: boolean; ceiling: Tier } {
+export function pickTier(search: string, software: () => boolean = softwareWebGL, mobile: () => boolean = touchOnly): { tier: Tier; forced: boolean; ceiling: Tier } {
   const forced = new URLSearchParams(search).get("tier");
   if (forced === "high" || forced === "mid" || forced === "low") return { tier: forced, forced: true, ceiling: forced };
-  if (software()) return { tier: "low", forced: false, ceiling: "low" };
+  if (software() || mobile()) return { tier: "low", forced: false, ceiling: "low" };
   return { tier: remembered() ?? "low", forced: false, ceiling: "high" };
 }
 

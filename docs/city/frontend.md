@@ -60,9 +60,13 @@ Implement `CityLook.build(layout, options)` returning a `CityScene` (update, set
 | --- | --- | --- |
 | high | a real GPU | PBR, moon shadows (4096 map), image-based light, height fog, bloom, ambient occlusion (GTAO), depth of field, up to 2× pixel ratio |
 | mid | stepped down from high | same scene, no shadows, bloom only, up to 1.5× pixel ratio |
-| low | software WebGL (`render/gpu.ts`) | no shadows or post-processing, 0.55× resolution, at most 10 frames a second, static fog banks, no lantern trails or real lamp lights |
+| low | software WebGL (`render/gpu.ts`), a touch-only device, or the first visit | no shadows or post-processing, 0.55× resolution, at most 10 frames a second, static fog banks, no lantern trails or real lamp lights |
 
-`QualityGovernor` (`view/tier.ts`) watches frame times: when the median of 90 frames (or of 3 s of frames, when they are that slow) is over 1.25× the tier's budget it steps down, and after a long calm stretch under half the budget it tries one step up, never back into a tier it left for being slow. `?tier=high|mid|low` forces a tier and turns the governor off. The current tier is shown, small, next to the star-map link.
+`QualityGovernor` (`view/tier.ts`) watches frame times: when the median of 90 frames (or of 3 s of frames, when they are that slow) is over 1.25× the tier's budget it steps down, and after a long calm stretch under half the budget it tries one step up, never back into a tier it left for being slow. `?tier=high|mid|low` forces a tier and turns the governor off. The current tier is shown, small, next to the star-map link. A touch-only device (a phone, or a tablet without a trackpad or mouse: `(pointer: coarse)` and no `(any-pointer: fine)`) stays on low, as software WebGL does.
+
+## Who can open it, and phones
+
+The page and its files need no token, only Orion's Host check, so a phone on the tailnet opens the public city; the star map and its data still need Orion's token, and the star-map link shows only where it will open (see [feed.md, The page and who can open it](feed.md#the-page-and-who-can-open-it)). On a narrow or touch screen the title wraps, the text is at least 13 px, the controls are finger-sized, and the login field is 16 px so iOS does not zoom the page on focus. One finger drags the city; two pinch to zoom and twist to turn; a tap on a lantern or a neighbourhood goes there.
 
 ## Budgets
 
@@ -89,4 +93,3 @@ Useful query parameters: `?demo` (the demo city even when a feed exists), `?stil
 
 - The look is a placeholder until the new art direction lands.
 - No login form: the private view opens with Orion's token cookie (a tokenised link), or a session from `POST /api/city/login`.
-- The page itself still needs Orion's token, like the star map; only the feed's public routes are open. Serving the city page publicly is a server decision left open.

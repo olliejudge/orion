@@ -487,20 +487,22 @@ func TestRunEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// No token → refused.
-	resp, err := http.Get("http://" + u.Host + "/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("GET / without token: %d, want 403", resp.StatusCode)
+	// No token: the city page opens, the star map and its data are refused.
+	for path, want := range map[string]int{"/": http.StatusOK, "/stars": http.StatusForbidden, "/ws": http.StatusForbidden} {
+		resp, err := http.Get("http://" + u.Host + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Fatalf("GET %s without token: %d, want %d", path, resp.StatusCode, want)
+		}
 	}
 
 	// The browser flow: ?t= → cookie → page.
 	jar, _ := cookiejar.New(nil)
 	client := &http.Client{Jar: jar}
-	resp, err = client.Get(rn.url)
+	resp, err := client.Get(rn.url)
 	if err != nil {
 		t.Fatal(err)
 	}

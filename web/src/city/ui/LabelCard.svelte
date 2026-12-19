@@ -19,8 +19,9 @@
     const d = displayOf(pick.agent);
     return `${d.label[0]?.toUpperCase() ?? ""}${d.label.slice(1)}${d.verb ? `, ${d.verb}` : ""}`;
   });
-  const left = $derived(Math.min(pick.x + 14, (typeof window === "undefined" ? 1200 : window.innerWidth) - 290));
-  const top = $derived(Math.max(12, pick.y - 20));
+  const left = $derived(Math.max(8, Math.min(pick.x + 14, (typeof window === "undefined" ? 1200 : window.innerWidth) - 290)));
+  // Low on a small screen, the card rises to stay on it.
+  const top = $derived(Math.max(12, Math.min(pick.y - 20, (typeof window === "undefined" ? 800 : window.innerHeight) - 240)));
 </script>
 
 <div class="card" data-testid="city-card" style:left="{left}px" style:top="{top}px" role="dialog" aria-label="Details">
@@ -56,6 +57,9 @@
   .card {
     position: fixed;
     width: 270px;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 24px);
+    overflow: auto;
     box-sizing: border-box;
     padding: 12px 14px 12px;
     background: rgba(9, 14, 30, 0.82);
@@ -109,5 +113,20 @@
     font-size: 18px;
     cursor: pointer;
     opacity: 0.6;
+  }
+  @media (max-width: 640px), (pointer: coarse) {
+    .card {
+      font-size: 14px;
+    }
+    .kind,
+    .mono {
+      font-size: 13px;
+    }
+    .close {
+      top: 2px;
+      right: 2px;
+      padding: 8px 12px;
+      font-size: 22px;
+    }
   }
 </style>

@@ -6,7 +6,7 @@
   import { displayOf } from "../sim/display";
   import { SHOT_NAMES, type ShotName } from "../view/camera";
   import { CityView, type Hover, type Pick } from "../view/CityView";
-  import { pickTier, type Tier } from "../view/tier";
+  import { pickTier, touchOnly, type Tier } from "../view/tier";
   import LabelCard from "./LabelCard.svelte";
   import Login from "./Login.svelte";
   import { BUILD_POLL_MS, BuildPoll, fetchBuild, VersionWatch } from "./reload";
@@ -24,6 +24,7 @@
   let tier = $state<Tier | null>(null);
   let failed = $state(false);
   let sess = $state.raw<Session | null>(null);
+  let sessKnown = $state(false);
   let loginOpen = $state(false);
   let hover = $state.raw<Hover | null>(null);
   let helpOpen = $state(false);
@@ -37,6 +38,11 @@
   const shot: ShotName | null = SHOT_NAMES.find((n) => n === shotParam) ?? null;
 
   const totals = $derived(snap?.totals ?? { working: 0, needsOwner: 0, stuck: 0, waiting: 0 });
+  // The star map takes Orion's token, which a visitor to the public city
+  // lacks: offer it only where it will open. No session at all means this
+  // Orion serves no city feed, so it was opened locally, with the token.
+  const starMap = $derived(!standalone && sessKnown && (sess === null || sess.starMap === true));
+  const touch = touchOnly();
   const privateView = $derived(!standalone && (sess?.private === true || snap?.demo === true));
   // The keyboard's way to the figures: the most urgent first.
   const URGENCY: Record<string, number> = { owner: 0, stuck: 1, waiting: 2, working: 3, finished: 4, idle: 5, offline: 6 };
@@ -70,7 +76,11 @@
   const offline = $derived(snap ? snap.machines.filter((m) => !m.online).map((m) => m.name) : []);
 
   onMount(() => {
-    if (!shot && !standalone) void session().then((s) => (sess = s));
+    if (!shot && !standalone)
+      void session().then((s) => {
+        sess = s;
+        sessKnown = true;
+      });
     let v: CityView;
     try {
       const picked = pickTier(search);
@@ -215,7 +225,7 @@
 </p>
 
 {#if failed}
-  <div class="note" role="alert">This browser couldn’t start WebGL, so the city can’t be drawn.{#if !standalone} <a href="/stars">Open the star map</a>{/if}</div>
+  <div class="note" role="alert">This browser couldn’t start WebGL, so the city can’t be drawn.{#if starMap} <a href="/stars">Open the star map</a>{/if}</div>
 {/if}
 
 {#if !shot}
@@ -242,7 +252,7 @@
       {/if}
     {/if}
     <SnowToggle />
-    {#if firstHint && !helpOpen}<span class="hint" data-testid="city-keys-hint">drag to move · scroll to zoom · ? for keys</span>{/if}
+    {#if firstHint && !helpOpen}<span class="hint" data-testid="city-keys-hint">{touch ? "drag to move · pinch to zoom and turn" : "drag to move · scroll to zoom · ? for keys"}</span>{/if}
     <button
       class="linkish help"
       data-testid="city-keys-open"
@@ -253,7 +263,7 @@
       onclick={() => (helpOpen = !helpOpen)}>?</button
     >
     {#if tier}<span class="tier" title="Rendering quality, picked from this machine's frame times">{tier}</span>{/if}
-    {#if !standalone}<a href="/stars" data-testid="stars-link">star map</a>{/if}
+    {#if starMap}<a href="/stars" data-testid="stars-link">star map</a>{/if}
   </nav>
 {/if}
 
@@ -481,5 +491,54 @@
   }
   .note a {
     color: #7fe6c4;
+  }
+  /* Phones: the title wraps instead of running off the screen, text is
+     readable at arm's length, and every control is a finger-sized target. */
+  @media (max-width: 640px), (pointer: coarse) {
+    .title {
+      top: 12px;
+      left: 14px;
+      right: 14px;
+      flex-wrap: wrap;
+      row-gap: 2px;
+    }
+    .sub,
+    .counts {
+      font-size: 14px;
+    }
+    .links {
+      left: 10px;
+      right: 10px;
+      bottom: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 4px 10px;
+      font-size: 15px;
+    }
+    .links a,
+    .linkish {
+      padding: 10px 6px;
+    }
+    .help {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      line-height: 30px;
+      font-size: 16px;
+    }
+    .tier {
+      font-size: 13px;
+    }
+    .help-panel {
+      left: 12px;
+      right: 12px;
+      bottom: 64px;
+      max-width: none;
+      font-size: 14px;
+    }
+    kbd {
+      font-size: 13px;
+    }
   }
 </style>

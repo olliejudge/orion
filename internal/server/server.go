@@ -1,5 +1,7 @@
 // Package server serves the embedded UI and streams model patches over a
-// WebSocket, guarded by a token and Host/Origin checks.
+// WebSocket, guarded by a token and Host/Origin checks. The city page and
+// the built UI's files need no token (see publicFile); every route that
+// carries data does.
 package server
 
 import (
@@ -55,7 +57,8 @@ type Source interface {
 // AllowHosts are extra hostnames (see CheckAllowHost) that the Host check
 // accepts on any port, and the Origin check on the scheme's default port,
 // besides loopback, e.g. a tailnet name a reverse proxy forwards. The token is
-// still required. City, if set, serves /api/city/ (see internal/city):
+// still required for everything but the city page and the UI's files (see
+// publicFile). City, if set, serves /api/city/ (see internal/city):
 // its public routes need no token, and its private ones take either Orion's
 // token or a city login.
 type Options struct {
@@ -205,7 +208,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	if s.opt.City != nil && strings.HasPrefix(r.URL.Path, city.Prefix) {
+	if strings.HasPrefix(r.URL.Path, city.Prefix) {
+		if s.opt.City == nil {
+			// The feed is off: its routes do not exist, token or not.
+			w.Header().Set("Cache-Control", "no-store")
+			http.Error(w, "the city feed is off: run orion with --city", http.StatusNotFound)
+			return
+		}
 		s.opt.City.ServeCity(w, r, city.Request{Owner: s.authorized(r), OriginOK: s.originOK})
 		return
 	}
@@ -217,6 +226,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			HttpOnly: true, SameSite: http.SameSiteStrictMode,
 		})
 		http.Redirect(w, r, r.URL.Path, http.StatusFound)
+		return
+	}
+	if s.publicFile(r) {
+		s.serveStatic(w, r)
 		return
 	}
 	if !s.authorized(r) {
@@ -260,6 +273,37 @@ func (s *Server) serveHealth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.WriteString(w, "orion "+version.Version+"\n")
+}
+
+// publicFile reports whether r may be answered without Orion's token: a GET
+// or HEAD for the city page at / or for one of the built UI's own files
+// (scripts, styles, icons). They are this repository's front end and carry
+// no data: the city reads its data from /api/city/, whose public routes are
+// redacted, and the star map from /ws, which needs the token. Every other
+// path stays behind the token, the star map's page at /stars and the other
+// routes the UI's index.html answers for among them. In Dev the UI comes
+// from Vite, so nothing here is public.
+func (s *Server) publicFile(r *http.Request) bool {
+	if s.opt.Dev || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+		return false
+	}
+	if r.URL.Path == "/" {
+		return true
+	}
+	if !s.hasUI {
+		return false
+	}
+	name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+	if name == "index.html" || !fs.ValidPath(name) {
+		return false
+	}
+	for _, part := range strings.Split(name, "/") {
+		if strings.HasPrefix(part, ".") {
+			return false
+		}
+	}
+	fi, err := fs.Stat(s.opt.Assets, name)
+	return err == nil && fi.Mode().IsRegular()
 }
 
 func (s *Server) validToken(t string) bool {
