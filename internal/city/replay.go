@@ -97,7 +97,7 @@ type synthWS struct {
 	created, last                  int64
 	pr                             *ReportPR
 	agents                         []*synthAgent
-	closeAt                        int // step at which it closes; 0 = open
+	closeAt                        int  // step at which it closes; 0 = open
 	stalled                        bool // working but silent: the city shows it stuck
 }
 
