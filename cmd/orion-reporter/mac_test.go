@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -314,7 +315,7 @@ func TestIdleKeepsLastName(t *testing.T) {
 	var sent []city.Report
 	r := &reporter{
 		collect: func(ctx context.Context) (city.Report, error) {
-			return city.Collector{Orca: fakeOrca(t), Interval: time.Second}.Collect(ctx)
+			return city.Collector{Orca: fakeOrca(t), Data: "-", Interval: time.Second}.Collect(ctx)
 		},
 		send:     func(_ context.Context, rep city.Report) error { sent = append(sent, rep); return nil },
 		platform: "darwin",
@@ -397,7 +398,7 @@ func TestRunRidesOutUnreachableServer(t *testing.T) {
 	resets := 0
 	r := &reporter{
 		collect: func(ctx context.Context) (city.Report, error) {
-			return city.Collector{Orca: fakeOrca(t), Interval: 10 * time.Millisecond}.Collect(ctx)
+			return city.Collector{Orca: fakeOrca(t), Data: "-", Interval: 10 * time.Millisecond}.Collect(ctx)
 		},
 		send: func(ctx context.Context, rep city.Report) error {
 			err := s.send(ctx, rep)
@@ -410,7 +411,7 @@ func TestRunRidesOutUnreachableServer(t *testing.T) {
 		logf: func(f string, a ...any) {
 			logMu.Lock()
 			defer logMu.Unlock()
-			logs = append(logs, f)
+			logs = append(logs, fmt.Sprintf(f, a...))
 		},
 		reset: func() { resets++ },
 	}
